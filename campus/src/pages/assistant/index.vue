@@ -711,7 +711,7 @@ function openTaskFallback() {
 .assistant-content { flex: 1; min-height: 0; height: 0; }
 .conversation { padding: 0 var(--ny-page-gutter) 16px; }
 .welcome { padding: 10px 0 20px; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.welcome-mark { display: grid; place-items: center; }
+.welcome-mark { position: relative; left: calc(round(nearest, 50vw, 1px) - 50vw); display: grid; place-items: center; }
 .appearance, .ask, .example, .source { margin: 0; font-size: 14px; line-height: 1.45; }
 .appearance { display: flex; align-items: center; justify-content: center; padding: 6px 10px; min-height: 44px; background: var(--ny-surface); color: var(--ny-purple); }
 .appearance::after, .ask::after, .example::after, .source::after { border: 0; }
@@ -745,7 +745,7 @@ function openTaskFallback() {
   .welcome { padding: 2px 0 14px; }
   .examples { gap: 7px; }
   .example { padding: 8px; gap: 6px; min-height: 60px; }
-  .welcome-mark :deep(.mark) { max-width: 195px; max-height: 195px; }
+  .welcome-mark :deep(.mark) { max-width: 196px; max-height: 196px; }
   .heading { font-size: 23px; }
 }
 </style>

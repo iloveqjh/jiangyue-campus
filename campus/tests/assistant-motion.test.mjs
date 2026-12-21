@@ -60,3 +60,43 @@ test('shared star effects restart together with each pose and cancel when switch
   t.mock.timers.tick(1000)
   assert.deepEqual(ready, ['greet-0', 'tap-1', 'tap-2', 'wake-3', 'success-4', 'still-6'])
 })
+
+test('an image failure retains the other layer and retries only on the next active pose', async (t) => {
+  const { find, playing, ready, ticket } = fixture(t)
+  const body = find('material')
+  body.props.onLoad()
+  find('atlas').props.onError()
+  await nextTick()
+  assert.ok(!find('atlas'))
+  ticket.value = 'still-1'
+  await nextTick()
+  t.mock.timers.tick(2000)
+  assert.equal(playing(), false)
+  assert.ok(!find('atlas'))
+  ticket.value = 'check-2'
+  await nextTick()
+  assert.equal(find('material'), body)
+  assert.ok(find('atlas'))
+  assert.deepEqual(ready, [])
+  ticket.value = 'reply-3'
+  find('atlas').props.onLoad()
+  await nextTick()
+  assert.deepEqual(ready, ['reply-3'])
+  assert.equal(playing(), true)
+})
+
+test('no partial moon is revealed while either layer is unavailable', async (t) => {
+  const { find, playing, ready, ticket } = fixture(t)
+  find('material').props.onError()
+  find('atlas').props.onError()
+  await nextTick()
+  assert.equal(playing(), false)
+  ticket.value = 'idle-1'
+  await nextTick()
+  find('atlas').props.onLoad()
+  await nextTick()
+  assert.ok(!find('motion--ready'))
+  find('material').props.onLoad()
+  await nextTick()
+  assert.deepEqual(ready, ['idle-1'])
+})

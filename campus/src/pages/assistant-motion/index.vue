@@ -9,6 +9,7 @@ import { motionActions } from './motion'
 const prefs = useHomePreferences()
 const current = ref<MotionAction>('idle')
 const portraitReady = ref(false)
+const imageFailed = ref(false)
 const sequence = ref(0)
 const ticket = computed(() => `${current.value}-${sequence.value}`)
 const choices = (Object.keys(motionActions) as MotionAction[]).filter(action => action !== 'still')
@@ -25,6 +26,7 @@ function ready(active: string) {
   if (active !== ticket.value)
     return
   portraitReady.value = true
+  imageFailed.value = false
   const { duration } = motionActions[current.value]
   if (duration)
     timer = setTimeout(() => preview(restingAction()), duration)
@@ -44,13 +46,14 @@ onUnload(() => clearTimeout(timer))
 <template>
   <view class="motion-preview">
     <view class="portrait">
-      <image v-if="!portraitReady" class="portrait-fallback" src="/static/assistant/xiaoyue-portrait.png" mode="aspectFit" alt="" />
-      <AssistantMotion :action="current" :ticket="ticket" @ready="ready" />
+      <image v-if="!portraitReady || imageFailed" class="portrait-fallback" src="/static/assistant/xiaoyue-portrait.png" mode="aspectFit" alt="" />
+      <AssistantMotion :action="current" :ticket="ticket" @ready="ready" @unavailable="imageFailed = true" />
     </view>
     <button class="motion-toggle" role="switch" :aria-checked="prefs.preferences.motion" @click="toggleMotion">
       <text>使用动效</text><view class="motion-switch" :class="{ enabled: prefs.preferences.motion }" aria-hidden="true" />
     </button>
     <text v-if="prefs.error" class="motion-error" role="alert">{{ prefs.error }}</text>
+    <text v-if="imageFailed" class="motion-error" role="status">动作加载失败，点下方动作重试。</text>
     <view class="motion-choices">
       <button v-for="action in choices" :key="action" class="motion-choice" :aria-pressed="current === action" @click="preview(action)">
         {{ motionActions[action].label }}
@@ -61,7 +64,8 @@ onUnload(() => clearTimeout(timer))
 
 <style scoped>
 .motion-preview { box-sizing: border-box; min-height: 100vh; padding: 38rpx 36rpx calc(40rpx + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }
-.portrait { position: relative; width: 232px; height: 232px; margin: 0 auto 26rpx; }
+/* Use an even box and align the centre on odd-width screens where supported. */
+.portrait { position: relative; left: calc(round(nearest, 50vw, 1px) - 50vw); width: 232px; height: 232px; margin: 0 auto 26rpx; }
 .portrait-fallback { width: 100%; height: 100%; }
 .motion-toggle, .motion-choice { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; padding: 8rpx 13rpx; border: 1rpx solid var(--ny-line); border-radius: 16rpx; background: var(--ny-surface); color: var(--ny-ink); line-height: 1.3; font-size: 14px; }
 .motion-toggle { width: 100%; justify-content: space-between; padding-inline: 23rpx; margin-bottom: 24rpx; }
@@ -75,5 +79,5 @@ onUnload(() => clearTimeout(timer))
 .motion-choices { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .motion-choice { grid-column: span 2; }
 .motion-choice:nth-last-child(-n+2) { grid-column: span 3; }
-@media (max-width: 350px) { .portrait { width: 195px; height: 195px; } }
+@media (max-width: 350px) { .portrait { width: 196px; height: 196px; } }
 </style>

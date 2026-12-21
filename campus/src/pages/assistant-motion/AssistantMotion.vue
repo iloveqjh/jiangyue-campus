@@ -4,11 +4,32 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { eyeGlints, motionBody } from './motion'
 
 const props = defineProps<{ action: MotionAction, ticket: string, compact?: boolean }>()
-const emit = defineEmits<{ ready: [ticket: string] }>()
+const emit = defineEmits<{ ready: [ticket: string], unavailable: [] }>()
 const expressionImage = '/pages/assistant-motion/static/expressions.png'
-const bodyLoaded = ref(false)
-const faceLoaded = ref(false)
-const ready = computed(() => bodyLoaded.value && faceLoaded.value)
+type ImageState = 'pending' | 'loaded' | 'failed'
+const body = ref<ImageState>('pending')
+const face = ref<ImageState>('pending')
+const ready = computed(() => body.value === 'loaded' && face.value === 'loaded')
+
+function unavailable(layer: 'body' | 'face') {
+  if (layer === 'body')
+    body.value = 'failed'
+  else
+    face.value = 'failed'
+  emit('unavailable')
+}
+
+// Keep a good layer in memory. Remount only the failed image on a new
+// action, never in a timer loop or when hiding the page.
+watch(() => props.ticket, () => {
+  if (props.action === 'still')
+    return
+  if (body.value === 'failed')
+    body.value = 'pending'
+  if (face.value === 'failed')
+    face.value = 'pending'
+})
+
 const playing = ref(false)
 let restart: ReturnType<typeof setTimeout> | undefined
 let previousGroup: MotionAction | undefined
@@ -52,10 +73,10 @@ onScopeDispose(() => clearTimeout(restart))
   >
     <view v-if="!compact" class="yue-shadow" />
     <view class="yue-motion-body">
-      <image class="yue-material" :src="motionBody" mode="aspectFit" alt="" @load="bodyLoaded = true" />
+      <image v-if="body !== 'failed'" class="yue-material" :src="motionBody" mode="aspectFit" alt="" @load="body = 'loaded'" @error="unavailable('body')" />
       <view class="yue-expression-window">
         <view class="yue-expression">
-          <image class="yue-atlas" :src="expressionImage" mode="scaleToFill" alt="" @load="faceLoaded = true" />
+          <image v-if="face !== 'failed'" class="yue-atlas" :src="expressionImage" mode="scaleToFill" alt="" @load="face = 'loaded'" @error="unavailable('face')" />
           <template v-if="!compact">
             <view v-for="point in eyeGlints" :key="point.left + point.top" class="yue-glint" :style="{ left: point.left, top: point.top }" />
           </template>
