@@ -90,6 +90,10 @@ function containsText(node, text) {
 }
 
 const scenarios = {
+  loadingSecondTransfer: 'a different screenshot can signal a handoff after the first screenshot was missing',
+  loadingTransfer: 'handoff while a screenshot loads rechecks the visible ticket before any tap',
+  loadingSingle: 'a missing screenshot on entry rechecks once and preserves the readable ticket',
+  loadingTimeout: 'transient screenshot delays preserve the ticket without extra detail requests',
   single: 'a denied screenshot on a readable ticket preserves the body and other screenshots',
   transfer: 'a denied screenshot on a transferred ticket removes the whole rendered detail',
   hide: 'a ticket recheck cannot restore private content while the page is hidden',
@@ -116,6 +120,9 @@ for (const [scenario, title] of Object.entries(scenarios)) {
     const priorUni = globalThis.uni
     const priorWx = globalThis.wx
     const pending = gate()
+    const initial = scenario.startsWith('loading')
+    const transfer = scenario === 'transfer' || scenario === 'loadingTransfer'
+    const loading = gate()
     let reads = 0
     let missing = ''
     const opened = []
@@ -139,6 +146,12 @@ for (const [scenario, title] of Object.entries(scenarios)) {
       feedbackReadPort: {
         async resolve({ postId, assetId }) {
           assert.equal(postId, feedbackId)
+          if (initial && assetId === 'followup')
+            await loading.hold()
+          if (scenario === 'loadingTimeout' && assetId === 'followup')
+            throw Object.assign(new Error('合成超时'), { code: 'MEDIA_READ_TIMEOUT' })
+          if (scenario === 'loadingSecondTransfer' && assetId === 'original' && reads === 2)
+            await actions.assignProductFeedback({ feedbackId, expectedRevision: assigned.revision, clientRequestId: 'later', assigneeUserId: second.publicUserId }, first)
           const ticket = await actions.getProductFeedback({ feedbackId }, first)
           if (assetId === missing || ![...ticket.mediaAssetIds, ...ticket.entries.flatMap(entry => entry.mediaAssetIds)].includes(assetId))
             throw Object.assign(new Error('单图暂不可读'), { code: 'MEDIA_UNAVAILABLE' })
@@ -168,14 +181,28 @@ for (const [scenario, title] of Object.entries(scenarios)) {
     assert.equal(byClass(surface, 'body-text').text, row.content)
     assert.ok(containsText(surface, row.contact))
     const followup = byClass(surface, 'entry')
-    assert.ok(byClass(followup, 'photo'))
-    if (scenario === 'transfer')
+    assert.ok(byClass(surface, 'photo'))
+    if (initial)
+      await loading.ready
+    else
+      assert.ok(byClass(followup, 'photo'))
+    if (transfer)
       await actions.assignProductFeedback({ feedbackId, expectedRevision: assigned.revision, clientRequestId: 'transfer', assigneeUserId: second.publicUserId }, first)
     else
       missing = 'followup'
-    await byClass(scenario === 'transfer' ? surface : followup, 'photo').props.onTap()
+    if (initial)
+      loading.release()
+    else
+      await byClass(transfer ? surface : followup, 'photo').props.onTap()
     await tick()
-    assert.equal(reads, 2, 'the explicit denied tap rechecks the ticket once')
+    if (scenario === 'loadingTimeout') {
+      assert.equal(reads, 1)
+      assert.equal(byClass(surface, 'body-text').text, row.content)
+      assert.ok(byClass(surface, 'photo'))
+      assert.ok(byClass(followup, 'notice'))
+      return
+    }
+    assert.equal(reads, 2, 'a denied screenshot rechecks the ticket once')
     assert.equal(byClass(surface, 'body-text'), undefined)
     assert.equal(byClass(surface, 'photo'), undefined)
     assert.equal(containsText(surface, row.contact), false)
@@ -186,14 +213,15 @@ for (const [scenario, title] of Object.entries(scenarios)) {
     pending.release()
     await tick()
     assert.deepEqual(opened, [])
-    if (scenario === 'transfer') {
+    if (transfer || scenario === 'loadingSecondTransfer') {
+      assert.equal(reads, transfer ? 2 : 3)
       assert.equal(byClass(surface, 'body-text'), undefined)
       assert.equal(byClass(surface, 'photo'), undefined)
       assert.equal(containsText(surface, row.contact), false)
       assert.ok(byClass(surface, 'error'))
       assert.equal((await actions.getProductFeedback({ feedbackId }, second)).contact, row.contact)
     }
-    else if (scenario === 'single') {
+    else if (scenario === 'single' || scenario === 'loadingSingle') {
       assert.equal(byClass(surface, 'body-text').text, row.content)
       assert.ok(containsText(surface, row.contact))
       assert.ok(byClass(surface, 'photo'))
@@ -209,3 +237,40 @@ for (const [scenario, title] of Object.entries(scenarios)) {
     }
   })
 }
+
+test('local feedback screenshots support explicit retry and distinguish access loss from a file error', async (t) => {
+  let reason = 'FORBIDDEN'
+  const checks = []
+  const repository = {
+    readLocalImage() {
+      if (reason)
+        throw Object.assign(new Error('合成图片失败'), { code: reason })
+      return 'synthetic-preview'
+    },
+  }
+  const surface = element('root')
+  const app = renderer.createApp(Pictures, {
+    repository,
+    scopeKey: 'local-feedback',
+    readonly: true,
+    feedbackId: 'sample',
+    assetIds: ['screenshot'],
+    onAccessDenied: (...args) => checks.push(args),
+  })
+  app.mount(surface)
+  t.after(() => app.unmount())
+  await tick()
+  assert.deepEqual(checks, [['sample', 'screenshot', false]])
+  assert.ok(byClass(surface, 'notice'))
+  await byClass(surface, 'ny-link').props.onTap()
+  assert.deepEqual(checks.at(-1), ['sample', 'screenshot', true])
+  reason = 'NETWORK_ERROR'
+  await byClass(surface, 'ny-link').props.onTap()
+  assert.equal(checks.length, 2)
+  assert.ok(byClass(surface, 'notice'))
+  reason = ''
+  await byClass(surface, 'ny-link').props.onTap()
+  await tick()
+  assert.ok(byClass(surface, 'photo'))
+  assert.equal(byClass(surface, 'notice'), undefined)
+})

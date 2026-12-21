@@ -164,7 +164,10 @@ async function showFailure(cause: unknown) {
   if (code === 'FORBIDDEN' && repository.mode === 'cloud' && actor.value.isMaintainer)
     await confirmRole()
 }
-async function loadCurrent(more = false) {
+// Reopening a ticket remounts all galleries. A missing file must not cause
+// a reload loop or suppress an access change reported by a different image.
+const checkedImages = new Set<string>()
+async function loadCurrent(more = false, afterImageError = false) {
   if (!visible || !ready.value || (more && (!nextCursor.value || loading.value)))
     return
   const version = ++readRevision
@@ -176,6 +179,8 @@ async function loadCurrent(more = false) {
       const item = await repository.get(detailId.value)
       if (version === readRevision) {
         detail.value = item
+        if (!afterImageError)
+          checkedImages.clear()
         detailVerified.value = true
         if (!item.assignedToMe && item.status !== 'closed' && draftTarget !== item.id)
           restoreDraft(item.id)
@@ -214,13 +219,16 @@ async function loadCurrent(more = false) {
       loading.value = false
   }
 }
-function recheckPictureAccess(id: string) {
+function recheckPictureAccess(id: string, assetId: string, manual = false) {
+  if (!manual && checkedImages.has(assetId))
+    return
   if (!visible || !ready.value || !detailVerified.value || id !== detailId.value)
     return
+  checkedImages.add(assetId)
   detailVerified.value = false
   notice.value = ''
   if (!busy.value)
-    return loadCurrent()
+    return loadCurrent(false, true)
 }
 function go(next: Tab, id = '') {
   if (busy.value || !ready.value || !syncLocalOwner())

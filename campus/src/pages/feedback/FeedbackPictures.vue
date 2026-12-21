@@ -23,7 +23,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   maxImages?: number
 }>(), { maxImages: 3 })
-const emit = defineEmits<{ change: [ids: string[]], accessDenied: [feedbackId: string] }>()
+const emit = defineEmits<{ change: [ids: string[]], accessDenied: [feedbackId: string, assetId: string, manual?: boolean] }>()
 const local = communityBackend === 'local'
 const vm = getCurrentInstance()
 const notice = ref('')
@@ -71,10 +71,22 @@ function clear() {
   notice.value = ''
 }
 
-async function configure() {
+function denied(cause: unknown) {
+  return mediaAccessErrors.has((cause as { code?: string } | null)?.code ?? '')
+}
+
+function screenshotFailure(cause: unknown, id: string, assetId: string, manual: boolean) {
+  notice.value = '部分截图暂时无法读取，可重试。'
+  if (denied(cause))
+    emit('accessDenied', id, assetId, manual)
+}
+
+async function configure(manual = false) {
   clear()
   reserved.value = [...props.assetIds]
-  if (!visible.value || local || (!props.readonly && props.maxImages < 1) || (props.readonly && !props.assetIds.length))
+  if (local)
+    return readLocal(manual)
+  if (!visible.value || (!props.readonly && props.maxImages < 1) || (props.readonly && !props.assetIds.length))
     return
   const { signal } = controller
   try {
@@ -97,9 +109,10 @@ async function configure() {
           if (!signal.aborted)
             pictures.value = { ...pictures.value, [assetId]: path }
         }
-        catch {
-          if (!signal.aborted)
-            notice.value = '部分截图暂时无法读取，可重试。'
+        catch (cause) {
+          if (signal.aborted)
+            return
+          screenshotFailure(cause, feedbackId, assetId, manual)
         }
       }))
       return
@@ -231,7 +244,7 @@ async function pickLocal() {
   }
 }
 
-async function readLocal() {
+async function readLocal(manual = false) {
   if (!local || !visible.value)
     return
   const { signal } = controller
@@ -243,7 +256,14 @@ async function readLocal() {
       if (path && !signal.aborted && props.assetIds.includes(id))
         pictures.value = { ...pictures.value, [id]: path }
     }
-    catch { /* A missing screenshot is shown next to its original position. */ }
+    catch (cause) {
+      if (signal.aborted || !props.assetIds.includes(id))
+        return
+      if (props.readonly && props.feedbackId)
+        screenshotFailure(cause, props.feedbackId, id, manual)
+      else
+        notice.value = '截图读取失败，请移除后重新选择。'
+    }
   }))
 }
 
@@ -327,8 +347,8 @@ async function preview(id: string) {
       return
     clear()
     notice.value = '当前无法读取这条反馈的截图，请重新读取。'
-    if (mediaAccessErrors.has((cause as { code?: string } | null)?.code ?? ''))
-      emit('accessDenied', feedbackId)
+    if (denied(cause))
+      emit('accessDenied', feedbackId, id, true)
   }
   finally {
     if (!signal.aborted)
@@ -337,7 +357,7 @@ async function preview(id: string) {
 }
 
 watch(() => [props.scopeKey, props.repository, props.readonly, props.feedbackId, props.maxImages], () => {
-  void configure().then(readLocal)
+  void configure()
 }, { immediate: true, flush: 'sync' })
 watch(() => props.assetIds.join(','), () => {
   if (local)
@@ -348,7 +368,7 @@ watch(() => props.assetIds.join(','), () => {
 onShow(() => {
   visible.value = true
   if (props.readonly)
-    void configure().then(readLocal)
+    void configure()
 })
 onHide(() => {
   visible.value = false
@@ -390,7 +410,7 @@ defineExpose({ submission, committed })
       <!-- #endif -->
     </template>
     <text v-if="notice" class="notice" role="status">{{ notice }}</text>
-    <button v-if="notice && readonly" class="ny-link" @tap="configure().then(readLocal)">
+    <button v-if="notice && readonly" class="ny-link" @tap="configure(true)">
       重试读取
     </button>
   </view>
