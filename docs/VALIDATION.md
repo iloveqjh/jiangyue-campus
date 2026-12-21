@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 独立共同空档示例 | 8 项通过，含 2,000 组固定种子的逐分钟对照 | 单个自然日的有效区间、缺失资料和异常输入 |
 | 两个实现交叉核对 | 5,016 组输入，445 组资料未知，4,651 段连续空档，22,347 个可选起点，其中 3,043 个偏离查询起点的半小时刻度 | 对照 30、60、90、120 分钟。未验证真实场地占用 |
-| 应用与云函数 | 类型检查与 lint 通过，应用 1,515 项、云函数 730 项通过 | 本机自动化，包含替身、工具和协议用例。Vue 警告已清零。构建提示见[警告记录](VALIDATION.md#warnings) |
+| 应用与云函数 | 类型检查与 lint 通过，应用 1,517 项、云函数 730 项通过 | 本机自动化，包含替身、工具和协议用例。Vue 与 Sass 旧接口警告均已清零，见[复验记录](VALIDATION.md#warnings) |
 | 微信编译 | 主包 1,475,215 B，总计 3,584,447 B，10 项静态检查通过 | 按项目脚本统计，不含项目元数据。相对项目自定 1,500,000 B 上限还有 24,785 B。上传结果以开发者工具为准 |
 | 编译后的数据请求 | 80 次请求连接本机内存资料服务。另核对附近入口、7 项服务详情、站点图、拨号和分享调用 | 微信 SDK 使用替身，没有实际拨号、发消息、上传或部署 |
 | H5 两种构建 | 普通本机版 196/196，资料演示版 196/196。后者另在四组视口与主题组合内走通书屋评价 | 49 个页面 × 320、390 两档宽度 × 浅深两主题 × 两种配置。检查加载、跳转、图片和横向溢出。缺少必填参数的提示页也可能合格 |
@@ -130,7 +130,9 @@ node -e "require('node:fs').mkdirSync('../output',{recursive:true})"
 node --test --experimental-strip-types --test-reporter=spec --test-reporter-destination=stdout --test-reporter=../tools/vue-warnings.mjs --test-reporter-destination=../output/vue-warnings.json "tests/*.test.mjs"
 ```
 
-JY-09 来自 `pnpm build:weixin`。本次出现 8 次 `legacy-js-api` 提示。复跑时看到 `@dcloudio/uni-cli-shared` 版本 `3.0.0-5020420260813003` 的 `dist/vite/plugins/vitejs/plugins/css.js` 第 968 行调用 `render(finalOptions, …)`，本次锁定的 Sass 为 1.104.1。行号仅适用于这个版本。微信静态检查仍通过。后续先验证编译插件和 Sass 支持范围，再做依赖变更及 H5、微信双端回归。
+JY-09 原始计数已校正。每次编译有 4 条警告和 4 条说明链接，完整验证编译两次微信。锁定的 Uni 插件走旧 Sass 接口。现在仅将 Wot 组件单独引用相邻样式文件的路径切到 [Sass 文件接口](https://sass-lang.com/documentation/breaking-changes/legacy-js-api/)，其余样式交回原编译流程。
+
+重跑 `pnpm verify` 和 `pnpm build:h5`，检查两端旧接口警告均为 0。运行 [插件测试](../campus/tests/wot-styles.test.mjs)确认能跟踪依赖且复合样式保持原样。逐一对照微信 617 个文件，H5 去掉组件作用域编号差异后比较 66 份样式。用浏览器在 320 和 390 宽、深浅色各点一次首次弹窗，确认字体加载、按钮响应并重开。
 
 ## 恢复与复查
 

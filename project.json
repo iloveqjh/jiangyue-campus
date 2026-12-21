@@ -40,15 +40,15 @@
     { "cwd": "campus", "command": "node scripts/evaluate-assistant-live.mjs --dry-run ../output/assistant.json", "needs_install": true }
   ],
   "review_snapshot": {
-    "open_or_awaiting_evidence": 7,
-    "resolved": 13,
+    "open_or_awaiting_evidence": 6,
+    "resolved": 14,
     "local_answer_diagnostic": { "command": "node tools/replay-local-answers.mjs --check", "observations": 12, "matched_controls": 12, "needs_review": 0, "issue_ids": ["JY-18", "JY-01", "JY-19", "JY-20"] }
   },
   "verification_snapshot": {
     "routes": 49,
     "groups": 18,
     "tabs": 5,
-    "app_tests": 1515,
+    "app_tests": 1517,
     "backend_tests": 730,
     "h5_checks": 392,
     "h5_viewport_widths": [320, 390],

@@ -9,6 +9,7 @@ import { WotV2Resolver, ZPagingResolver } from '@uni-helper/vite-plugin-uni-comp
 import { defineConfig, loadEnv } from 'vite'
 import { localDevServerSecurity } from './scripts/dev-server-security.mjs'
 import { packIconFont } from './scripts/weixin-icon-font'
+import { wotStyles } from './scripts/wot-styles'
 import { isPublicAvailability } from './src/utils/availability-public-validation'
 
 const syntheticAcademic = process.env.VITE_COMMUNITY_BACKEND === 'local'
@@ -82,6 +83,7 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     localDevServerSecurity(),
+    wotStyles(),
     {
       name: 'school-availability-public-data',
       enforce: 'pre',

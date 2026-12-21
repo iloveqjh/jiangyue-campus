@@ -95,11 +95,10 @@
     "id": "JY-09",
     "order": 7,
     "title": "Sass 构建警告",
-    "priority": "P2",
-    "state": "待维护",
-    "symptom": "构建日志出现 Sass legacy-js-api 弃用提示。当前锁定依赖可完成构建。",
-    "next": "已定位到 uni-cli-shared 调用栈。核对插件支持后在独立分支调整。复跑 H5、微信编译、样式对比和包体检查，再考虑更新锁文件。",
-    "open": true,
+    "state": "本轮已复验",
+    "symptom": "样式构建每次产生 4 条 Sass 旧接口警告。两个目标都能构建，但新警告容易淹没在重复输出里。",
+    "next": "通过 Wot 样式插件跟踪依赖并迁移文件编译。微信产物 617 个文件一致，H5 比对 66 份样式和 8 组画面。见复验步骤。",
+    "open": false,
     "modules": [
       "delivery"
     ]
