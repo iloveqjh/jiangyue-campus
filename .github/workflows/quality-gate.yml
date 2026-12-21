@@ -1,0 +1,51 @@
+name: Quality gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Check source, application and WeChat build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: campus/package.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: campus/pnpm-lock.yaml
+
+      - name: Check public index and independent scheduling example
+        run: |
+          node tools/check-open.mjs
+          node --test availability.test.js
+
+      - name: Install application and CloudBase dependencies
+        working-directory: campus
+        run: |
+          pnpm install --frozen-lockfile
+          npm ci --prefix cloudfunctions/communityApi --ignore-scripts
+
+      - name: Compare the scheduling implementations
+        run: node tools/compare-time.mjs
+
+      - name: Verify application and local API
+        working-directory: campus
+        run: |
+          pnpm verify
+          node scripts/evaluate-assistant-live.mjs --dry-run ../output/assistant.json
