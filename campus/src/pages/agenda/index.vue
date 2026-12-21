@@ -10,6 +10,7 @@ import { useCommunityStore } from '../../stores/community'
 import { useTimetableStore } from '../../stores/timetable'
 import { schoolClock } from '../../utils/academic-timetable'
 import { dateKey } from '../../utils/calendar'
+import { useDayRefresh } from '../../utils/day-refresh'
 import { localDate } from '../../utils/timetable'
 import AgendaWeekPlanner from './AgendaWeekPlanner.vue'
 import { calendarReceiptState, changePersonal, maxWeeklyOccurrences, readBook, receiptKey, savePersonal, updateBook, validDay } from './local'
@@ -222,12 +223,19 @@ async function refresh() {
   resolvePersonalLink()
   await Promise.allSettled([academic.refreshRecords(), refreshSources()])
 }
-onShow(() => {
+function refreshToday() {
+  // Keep the viewed date and any draft or linked item when the day changes.
   today.value = dateKey(schoolClock(new Date()))
+}
+const dayRefresh = useDayRefresh(refreshToday)
+onShow(() => {
+  refreshToday()
+  dayRefresh.start()
   visible.value = true
   void refresh()
 })
 function hide() {
+  dayRefresh.stop()
   showRevision++
   visible.value = false
   ready.value = false

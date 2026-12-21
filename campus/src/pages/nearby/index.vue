@@ -8,15 +8,15 @@ import { materialsPreviewEnabled } from '../../repositories/materials'
 import { materialProposalEntry, materialProposalsEnabled } from '../../repositories/materials/proposal-entry'
 import { shopFeatureAvailable } from '../../repositories/shops'
 import { useMaterialsStore } from '../../stores/materials'
+import { useDayRefresh } from '../../utils/day-refresh'
 import { NEARBY_CATEGORIES, nearbyEvidenceLabel, nearbyRouteSummary } from '../../utils/nearby'
-import { useNearbyDayRefresh } from './day-refresh'
 
 const materials = useMaterialsStore()
 const category = ref<NearbyCategory | 'all'>('all')
 const entries = computed<NearbyPlace[]>(() => materials.nearby)
 const categories = computed(() => NEARBY_CATEGORIES.filter(item => entries.value.some(place => place.category === item.value)))
 const visible = computed(() => entries.value.filter(place => category.value === 'all' || place.category === category.value))
-const dayRefresh = useNearbyDayRefresh(refresh)
+const dayRefresh = useDayRefresh(refresh)
 onShow(() => {
   dayRefresh.start()
   void refresh(false)

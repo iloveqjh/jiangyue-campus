@@ -17,11 +17,11 @@ import { materialPlacePhotosEnabled, readMaterialPlacePhotos } from '../../repos
 import { shopDetailUrl, shopFeatureAvailable, shopRepository } from '../../repositories/shops'
 import { useHomePreferences } from '../../stores/home-preferences'
 import { useMaterialsStore } from '../../stores/materials'
+import { useDayRefresh } from '../../utils/day-refresh'
 import { createMaterialCopy } from '../../utils/material-copy'
 import { materialPeriodLabel, materialReadNotice } from '../../utils/material-display'
 import { isNearbyDemo, NEARBY_CATEGORIES, nearbyEvidenceLabel } from '../../utils/nearby'
 import { shareQuery } from '../../utils/share'
-import { useNearbyDayRefresh } from './day-refresh'
 import ShopReviews from './ShopReviews.vue'
 
 const materials = useMaterialsStore()
@@ -38,7 +38,7 @@ const showDiscussion = ref(false)
 const mapAvailable = process.env.UNI_PLATFORM === 'mp-weixin'
 let revision = 0
 let visible = false
-const dayRefresh = useNearbyDayRefresh(refresh)
+const dayRefresh = useDayRefresh(refresh)
 const placePhotos = ref<string[]>([])
 const photoRead = createMaterialPlacePhotoRead(readMaterialPlacePhotos, photos => placePhotos.value = photos)
 const copy = createMaterialCopy(() => state.value === 'published' ? place.value : undefined, refresh, () => revision, () => visible)

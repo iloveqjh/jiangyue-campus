@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CalendarDay, CalendarEventType } from '../../types/calendar'
-import { onLoad, onReady, onShow } from '@dcloudio/uni-app'
+import { onHide, onLoad, onReady, onShow, onUnload } from '@dcloudio/uni-app'
 import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
 import { computed, ref } from 'vue'
 import CampusState from '../../components/CampusState.vue'
@@ -10,14 +10,18 @@ import { useAcademicSession } from '../../stores/academic-preview-session'
 import { useTimetableStore } from '../../stores/timetable'
 import { academicSettings, schoolClock } from '../../utils/academic-timetable'
 import { academicTermName, calendarEventDays, countdownLabel, dateKey, displayDate, eventDateLabel, eventsOnDate, termProgress, upcomingEvents } from '../../utils/calendar'
+import { useDayRefresh } from '../../utils/day-refresh'
 import { localDate, scheduleForDate, scheduleNotice } from '../../utils/timetable'
 import { finishAssistantTask } from '../assistant/tool-state'
 
 const timetable = useTimetableStore()
 const academic = useAcademicSession()
 const settings = computed(() => academic.timetableSource === 'legacy' ? timetable.settings : academicSettings)
+function useDeviceDate() {
+  return academic.timetableSource === 'legacy'
+}
 function calendarToday() {
-  return academic.timetableSource === 'legacy' ? new Date() : schoolClock(new Date())
+  return useDeviceDate() ? new Date() : schoolClock(new Date())
 }
 const today = ref(calendarToday())
 const visibleMonth = ref(new Date(today.value.getFullYear(), today.value.getMonth(), 1))
@@ -42,7 +46,11 @@ const openOldWhenPending = computed(() => !academic.school && academic.timetable
 
 let requestedLanding: { taskId: string, date: string } | undefined
 
+// Only the default view and “回到今天” follow the clock. A link can
+// explicitly target today's date and must keep pointing at that day.
+let followToday = true
 function selectDate(value: string) {
+  followToday = false
   const date = localDate(value)
   selectedDate.value = value
   visibleMonth.value = new Date(date.getFullYear(), date.getMonth(), 1)
@@ -75,21 +83,26 @@ onReady(() => {
   requestedLanding = undefined
 })
 
-onShow(() => {
-  void academic.refresh()
-  timetable.load()
-  const followingToday = selectedDate.value === todayKey.value
+function refreshToday() {
   today.value = calendarToday()
-  if (followingToday && selectedDate.value !== todayKey.value) {
+  if (followToday && selectedDate.value !== todayKey.value) {
     selectedDate.value = todayKey.value
     visibleMonth.value = new Date(today.value.getFullYear(), today.value.getMonth(), 1)
   }
+}
+const dayRefresh = useDayRefresh(refreshToday, useDeviceDate)
+onShow(() => {
+  void academic.refresh()
+  timetable.load()
+  refreshToday()
+  dayRefresh.start()
 })
+onHide(dayRefresh.stop)
+onUnload(dayRefresh.stop)
 
 function changeMonth(offset: number) {
   const next = new Date(visibleMonth.value.getFullYear(), visibleMonth.value.getMonth() + offset, 1)
-  visibleMonth.value = next
-  selectedDate.value = dateKey(next)
+  selectDate(dateKey(next))
 }
 
 function selectMonth(event: { detail: { value: string } }) {
@@ -98,8 +111,7 @@ function selectMonth(event: { detail: { value: string } }) {
   const next = localDate(`${event.detail.value}-01`)
   if (!Number.isFinite(next.getTime()))
     return
-  visibleMonth.value = next
-  selectedDate.value = dateKey(next)
+  selectDate(dateKey(next))
 }
 
 function focusEvent(startDate: string) {
@@ -108,9 +120,7 @@ function focusEvent(startDate: string) {
 }
 
 function chooseDay(day: CalendarDay) {
-  selectedDate.value = day.key
-  if (!day.inMonth)
-    visibleMonth.value = new Date(day.date.getFullYear(), day.date.getMonth(), 1)
+  selectDate(day.key)
 }
 
 function openDayTimetable(lessonKey?: string) {
@@ -127,10 +137,8 @@ function openDayTimetable(lessonKey?: string) {
 }
 
 function goToday() {
-  const now = calendarToday()
-  today.value = now
-  visibleMonth.value = new Date(now.getFullYear(), now.getMonth(), 1)
-  selectedDate.value = dateKey(now)
+  followToday = true
+  refreshToday()
 }
 
 function openAgenda() {

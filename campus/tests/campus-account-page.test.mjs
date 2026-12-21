@@ -3,11 +3,19 @@ import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import test from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
+import { effectScope } from 'vue'
 import { createApi } from '../cloudfunctions/communityApi/lib/api.js'
 import { createStudentProvisioning } from '../cloudfunctions/communityApi/lib/student-records.js'
 import { memoryDb } from '../cloudfunctions/communityApi/test-support/memory-db.js'
 import snapshots from '../src/data/academic-demo-publications.json' with { type: 'json' }
+import { mountSetup } from './helpers/mount-setup.mjs'
 import './helpers/app-loader.mjs'
+
+let pages
+test.beforeEach(() => {
+  pages = effectScope()
+})
+test.afterEach(() => pages.stop())
 
 register('./helpers/store-integration-loader.mjs', import.meta.url)
 // Each Pinia represents a fresh build in the routing-isolation test.
@@ -86,7 +94,7 @@ async function fixture({ pilotPort, formal = false } = {}) {
   function page(Component = AccountPage) {
     const hooks = {}
     globalThis.__campusTestHooks = hooks
-    const view = Component.setup({}, { expose() {} })
+    const view = mountSetup(pages, () => Component.setup({}, { expose() {} }))
     return { hooks, view }
   }
   function publish(i, publication) {

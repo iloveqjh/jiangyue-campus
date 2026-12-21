@@ -7,7 +7,14 @@ import { compileFunction } from 'node:vm'
 import { createPinia, setActivePinia } from 'pinia'
 import ts from 'typescript'
 import * as vue from 'vue'
+import { mountSetup } from './helpers/mount-setup.mjs'
 import './helpers/app-loader.mjs'
+
+let pages
+test.beforeEach(() => {
+  pages = vue.effectScope()
+})
+test.afterEach(() => pages.stop())
 
 const timetableData = await import('../src/data/timetable.ts')
 const timetableUtils = await import('../src/utils/timetable.ts')
@@ -24,6 +31,7 @@ const { useTimetableSchedule } = await import('../src/pages/timetable/useTimetab
 const { useTimetableSettings } = await import('../src/pages/timetable/useTimetableSettings.ts')
 const communityData = await import('../src/data/community.ts')
 const { LatestRequest } = await import('../src/utils/latest-request.ts')
+const { useDayRefresh } = await import('../src/utils/day-refresh.ts')
 const sparkDays = await import('../src/utils/spark-days.ts')
 register('./helpers/store-integration-loader.mjs', import.meta.url)
 const { useCommunityStore } = await import('../src/stores/community.ts')
@@ -47,6 +55,7 @@ function pageState(file, store, names, onLoad = () => {}) {
     watchEffect: vue.watchEffect,
     LatestRequest,
     ...sparkDays,
+    useDayRefresh,
     ...timetableData,
     ...timetableUtils,
     ...homePreferences,
@@ -73,7 +82,7 @@ function pageState(file, store, names, onLoad = () => {}) {
   const code = ts.transpileModule(`${script}\nreturn { ${names.join(', ')} }`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText
-  return compileFunction(code, Object.keys(bindings))(...Object.values(bindings))
+  return mountSetup(pages, () => compileFunction(code, Object.keys(bindings))(...Object.values(bindings)))
 }
 
 function setup({ empty = false } = {}) {

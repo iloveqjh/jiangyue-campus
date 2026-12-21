@@ -199,10 +199,10 @@ async function verifyNearbyNavigation(output) {
     throw new Error(`Unexpected compiled date dependency: ${specifier}`)
   })
   const timers = new Set()
-  const dayRefresh = compiledModule(output, 'pages/nearby/day-refresh.js', (specifier) => {
+  const dayRefresh = compiledModule(output, 'utils/day-refresh.js', (specifier) => {
     if (specifier.endsWith('/common/vendor.js'))
       return vendor
-    if (specifier.endsWith('/utils/spark-days.js'))
+    if (specifier === './spark-days.js')
       return days
     throw new Error(`Unexpected compiled refresh dependency: ${specifier}`)
   }, {
@@ -214,7 +214,7 @@ async function verifyNearbyNavigation(output) {
     clearTimeout: callback => timers.delete(callback),
   })
   compiledModule(output, 'pages/nearby/detail.js', (specifier) => {
-    if (specifier === './day-refresh.js')
+    if (specifier.endsWith('/utils/day-refresh.js'))
       return dayRefresh
     if (specifier.endsWith('/common/vendor.js'))
       return vendor
