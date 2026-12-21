@@ -230,9 +230,15 @@ bindWebEvents(panel, { keydown: panelKey })
 
 // #ifndef H5
 function touchStart(event: TouchEvent) {
+  // A new single touch supersedes a lost end. A second finger cancels the drag.
+  if (activeId !== undefined)
+    finish(activeId, true)
   const contact = event.touches[0]
-  if (contact && event.touches.length === 1)
-    begin(contact.identifier, contact.clientX, contact.clientY)
+  if (!contact || event.touches.length !== 1) {
+    blockTap = true
+    return
+  }
+  begin(contact.identifier, contact.clientX, contact.clientY)
 }
 function touchMove(event: TouchEvent) {
   const contact = Array.from(event.touches).find(touch => touch.identifier === activeId)

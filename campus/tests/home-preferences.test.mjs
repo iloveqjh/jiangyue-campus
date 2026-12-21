@@ -833,3 +833,51 @@ test('悬浮助手展开前收起，切页失败后恢复，连点只发起一�
   assert.equal(getEventListeners(visualViewport, 'resize').length, 0)
   assert.equal(getEventListeners(document, 'pointerdown').length, 0)
 })
+
+test('悬浮助手在上一次没有抬起或被第二指打断后，拖动不会打开，独立轻点可继续', (t) => {
+  setActivePinia(createPinia())
+  const saved = []
+  globalThis.uni = {
+    getWindowInfo: () => ({ windowWidth: 360, windowHeight: 640 }),
+    getStorageSync: () => saved.at(-1),
+    setStorageSync: (_, value) => saved.push(value),
+  }
+  h5Viewport(t)
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const widget = mountSetup(scope, () => FloatingAssistant.setup({}, { expose() {} }))
+  const point = (identifier, clientX) => ({ identifier, clientX, clientY: 460 })
+  const first = point(1, 319)
+  widget.touchStart({ touches: [first, point(2, 290)] })
+  widget.touchEnd({ touches: [] })
+  widget.tap()
+  assert.equal(widget.expanded.value, false, '双指同时触碰不打开')
+  widget.touchStart({ touches: [first] })
+  // No end or cancel. Only the new finger is present in the next start.
+  widget.touchStart({ touches: [point(2, 319)] })
+  widget.touchMove({ touches: [point(2, 43)] })
+  widget.touchEnd({ touches: [] })
+  widget.tap()
+  assert.equal(widget.expanded.value, false)
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].side, 'left')
+
+  const left = point(3, 41)
+  widget.touchStart({ touches: [left] })
+  widget.touchMove({ touches: [point(3, 242)] })
+  widget.touchStart({ touches: [point(3, 242), point(4, 270)] })
+  widget.touchEnd({ touches: [left] })
+  widget.touchEnd({ touches: [] })
+  widget.tap()
+  assert.equal(saved.length, 1, '多指中断不提交半途位置')
+  assert.equal(widget.expanded.value, false)
+  widget.touchStart({ touches: [left] })
+  widget.touchCancel()
+  widget.tap()
+  assert.equal(widget.expanded.value, false)
+
+  widget.touchStart({ touches: [point(5, 41)] })
+  widget.touchEnd({ touches: [] })
+  widget.tap()
+  assert.equal(widget.expanded.value, true)
+})
