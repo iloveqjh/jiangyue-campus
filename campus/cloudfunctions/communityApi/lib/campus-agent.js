@@ -1,4 +1,5 @@
 const { Buffer } = require('node:buffer')
+const { allCampuses, campusChoice, campusNames } = require('./campus-area.mjs')
 const { localQuestionOnly, passagesFor, reserveSourceCall } = require('./campus-assistant')
 const { isNoticeFactFollowUp, noticeFactEvidence, noticeFactMissing, noticeFactQuestion } = require('./campus-notice-facts.mjs')
 const guide = require('./campus-product-guide.json')
@@ -9,7 +10,7 @@ const {
   suggestProductGuideTopic,
 } = require('./campus-product-match.mjs')
 const { campusBoundaryReply, campusInquiry, hasAppOperation, includesProviderOptions, newCampusSubject } = require('./campus-request-scope.mjs')
-const { boardingDirections, rankSections } = require('./campus-sections.mjs')
+const { boardingDirections, facilityEvidence, rankSections } = require('./campus-sections.mjs')
 const { affairTimestamp, publicMaterialAt } = require('./materials')
 const { fail, id, record, text } = require('./validation')
 
@@ -215,14 +216,6 @@ function noticeFactReply(question, rows, contextRows, initial) {
   return evidence ? { mode: 'answer', text: evidence, sources } : { mode: 'missing', text: noticeFactMissing(fact), sources }
 }
 
-function campusReply(question) {
-  const reply = question.trim().replace(/^(?:我说的是|我指的是|我在|指的是|[是在选])/, '')
-  if (/什么|怎么|哪[个儿里]|在哪|属于/.test(reply))
-    return
-  const match = /^([\p{Script=Han}A-Za-z0-9]{1,12}区)(?:的?(?:那边|那家|那个|这边|这家))?[的呢吧]?[？?。！!]*$/u.exec(reply)
-  return match && normalizedCampus(match[1])
-}
-
 function candidatesFor(rows, terms) {
   const ranked = []
   for (const row of rows) {
@@ -252,7 +245,7 @@ function candidatesFor(rows, terms) {
 }
 
 function campusCandidates(rows, contextRows, campus, terms, previousQuestion) {
-  const pool = (contextRows.length ? contextRows : rows).filter(row => normalizedCampus(row.applicableTo || '').includes(campus))
+  const pool = contextRows.length ? rows.filter(row => contextRows.includes(row)) : rows
   if (contextRows.length)
     return candidatesFor(pool, [campus, ...terms])
   // An earlier broad match has no source cards. Keep the place/affair from the
@@ -279,23 +272,22 @@ const locationFields = [
   [/哪个门|哪扇门|认哪个门|入口|门口标志/, /入口|门口标[志识]/],
 ]
 const conditionHeading = /首次|初次|初领|补办|补领|续办|换领|本科生|研究生|新生|毕业生|校区/
-const facilityNames = [/坡道|斜坡/, /无障碍(?:卫生间|厕所)|无障碍洗手间/, /电梯|升降梯/, /充电宝|移动电源/, /储物柜|寄存柜/]
 
 function missingRequestedFeature(question, selected) {
+  const bodies = selected.map(p => p.body)
+  const answer = facilityEvidence(question, bodies)
+  if (answer !== undefined)
+    return !answer
   if (!/吗|有没有|是否|能不能|可不可以|有无|支持/.test(question))
     return false
-  const evidence = selected.map(p => p.body).join('\n')
-  if (facilityNames.some(name => name.test(question) && !name.test(evidence)))
-    return true
+  const evidence = bodies.join('\n')
   // In a direct existence question the requested object is explicit. A nearby
   // location fact cannot establish the presence or absence of that object.
   const asked = /有(?:没有|无)?([^有，。！？?]{2,20}?)[吗么嘛没]?[呀啊呢吧？?。！!]*$/u.exec(question)
   if (!asked)
     return false
   const item = asked[1].replace(/^(?:提供|配备|设置|安装|可以用的|可用的)/u, '')
-  if (item.length < 2 || evidence.includes(item))
-    return false
-  return !facilityNames.some(name => name.exec(item)?.[0] === item && name.test(evidence))
+  return item.length >= 2 && !evidence.includes(item)
 }
 
 function chosenCondition(question, contextRows) {
@@ -374,18 +366,22 @@ function answerFrom(choice, passages, question) {
     return lookup
   }
   const selected = result.passages.map(n => passages[n - 1])
-  const sources = [...new Map(selected.map(p => [p.source.materialId, p.source])).values()]
-  if (sources.length === 1 && missingRequestedFeature(question, selected))
-    return { mode: 'missing', text: '选到的原文没有写明你问的设施或服务，请打开来源核对。', sources }
-  if (result.mode === 'clarify' && sources.length === 1)
-    return resolveSingleSource(question, selected, passages, sources)
+  // A passage number cannot resolve multiple places with the same name.
+  const candidates = result.mode === 'answer' && selected.every(p => p.title === selected[0].title)
+    ? passages.filter(p => p.title === selected[0].title)
+    : selected
+  const sources = [...new Map(candidates.map(p => [p.source.materialId, p.source])).values()]
   if (sources.length > 1) {
-    const scopes = [...new Set(selected.map(p => p.scope))]
+    const scopes = [...new Set(candidates.map(p => normalizedCampus(p.scope)))]
     const text = scopes.length === sources.length && scopes.every(Boolean)
-      ? `你指的是哪个校区或范围：${scopes.join('、')}？`
-      : '你想了解哪个地点或事项？请补充名称或校区。'
+      ? `你要查${scopes.join('、')}中的哪一处？`
+      : '有多份资料符合条件，请按地点或事项核对原文。'
     return { mode: 'clarify', text, sources }
   }
+  if (missingRequestedFeature(question, selected))
+    return { mode: 'missing', text: '选到的原文没有写明你问的设施或服务，请打开来源核对。', sources }
+  if (result.mode === 'clarify')
+    return resolveSingleSource(question, selected, passages, sources)
   return { mode: 'answer', text: answerExcerpts(selected), sources }
 }
 
@@ -430,10 +426,23 @@ function createCampusAgent(db, { complete, approved, clock = Date.now }) {
         return lookup
       const reference = row => ({ materialId: row._id, revision: row.revision })
       const contextRefs = contextRows.map(reference)
-      const choice = chosenCondition(question, contextRows)
+      // A model may return just the service name. Apply the student's explicit
+      // campus before any passage is selected, even when only one row remains.
+      const campus = previous && campusChoice(question)
+      const labels = new Map(rows.map(row => [row, campusNames(row.applicableTo)]))
+      const known = [...new Set([...labels.values()].flat())].sort((a, b) => b.length - a.length)
+      const requested = campus ? [campus] : campusNames(question, known, names)
+      if (requested.length > 1)
+        return lookup
+      const [scope] = requested
+      const eligible = row => !scope || labels.get(row).includes(scope) || (known.includes(scope) && allCampuses(row.applicableTo))
+      const scoped = rows.filter(eligible)
+      if (!scoped.length)
+        return missing
+      const choice = chosenCondition(question, contextRows.filter(eligible))
       if (choice)
         return choice
-      const fact = noticeFactReply(question, rows, contextRows, initial)
+      const fact = noticeFactReply(question, scoped, contextRows.filter(eligible), initial)
       if (fact)
         return fact
       const normalized = normalizedCampus(question)
@@ -471,10 +480,9 @@ function createCampusAgent(db, { complete, approved, clock = Date.now }) {
           return lookup
         return await confirmGuide(payload => dispatchGuide(() => complete(payload)), question, request)
       }
-      const campus = previous && campusReply(question)
       const candidates = campus
-        ? campusCandidates(rows, contextRows, campus, request.terms, previous.question)
-        : candidatesFor(rows, request.terms)
+        ? campusCandidates(scoped, contextRows, normalizedCampus(campus), request.terms, previous.question)
+        : candidatesFor(scoped, request.terms)
       if (!candidates.length)
         return missing
       if (candidates.length > 4 && candidates[0].score === candidates[4].score)

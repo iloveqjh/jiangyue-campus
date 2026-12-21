@@ -135,3 +135,39 @@ export function asksForOthersCourses(value) {
   const question = value.normalize('NFKC').replace(/\s+/g, '')
   return /(?:同桌|室友|舍友|同学|别人|其他人|他人|[他她]们?)(?:本人)?(?:这学期|本学期)?的(?:课程?表|选课(?:记录|结果)|课程(?:安排)?)(?!安排|资料|资源|笔记|教材|目录|介绍|公开|申请|办理|查询流程|流程)/.test(question)
 }
+
+// Match the requested facility in the original passage, not a section label.
+// A ban on carrying power banks, for example, says nothing about borrowing one.
+const facilities = [/坡道|斜坡/, /无障碍(?:卫生间|厕所|洗手间)/, /电梯|升降梯/, /充电宝|移动电源/, /储物柜|寄存柜/, /雨伞|借伞/, /饮水机|直饮水/]
+
+export function facilityEvidence(question, passages) {
+  if (!/吗|么|有没有|是否|能不能|能否|可不可以|有无|支持|可借|借到|可否|能借/.test(question))
+    return
+  const requested = facilities.filter(pattern => pattern.test(question))
+  const lending = /借|租/.test(question)
+  // Unknown equipment still needs evidence. Plain titles and unrelated directions
+  // do not answer an explicit "能借…吗" question.
+  if (!requested.length) {
+    const item = /(?:能否?|可以|可不可以|能不能)(?:借用?|租借?|租用)([\p{Script=Han}a-z0-9]{2,10}?)[吗么嘛呢呀啊]?[?？。！!]*$/iu.exec(question)?.[1]
+    if (!item || /^(?:图书|书籍|书本|阅|书证)/u.test(item))
+      return
+    requested.push(new RegExp(item, 'iu'))
+  }
+  const matched = new Set()
+  for (const pattern of requested) {
+    const matches = passages.filter(body => body.split(/[。！？；;\n]/u).some((sentence) => {
+      if (!pattern.test(sentence) || /隔壁|对面|附近|另一家|旁边的|其他服务点/.test(sentence))
+        return false
+      if (!lending)
+        return true
+      const item = pattern.exec(sentence)[0]
+      const index = sentence.indexOf(item)
+      return /(?:借用?|租借?|租用|出租|借出|出借)(?:[一两几]?[个把台只]|共享|便携)?$/.test(sentence.slice(0, index))
+        || /^[^，,。；;\n]{0,8}(?:外借|借用|出租|租用|租借|出借)/.test(sentence.slice(index + item.length))
+    }))
+    if (!matches.length)
+      return ''
+    for (const body of matches) matched.add(body)
+  }
+  return [...matched].join('\n')
+}

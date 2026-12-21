@@ -1,6 +1,7 @@
 import type { CloudTransport } from '../../repositories/community/runtime'
 import type { CampusMaterial } from '../../types/materials'
 import type { SearchResult } from '../../types/search'
+import { campusChoice } from '../../../cloudfunctions/communityApi/lib/campus-area.mjs'
 import { campusBoundaryReply } from '../../../cloudfunctions/communityApi/lib/campus-request-scope.mjs'
 import { credentialQuestion, keepsAccountOrInboxLocal, requestedAppDeliveryChannel } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
 import { spokenScoreAudience } from '../../../cloudfunctions/communityApi/lib/spoken-score.mjs'
@@ -15,7 +16,7 @@ export function readingRequest(question: string, sources: SearchResult[], direct
   const normalized = question.normalize('NFKC')
   if (spokenScoreAudience(normalized) || asksLiveArrival(normalized) || credentialQuestion(normalized) || requestedAppDeliveryChannel(normalized))
     return
-  if (/校区的?(?:那家|那个|那边)?(?:呢|吧)?[？?。！!]*$/.test(normalized))
+  if (campusChoice(normalized))
     return
   if (/时间|几点|营业|开门|关门|开放|周末|双休日|星期|礼拜|周[一二三四五六日天]|今天|明天|本学期|截止|报名|末班|首班|开通|a[0-6](?!\d)|彩印|彩色|黑白|双面/i.test(normalized))
     return

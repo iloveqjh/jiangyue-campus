@@ -13,3 +13,4 @@ export declare function asksAboutReceivedPrivateReply(question: string): boolean
 export declare function isExternalReplyQuery(question: string): boolean
 export declare function keepsAccountOrInboxLocal(question: string): boolean
 export declare function asksForOthersCourses(question: string): boolean
+export declare function facilityEvidence(question: string, passages: readonly string[]): string | undefined

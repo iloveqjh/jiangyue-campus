@@ -1,5 +1,6 @@
+const { allCampuses, campusChoice, campusNames } = require('./campus-area.mjs')
 const { campusBoundaryReply, campusInquiry, includesProviderOptions } = require('./campus-request-scope.mjs')
-const { asksForOthersCourses, credentialQuestion, keepsAccountOrInboxLocal, requestedAppDeliveryChannel } = require('./campus-sections.mjs')
+const { asksForOthersCourses, credentialQuestion, facilityEvidence, keepsAccountOrInboxLocal, requestedAppDeliveryChannel } = require('./campus-sections.mjs')
 const { publicMaterialAt } = require('./materials')
 const { spokenScoreAudience } = require('./spoken-score.mjs')
 const { fail, hash, id, record, text } = require('./validation')
@@ -216,6 +217,10 @@ function createCampusAssistant(db, { select, approved, clock = Date.now } = {}) 
       return lookup
     if (!campusInquiry(question, [row.content.name, ...(row.content.aliases || [])], true))
       return lookup
+    const labels = campusNames(row.applicableTo)
+    const requested = campusNames(question, labels, [row.content.name, ...(row.content.aliases || [])])
+    if (campusChoice(question) || requested.length > 1 || (requested.length && !labels.includes(requested[0]) && !allCampuses(row.applicableTo)))
+      return lookup
     const passages = passagesFor(row)
     if (!passages.length)
       return lookup
@@ -235,7 +240,10 @@ function createCampusAssistant(db, { select, approved, clock = Date.now } = {}) 
     const latest = publicMaterialAt(await db.get('materials', materialId), clock()).material
     if (latest?.revision !== row.revision)
       return lookup
-    return { mode: 'model', materialId, revision: row.revision, text: selected.map(n => passages[n - 1].body).join('\n') }
+    const bodies = selected.map(n => passages[n - 1].body)
+    if (facilityEvidence(question, bodies) === '')
+      return lookup
+    return { mode: 'model', materialId, revision: row.revision, text: bodies.join('\n') }
   }
 }
 

@@ -267,12 +267,14 @@
       "src/pages/assistant/index.vue",
       "src/pages/assistant/turns.ts",
       "src/pages/assistant/campus-scope.ts",
+      "cloudfunctions/communityApi/lib/campus-area.mjs",
       "src/pages/assistant/agent.ts",
       "src/pages/assistant-motion/index.vue",
       "cloudfunctions/communityApi/lib/campus-agent.js"
     ],
     "checks": [
       "tests/assistant-request-scope.test.mjs",
+      "tests/assistant-source-selection.test.mjs",
       "tests/assistant-cloud-reading.test.mjs",
       "scripts/evaluate-assistant-live.mjs",
       "../tools/replay-local-answers.mjs"

@@ -652,3 +652,49 @@ test('one excerpt and the two agent turns consume the same per-person budget inc
   assert.equal((await f.db.get('assistant_quotas', 'pilot')).count, 12)
   assert.equal(warn.mock.callCount(), 1)
 })
+
+test('JY-18 scoped questions cannot return the only desk in another district, even without provider filtering', async (context) => {
+  const f = await fixture(context, (_, i) => i % 2 ? first(['补卡点']) : second())
+  await f.db.set('materials', 'desk', { ...desk, applicableTo: '东区' })
+  const question = '补卡点西区在哪？'
+  for (const input of [{ question }, { question, previous: { question: '补卡点在哪？', sourceIds: ['desk'] } }]) {
+    const answer = await f.ask(input)
+    assert.equal(answer.data.mode, 'missing')
+    assert.deepEqual(answer.data.sources || [], [])
+  }
+  assert.deepEqual(await f.ask({ question, materialId: 'desk', revision: 2 }, 'example', 'answerCampusQuestion'), lookup)
+  assert.equal(f.calls.length, 0)
+  const positive = await f.ask({ question: '补卡点东校区在哪？' })
+  assert.equal(positive.data.text, desk.content.location)
+})
+
+test('JY-01 / JY-19 short district answers keep original candidates, full questions use currently approved records', async (context) => {
+  const f = await fixture(context, (body, i) => {
+    if (i % 2)
+      return first(['补卡点'])
+    const excerpts = JSON.parse(body.messages.at(-1).content)
+    assert.deepEqual([...new Set(excerpts.map(p => p.scope))], i === 2 ? ['西区'] : ['西校区', '西区'])
+    return second('answer', [2])
+  }, { CAMPUS_ASSISTANT_AGENT_SOURCES: '{"east":2,"west":2,"newer":2}' })
+  for (const [id, scope] of [['east', '东区'], ['west', '西区'], ['newer', '西校区']])
+    await f.db.set('materials', id, { ...desk, applicableTo: scope, content: { ...desk.content, location: `${id}楼一层` } })
+  const previous = { question: '补卡点在哪？', sourceIds: ['east', 'west'] }
+  const selected = await f.ask({ question: '西区那个呢？', previous })
+  assert.equal(selected.data.text, 'west楼一层')
+  assert.deepEqual(selected.data.sources, [{ materialId: 'west', revision: 2 }])
+  const fresh = await f.ask({ question: '西区补卡点在哪？' })
+  assert.equal(fresh.data.mode, 'clarify')
+  assert.deepEqual(fresh.data.sources.map(row => row.materialId), ['newer', 'west'])
+  const ambiguous = await f.ask({ question: '西区呢？', previous: { question: previous.question, sourceIds: ['east', 'west', 'newer'] } })
+  assert.equal(ambiguous.data.mode, 'clarify')
+  assert.deepEqual(ambiguous.data.sources, fresh.data.sources)
+  assert.doesNotMatch(ambiguous.data.text, /楼一层/)
+})
+
+test('JY-20 neither a selected room nor carry restrictions establish a lending policy', async (context) => {
+  const f = await fixture(context, (_, i) => i === 1 ? first(['校园卡中心']) : second('answer', [1]))
+  await f.db.set('materials', 'desk', { ...desk, content: { ...desk.content, summary: '请勿把充电宝带入阅览区。' } })
+  const answer = await f.ask({ question: '校园卡中心能借充电宝吗？' })
+  assert.equal(answer.data.mode, 'missing')
+  assert.deepEqual(answer.data.sources, [{ materialId: 'desk', revision: 2 }])
+})

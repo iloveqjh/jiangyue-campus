@@ -1,3 +1,5 @@
+import { campusChoice } from './campus-area.mjs'
+
 // A short answer here ends the turn before searching or picking a tool. The
 // server also requires an in-scope purpose, a trusted actor and a bounded tool.
 const redirect = '我只帮你查校园资料、使用江粤校园。可以问我「907 在哪等车？」'
@@ -83,7 +85,7 @@ export function campusInquiry(question, names, followUp = false) {
     return true
   if (/校区|校内|校门|学校|校园卡|一卡通|饭卡|饭堂|食堂|宿舍|寝室|图书馆|书屋|教室|教学楼|服务楼|教学区|实训楼|快递|包裹|驿站|取件|寄件|盖章|办事|补办|办理|办证|补卡|办卡|补领|补发|在读证明|借阅|文印|复印|打印|校车|班车|公交|高铁站|候车|社团|奖学金|助学金|助学贷款|学生证|学生事务|比赛|竞赛|挑战赛|大赛|报名|教务处|实验室|吃饭.{0,8}卡|(?:哪里|哪儿|在哪|上哪|去哪).{0,4}[办补领]/u.test(q))
     return true
-  if (followUp && /^那?[东西南北中]区那一?个[呢呀吗]?[?。!]*$/u.test(q))
+  if (followUp && campusChoice(q))
     return true
   return followUp && q.length <= 32 && /在哪|哪里|哪儿|哪一?[门栋楼层个]|几楼|怎么[走办去领补坐乘]|要带|需要|材料|条件|费用|手续|地点|位置|路线|有没有|还能[去办领]|这个[点站处]|那边|直接办|[东西南北中]区[呢呀吗]?[?。!]*$/u.test(q)
 }

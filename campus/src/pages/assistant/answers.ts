@@ -9,7 +9,7 @@ import type { ProductLink } from './product-guide'
 import type { ServiceContext } from './service-capability'
 import { isNoticeFactFollowUp, noticeFactEvidence, noticeFactMissing, noticeFactQuestion } from '../../../cloudfunctions/communityApi/lib/campus-notice-facts.mjs'
 import { campusBoundaryReply } from '../../../cloudfunctions/communityApi/lib/campus-request-scope.mjs'
-import { asksAboutReceivedPrivateReply, asksForOthersCourses, asksForOthersPrivateMessages, boardingDirections, credentialQuestion, rankSections, requestedAppDeliveryChannel } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
+import { asksAboutReceivedPrivateReply, asksForOthersCourses, asksForOthersPrivateMessages, boardingDirections, credentialQuestion, facilityEvidence, rankSections, requestedAppDeliveryChannel } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
 import { spokenScoreAudience } from '../../../cloudfunctions/communityApi/lib/spoken-score.mjs'
 import { COURSE_RESOURCE_GROUPS } from '../../data/course-resources'
 import { courseResourceTopics } from '../../utils/course-resources'
@@ -304,6 +304,10 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
     return busArrivalText(item)
   if (transport && /首班|始班|末班|头一?班|第一班|班次|到站|几点到|何时到/.test(text))
     return busScheduleAnswer(item, text)
+  const facility = facilityEvidence(text, [item.content.summary, item.content.notes, ...sections.map(s => s.text)]
+    .filter((s): s is string => Boolean(s?.trim())))
+  if (facility !== undefined)
+    return facility || '这份资料没有明确说明你问的设施或服务，请向服务点核实。'
   const asksWhen = /啥时|什么时候|几时|何时/.test(text)
   const asksServiceHours = /几点|时间|开门|关门|营业|开放/.test(text)
     || (item.kind === 'service' && !transport && asksWhen

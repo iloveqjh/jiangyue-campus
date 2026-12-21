@@ -6,6 +6,7 @@ import type { TripContext } from './boarding'
 import type { CampusContext } from './campus-scope'
 import type { ProductContext } from './product-guide'
 import type { ServiceContext } from './service-capability'
+import { campusChoice } from '../../../cloudfunctions/communityApi/lib/campus-area.mjs'
 import { campusBoundaryReply } from '../../../cloudfunctions/communityApi/lib/campus-request-scope.mjs'
 import { academicGuidance } from './academic-guidance'
 import { createCampusAnswerer } from './answers'
@@ -50,8 +51,7 @@ export function createCampusTurnAnswerer(directory: CampusMaterial[], access?: A
     }
     if (previous && previous.sourceIds.length > 1) {
       // A short reply naming a campus selects among the previous candidates only.
-      const choice = /^(?:是|指的是|我说的是)?[\p{Script=Han}A-Za-z0-9]{1,12}校区的?(?:那家|那个|那边)?(?:呢|吧)?[？?。！!]*$/u.test(question.trim())
-      if (choice) {
+      if (campusChoice(question)) {
         const candidates = directory.filter(row => previous.sourceIds.includes(row.id))
         return createCampusAnswerer(candidates, access, groups, stableResourceLinks, resourcesUnavailable)(question, now, undefined, previous.question, undefined, previous.campusContext, previous.serviceContext)
       }

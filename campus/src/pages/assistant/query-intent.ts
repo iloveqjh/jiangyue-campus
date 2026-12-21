@@ -1,4 +1,5 @@
 import type { PreviousQuestion } from './turns'
+import { campusChoice } from '../../../cloudfunctions/communityApi/lib/campus-area.mjs'
 import { tripFollowup } from './boarding'
 import { contextualQuestion } from './evidence'
 import { asksServiceCapability, serviceCapabilityFollowup } from './service-capability'
@@ -9,7 +10,6 @@ const alternatives = /能否|是否|可否|有无|有没有|是不是|可不可�
 const questionEnding = /(?:[能还会有]|可以|需要|支持|允许|必须|已经|正在|没有|开着|开门|关门|开放|营业|上班|办理|报名|参加|回复|处理|更新|取消|提交|看见|找到|进去|坐车|收费|免费|来得及|赶得上|要带|给我|帮我).{0,16}(?:[吗么嘛不没]|没有)$/
 const implicitQuestion = /(?:还能|也能|还可以|也可以|现在还|今天还|周末还).{0,9}(?:[进看用]|报名|进去|开着|开门|营业|上班|办理|提交|看.{1,4})$/
 const request = /^(?:(?:我|我现在|我这会儿)(?:想|打算|准备|需要|要)(?:知道|了解|确认|核实|[去找看查领办补]|报名|申请|取消|收藏|跟踪)|(?:能否|可以)?(?:请|麻烦)?帮我(?:看看|查|找|确认|核对)|想(?:知道|了解|确认)|求教|想请教).+/
-const campusReply = /^(?:是|选|指的是|我说的是)?[\p{Script=Han}A-Za-z\d]{1,12}(?:校区|区)(?:的?(?:那家|那个|那边|这边|这家))?(?:呢|吧)?$/u
 const detailFollowup = /^(?:那|那么)?(?:材料|费用|地点|地址|时间|截止日期|报名条件|办理步骤|返程|回程|另一[个条]方向)[呢呐呀]$/
 
 export function isCampusQuestion(query: string, previous?: PreviousQuestion): boolean {
@@ -21,7 +21,7 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
   if (/[?？]\s*$/u.test(query) && implicitQuestion.test(plain))
     return true
   // An unresolved clarification can have no source cards. Its question still provides context.
-  return !!previous?.question.trim() && (!!contextualQuestion(plain) || campusReply.test(plain) || detailFollowup.test(plain)
+  return !!previous?.question.trim() && (!!contextualQuestion(plain) || !!campusChoice(plain) || detailFollowup.test(plain)
     || (!!previous.campusContext && /^(?:那|换成|改问)?\p{Script=Han}{1,8}呢$/u.test(plain))
     || serviceCapabilityFollowup(plain.toLowerCase(), previous.serviceContext)
     || (!!previous.tripContext && tripFollowup(plain)))

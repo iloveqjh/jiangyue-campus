@@ -327,9 +327,9 @@
 
 **预期**　候车点能回到原资料。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。
 
-**实现**　[index.vue](../campus/src/pages/assistant/index.vue) · [turns.ts](../campus/src/pages/assistant/turns.ts) · [campus-scope.ts](../campus/src/pages/assistant/campus-scope.ts) · [agent.ts](../campus/src/pages/assistant/agent.ts) · [index.vue](../campus/src/pages/assistant-motion/index.vue) · [campus-agent.js](../campus/cloudfunctions/communityApi/lib/campus-agent.js)
+**实现**　[index.vue](../campus/src/pages/assistant/index.vue) · [turns.ts](../campus/src/pages/assistant/turns.ts) · [campus-scope.ts](../campus/src/pages/assistant/campus-scope.ts) · [campus-area.mjs](../campus/cloudfunctions/communityApi/lib/campus-area.mjs) · [agent.ts](../campus/src/pages/assistant/agent.ts) · [index.vue](../campus/src/pages/assistant-motion/index.vue) · [campus-agent.js](../campus/cloudfunctions/communityApi/lib/campus-agent.js)
 
-**复查**　[assistant-request-scope.test.mjs](../campus/tests/assistant-request-scope.test.mjs) · [assistant-cloud-reading.test.mjs](../campus/tests/assistant-cloud-reading.test.mjs) · [evaluate-assistant-live.mjs](../campus/scripts/evaluate-assistant-live.mjs) · [replay-local-answers.mjs](../tools/replay-local-answers.mjs)
+**复查**　[assistant-request-scope.test.mjs](../campus/tests/assistant-request-scope.test.mjs) · [assistant-source-selection.test.mjs](../campus/tests/assistant-source-selection.test.mjs) · [assistant-cloud-reading.test.mjs](../campus/tests/assistant-cloud-reading.test.mjs) · [evaluate-assistant-live.mjs](../campus/scripts/evaluate-assistant-live.mjs) · [replay-local-answers.mjs](../tools/replay-local-answers.mjs)
 
 **[问题记录](REVIEW.md)**　JY-18 · JY-01 · JY-19 · JY-20 · JY-03 · JY-10 · JY-11 · JY-12 · JY-16
 

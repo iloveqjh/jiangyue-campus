@@ -53,14 +53,14 @@ node scripts/evaluate-assistant-live.mjs --dry-run ../output/assistant.json
 
 [五份虚构资料](campus/scripts/data/assistant-demo.json)中有两个拾光服务点。第一轮的两条引用分别指向东区和西区。第二轮「西区那个呢」只剩西区，原文可核对「望月楼 307 室」。第三轮问青灯书角能不能借充电宝，提供的资料仅有时间和位置，预期是 `missing`。本地相关条目可以继续展示，不能据此断言提供该服务。
 
-输出里的 `turns[].sources` 表示回答引用，`visibleSources` 还可能包含本地相关资料。`localText` 记录另一条本地路径的结果。三轮评测使用模拟模型响应，实际请求数是零。[纯本地对照](docs/VALIDATION.md#local-replay)有 4 个对照符合预期，8 个观察点待修。重点看 [JY-18](docs/REVIEW.md)，同名地点撤下一处后，小粤仍可能拿另一个区域的地址作答。读者据此可以区分「引用筛选逻辑已跑通」与「模型在陌生问题上的准确率」。
+输出里的 `turns[].sources` 表示回答引用，`visibleSources` 还可能包含本地相关资料。`localText` 记录另一条本地路径的结果。三轮评测使用模拟模型响应，实际请求数是零。[纯本地对照](docs/VALIDATION.md#local-replay)首测有 8 项未匹配，修订后 12 项全部符合预期。以 [JY-18](docs/REVIEW.md) 为例，明确问西区而资料只有东区时，应停止给地址。再查看[回归用例](campus/tests/assistant-source-selection.test.mjs)，核对校区改口、新增候选和来源失效。合成题本仅覆盖这些具体条件。
 
 ## 如何评价工程规模和成熟度
 
 | 可复核的事实 | 适用范围 |
 | --- | --- |
 | [49 条路由、5 个底栏入口](campus/src/pages.json) | 7 个主包页面、42 个分包页面。18 组还包含共享能力与工程维护。页面数量不代表每个功能都默认开放。 |
-| [1,510 项应用侧、727 项云函数侧测试](docs/VALIDATION.md) | 在公开源码上运行的自动化用例总数。含工具、组件、模拟接口及回归测试。 |
+| [1,515 项应用侧、730 项云函数侧测试](docs/VALIDATION.md) | 在公开源码上运行的自动化用例总数。含工具、组件、模拟接口及回归测试。 |
 | [392 次浏览器页面检查](campus/scripts/verify-h5-routes.cjs) | 49 页 × 两种本地配置 × 两种宽度 × 浅深两种主题。参数页需从真实入口补验。 |
 | [5,000 份合成身份](campus/scripts/verify-student-isolation.mjs) | 内存 SQLite、12 个并行任务。衡量绑定和读取隔离，线上并发能力仍未知。 |
 
