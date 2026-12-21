@@ -63,6 +63,27 @@ function totalsBy(files, key) {
   return [...totals.values()].sort((left, right) => right.bytes - left.bytes || left.name.localeCompare(right.name))
 }
 
+function motionProblems(output, project, packaged, roots) {
+  const issues = []
+  const folder = 'pages/assistant-motion/static'
+  const mark = JSON.parse(readFileSync(path.join(output, 'components/AssistantMark.json'), 'utf8'))
+  if (mark.componentPlaceholder?.['assistant-motion'] !== 'view')
+    issues.push('missing assistant-motion placeholder')
+  if (!roots.includes('pages/assistant-motion/'))
+    issues.push('motion subpackage missing')
+  if (!project.packOptions?.include?.some(rule => rule.type === 'folder' && rule.value === folder))
+    issues.push('motion assets not included')
+  // Runtime image paths are invisible to the JS dependency walk. The main
+  // portrait must work even when the optional motion package is unavailable.
+  for (const file of ['static/assistant/xiaoyue-portrait.png', `${folder}/body.png`, `${folder}/expressions.png`]) {
+    const built = packaged.find(item => item.path === file)
+    const expectedMain = !file.startsWith(folder)
+    if (!built || built.main !== expectedMain || !readFileSync(built.filename).equals(readFileSync(path.join(repository, 'src', file))))
+      issues.push(`missing, changed or misplaced ${file}`)
+  }
+  return issues
+}
+
 function inspect(output) {
   const app = JSON.parse(readFileSync(path.join(output, 'app.json'), 'utf8'))
   const project = JSON.parse(readFileSync(path.join(output, 'project.config.json'), 'utf8'))
@@ -93,6 +114,9 @@ function inspect(output) {
   check('developerToolsJsMinification', project.setting?.minified === true, `project.config.json setting.minified = ${JSON.stringify(project.setting?.minified)}`)
   check('componentInjection', app.lazyCodeLoading === 'requiredComponents', `app.json lazyCodeLoading = ${JSON.stringify(app.lazyCodeLoading)}`)
   check('mediaSize', oversizedMedia.length === 0, `${oversizedMedia.length} image/audio files exceed ${mediaLimitBytes} B`)
+
+  const motionIssues = motionProblems(output, project, packaged, subpackageRoots)
+  check('assistantMotionAssets', motionIssues.length === 0, motionIssues.join(', ') || 'main portrait, async placeholder and both original motion layers packaged')
 
   const compiledPages = new Set(pagePaths(app))
   const expectedPages = pagePaths(source)

@@ -116,7 +116,7 @@ onScopeDispose(() => {
 <template>
   <view class="mark" :style="{ width: `${size}px`, height: `${size}px` }">
     <image class="moon" :class="{ 'motion-ready': action && loaded }" src="/static/assistant/xiaoyue-portrait.png" mode="aspectFit" alt="" />
-    <AssistantMotion v-if="action" :action="action" :ticket="ticket" :compact="!interactive" @ready="reveal" />
+    <AssistantMotion v-if="action" :action="action" :ticket="ticket" :compact="!interactive" @ready="reveal" @unavailable="loaded = ''" />
     <button v-if="interactive && playing" class="moon-touch" aria-label="点一下小粤" @click.stop="touch" />
   </view>
 </template>

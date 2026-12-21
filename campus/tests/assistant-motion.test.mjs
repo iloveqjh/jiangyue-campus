@@ -2,9 +2,56 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { h, nextTick, ref } from 'vue'
-import { byClass, compileComponent, element, renderer } from './helpers/media-component-renderer.mjs'
+import { byClass, compileComponent, dataModule, element, renderer } from './helpers/media-component-renderer.mjs'
 
-const { default: Motion } = await import(compileComponent('../src/pages/assistant-motion/AssistantMotion.vue'))
+const motionUrl = compileComponent('../src/pages/assistant-motion/AssistantMotion.vue')
+const { default: Motion } = await import(motionUrl)
+const { default: Mark } = await import(compileComponent('../src/components/AssistantMark.vue', {
+  '../pages/assistant-motion/AssistantMotion.vue': motionUrl,
+  '../stores/home-preferences': dataModule('export const useHomePreferences = () => ({ preferences: { motion: true } })'),
+}))
+
+for (const failed of ['material', 'atlas']) {
+  test(`the main portrait returns if a ready ${failed} layer fails, until a successful new pose`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const root = element('root')
+    const app = renderer.createApp({ render: () => h(Mark, { animated: true, interactive: true }) })
+    app.mount(root)
+    t.after(() => app.unmount())
+    const find = name => byClass(root, name)
+    const portrait = find('moon')
+    const other = failed === 'atlas' ? 'material' : 'atlas'
+    const retained = find(`yue-${other}`)
+    retained.props.onLoad()
+    await nextTick()
+    assert.ok(!find('motion-ready'))
+    find(`yue-${failed}`).props.onLoad()
+    await nextTick()
+    t.mock.timers.tick(1600)
+    await nextTick()
+    assert.ok(find('yue-motion--idle'))
+    assert.equal(find('motion-ready'), portrait)
+    find(`yue-${failed}`).props.onError()
+    await nextTick()
+    assert.ok(!find('yue-motion--ready'))
+    assert.ok(!find('motion-ready'))
+    assert.equal(find('moon'), portrait)
+    t.mock.timers.tick(2500)
+    await nextTick()
+    assert.ok(!find(`yue-${failed}`))
+    find('moon-touch').props.onClick({ stopPropagation() {} })
+    await nextTick()
+    assert.equal(find(`yue-${other}`), retained)
+    assert.ok(!find('motion-ready'))
+    find(`yue-${failed}`).props.onLoad()
+    await nextTick()
+    assert.ok(find('yue-motion--ready'))
+    assert.equal(find('motion-ready'), portrait)
+    t.mock.timers.tick(950)
+    await nextTick()
+    assert.ok(find('yue-motion--idle'))
+  })
+}
 
 function fixture(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] })
