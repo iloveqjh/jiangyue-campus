@@ -24,6 +24,8 @@ const actors = [
   { mode: 'a', port: 41920, name: '试点甲', number: 'JYFIX001', initial: 'Fixture-A7p9q2m4k6t8', password: 'Fixture-Page-A-24m6q8', own: '羽毛球', other: '篮球', room: '体育馆 A 场' },
   { mode: 'b', port: 41921, name: '试点乙', number: 'JYFIX002', initial: 'Fixture-B8r3n5h7s9v2', password: 'Fixture-Page-B-27m4q9', own: '篮球', other: '羽毛球', room: '篮球场 2 号场' },
 ]
+// Intentionally distinct for the same synthetic course code. Zero is a supplied value.
+const sampleCredits = { a: 1.5, b: 0 }
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.json': 'application/json' }
 let stage = '准备合成文件'
 
@@ -52,7 +54,10 @@ async function prepareSources(directory) {
     ['a-updated.json', 'a', fixtures.a.moved],
   ]
   for (const [name, actor, snapshot] of samples) {
-    const input = { studentRef: `fixture-student-${actor}`, termId: snapshot.termId, items: snapshot.items }
+    const items = snapshot.items.map(item => syntheticAcademics && item.courseCode === 'PE101'
+      ? { ...item, credits: sampleCredits[actor] }
+      : item)
+    const input = { studentRef: `fixture-student-${actor}`, termId: snapshot.termId, items }
     await fs.writeFile(path.join(directory, name), `${JSON.stringify(input, null, 2)}\n`)
   }
 }
@@ -193,6 +198,24 @@ async function openActor(browser, actor) {
     ), `${actor.mode} 没有读到预期服务器快照`)
   }
 
+  async function checkCourseDetail(room, name) {
+    const sheet = page.locator('.sheet:visible').filter({ has: page.locator('.sheet-title', { hasText: actor.own }) })
+    const close = sheet.locator('[aria-label="关闭课程详情"]')
+    // A transitioning sheet can have a nonzero size before entering the screen.
+    await close.click({ trial: true })
+    await sheet.getByText(room, { exact: true }).waitFor()
+    if (syntheticAcademics) {
+      const value = sheet.locator('.detail-line').filter({ hasText: '学分' }).locator('.detail-value')
+      assert.equal(await value.textContent(), String(sampleCredits[actor.mode]))
+      const bounds = await value.boundingBox()
+      assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= page.viewportSize().height)
+    }
+    if (name)
+      await capture(name)
+    await close.click()
+    await sheet.waitFor({ state: 'hidden' })
+  }
+
   async function backTo(label) {
     await page.evaluate(() => history.back())
     await by(label).waitFor()
@@ -248,12 +271,7 @@ async function openActor(browser, actor) {
       if (name)
         await capture(`${name}-原首页紫卡`)
       await by('查看课表').click()
-      const detail = page.locator('.sheet-title:visible').filter({ hasText: actor.own })
-      await detail.waitFor()
-      await by(move || room).waitFor()
-      if (name)
-        await capture(`${name}-原课表详情`)
-      await page.locator('[aria-label="关闭课程详情"]:visible').click()
+      await checkCourseDetail(move || room, name && `${name}-原课表详情`)
       await by('周表').click()
       const weekTitle = page.locator('.week-title:visible')
       assert.match(await weekTitle.textContent(), /第\s*11\s*周/)
@@ -263,6 +281,8 @@ async function openActor(browser, actor) {
       assert.equal(await blocks.filter({ hasText: actor.other }).count(), 0)
       if (name)
         await capture(`${name}-原周表`)
+      await blocks.filter({ hasText: actor.own }).filter({ hasText: room }).first().click()
+      await checkCourseDetail(move || room, name && `${name}-周表点开详情`)
       await backTo('查看课表')
     },
     async academicSchedule({ name, room = actor.room }) {
@@ -333,6 +353,15 @@ async function openActor(browser, actor) {
       }
       return { exam: ownExam, publishedGrades: isA ? 2 : 0, scoresMaskedOnEntry: isA }
     },
+    async revealForRecheck() {
+      await by('显示分数').click()
+      await page.locator('.score-reveal:visible').getByText('92', { exact: true }).waitFor()
+    },
+    async waitForRevocation() {
+      await by('登录学生账号后查看').waitFor({ timeout: 15_000 })
+      assert.equal(await page.locator('.grade-row, .score-value, .visibility-button').count(), 0)
+      await capture('前台撤权')
+    },
     async recordsAfterRevoke(revoked) {
       const offset = calls.length
       await page.reload()
@@ -393,10 +422,13 @@ async function run() {
       await runTogether([a.academicSchedule({ name: '修订后', room: '体育馆 B 场' }), b.academicSchedule({ name: '独立课表' })])
       stage = '分别核对本人考试、成绩及分数隐藏'
       const [aRecords, bRecords] = await runTogether([a.records(), b.records()])
-      stage = '撤权后重新打开成绩，核对受影响账号'
+      stage = '显示甲的分数，撤权后停在原页等自动收起'
+      await a.revealForRecheck()
       await pilot.revoke('fixture-student-a')
+      await a.waitForRevocation()
+      stage = '撤权后重新打开成绩，核对受影响账号'
       await runTogether([a.recordsAfterRevoke(true), b.recordsAfterRevoke(false)])
-      records = { a: aRecords, b: bRecords, afterRevoke: { a: '访问入口要求登录', b: '本人空成绩记录仍可读' } }
+      records = { a: aRecords, b: bRecords, credits: sampleCredits, activeRevoke: '甲停留在原页面收起已展示成绩', afterRevoke: { a: '访问入口要求登录', b: '本人空成绩记录仍可读' } }
     }
     assert.deepEqual([...a.errors, ...b.errors], [])
     const report = {
@@ -417,7 +449,7 @@ async function run() {
       await fs.writeFile(path.join(evidence, '页面验收结果.json'), `${JSON.stringify(report, null, 2)}\n`)
     console.log('PASS 两名学生首次登录、首次发布、重启重读、甲单独换馆、旧批重投、最新版重投、首页和周表隔离。')
     if (records)
-      console.log('PASS 校历、学业中心、各自考试与成绩、初始及重新进入时隐藏分数、撤权后重新打开检查。')
+      console.log('PASS 首页和周表点入学分、校历、学业中心、考试与成绩、默认隐藏、前台及重开撤权。')
     console.log(`合成运行目录 ${directory}`)
   }
   finally {
