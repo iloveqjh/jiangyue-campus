@@ -4,6 +4,29 @@
 
 项目由 [iloveqjh](https://github.com/iloveqjh) 主导。下面按实际问题和决策记录里程碑。完整工程从整理后的公开快照开始，早期记录是阶段回顾。原始工作区中的个人资料、内部讨论和构建日志不随快照公开。
 
+## 2026-12-22 · 从 GitHub 还原公开工程
+
+- 从[本轮代码版本](https://github.com/iloveqjh/jiangyue-campus/tree/0259a740a5d52b283ea31379f8f0b63be35e9720)重新克隆，锁定依赖并对照应用目录的 762 个受控文件。类型、lint、应用 1,541 项、服务 730 项通过。主包 1,478,064 B，微信静态检查 11 项、编译后本机内存调用 80 次通过。
+- 重跑两份 H5，各 49 页、320 和 390 两种宽度、浅色和深色两种主题，共 392 个检查点。小粤 12 个场景、3 轮离线模型替身、三入口共 36 次提问和 6 次原资料回跳通过。另验短屏草稿、跨日、九图排序与重开、日历写入失败和小粤图片加载失败后的恢复。
+- 两份合成身份的首页、周表、学分、重启重读、单人调整、前台及重开撤权通过。两种身份对应的微信构建各通过 11 项静态检查。共同空档 8 个测试及 5,016 组交叉对照通过。
+- [逐项验收](ACCEPTANCE.html)在四组窗口和主题下实测筛选、直接定位、保存、重开和导出。20 个问题已处理 14 个，另外 6 个仍需[现场证据](REVIEW.md)。本轮没有使用真实账号、学校数据、外部模型或云端部署。
+
+### 按提交复查
+
+| 变动 | 公开提交 |
+| --- | --- |
+| 小粤追问、范围与出处 | [1c2866b2](https://github.com/iloveqjh/jiangyue-campus/commit/1c2866b2400f300900867c27e8e87d128f845a4b) |
+| 组件挂载与卸载 | [40ee6435](https://github.com/iloveqjh/jiangyue-campus/commit/40ee643591455dcfe79d6f713850575e84227e98) |
+| 构建告警与样式核对 | [72be455f](https://github.com/iloveqjh/jiangyue-campus/commit/72be455fbe0f24f6f53dbeba83a2798f10ba4274) |
+| 日历提醒与失败恢复 | [8bb837fb](https://github.com/iloveqjh/jiangyue-campus/commit/8bb837fb75ff170e998976abaea04fa6679e32bb) |
+| 小粤下缘对齐与绘制 | [49ffe21c](https://github.com/iloveqjh/jiangyue-campus/commit/49ffe21c5362ce77e46617b0c3af6f6fd22b6bbd) |
+| 校园墙图片规则与九图 | [2d79dd24](https://github.com/iloveqjh/jiangyue-campus/commit/2d79dd244ee7230b9aef5cf2a3e6397601b65fd5) |
+| 双人教务与学分隔离 | [6b8f7db4](https://github.com/iloveqjh/jiangyue-campus/commit/6b8f7db46ee0382b1632259f16885fdfc07a434e) |
+| 反馈转交、截图与消息 | [e2aeae91](https://github.com/iloveqjh/jiangyue-campus/commit/e2aeae91b172643b531cf1f15bafd9dfa9a93248) |
+| 日程、校历与跨日 | [a4f2c4bc](https://github.com/iloveqjh/jiangyue-campus/commit/a4f2c4bcf72c15f4d18f433274b3455523791c82) |
+| 小粤短屏与输入 | [2435a744](https://github.com/iloveqjh/jiangyue-campus/commit/2435a744003663b4146864a1df2b827433c1d58d) |
+| 小粤图层恢复与微信构建 | [0259a740](https://github.com/iloveqjh/jiangyue-campus/commit/0259a740a5d52b283ea31379f8f0b63be35e9720) |
+
 ## 2026-12-22 · JY-03 小粤动图丢层后保留完整头像
 
 - [主页与浮窗共用的头像](../campus/src/components/AssistantMark.vue)接到图层失效通知后立即恢复主包静态图。修复前两个[新增用例](../campus/tests/assistant-motion.test.mjs)均能复现空白，修复后组件测试 6 项通过。
