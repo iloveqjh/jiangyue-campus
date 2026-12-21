@@ -8,6 +8,7 @@ import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { effectScope, h, proxyRefs } from 'vue'
 import { compileScript, compileTemplate, parse } from 'vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
+import { h5Viewport, mountSetup } from './helpers/mount-setup.mjs'
 import './helpers/app-loader.mjs'
 
 register('./helpers/store-integration-loader.mjs', import.meta.url)
@@ -118,10 +119,11 @@ function fixture(t, enabled = true) {
     disposePinia(pinia)
     delete globalThis.__campusQueryEnv
   })
+  h5Viewport(t)
   function mount({ component, render }, query = {}, props = {}, emit = () => {}) {
     const hooks = {}
     globalThis.__campusTestHooks = hooks
-    const setup = scope.run(() => component.setup(props, { expose() {}, emit }))
+    const setup = mountSetup(scope, () => component.setup(props, { expose() {}, emit }))
     const bindings = proxyRefs(setup)
     mounted.push(hooks)
     hooks.onLoad?.(query)

@@ -11,7 +11,7 @@ export { getShopPreviewActor, shopDetailUrl, shopPreviewActorEvent, shopPreviewE
 export const shopRepository = new Proxy({}, { get: (_, key) => globalThis.__shopWallTestRepository[key] })
 `)
 const options = { '../repositories/shops': shopPort }
-const popup = dataModule('export default { props: ["modelValue"], setup(props, { slots }) { return () => props.modelValue ? slots.default() : null } }')
+const popup = dataModule('export default { props: ["modelValue", "position", "round", "customClass", "safeAreaInsetBottom", "customStyle"], setup(props, { slots }) { return () => props.modelValue ? slots.default() : null } }')
 const [{ default: Wall }, { default: Inbox }, { default: Picker }] = await Promise.all([
   import(compileComponent('../src/components/ShopWallShares.vue', options)),
   import(compileComponent('../src/components/ShopInboxUpdates.vue', options)),

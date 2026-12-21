@@ -31,7 +31,7 @@ export function compileComponent(path, modules = {}) {
     id: path,
     source: descriptor.template.content,
     filename: url.pathname,
-    compilerOptions: { bindingMetadata: script.bindings, isCustomElement: tag => ['view', 'text', 'image', 'swiper', 'swiper-item', 'movable-area', 'movable-view', 'page-container'].includes(tag) },
+    compilerOptions: { bindingMetadata: script.bindings, isCustomElement: tag => ['view', 'text', 'image', 'checkbox', 'checkbox-group', 'scroll-view', 'swiper', 'swiper-item', 'movable-area', 'movable-view', 'page-container'].includes(tag) },
   })
   assert.deepEqual(template.errors, [])
   const { outputText } = ts.transpileModule(`${script.content}\n${template.code}\ncomponent.render = render\nexport default component`, {

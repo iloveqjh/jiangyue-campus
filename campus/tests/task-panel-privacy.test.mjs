@@ -5,6 +5,7 @@ import test from 'node:test'
 import { setImmediate as tick } from 'node:timers/promises'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, reactive } from 'vue'
+import { mountSetup } from './helpers/mount-setup.mjs'
 import './helpers/app-loader.mjs'
 
 register('./helpers/store-integration-loader.mjs', import.meta.url)
@@ -85,9 +86,12 @@ async function fixture(context, { actor = 'owner', open = false } = {}) {
   globalThis.__campusTestHooks = {}
   const scope = effectScope()
   const panelProps = reactive({ post: currentPost })
-  const view = scope.run(() => TaskPanel.setup(panelProps, { expose: () => {} }))
+  const view = mountSetup(scope, () => TaskPanel.setup(panelProps, { expose: () => {} }))
   const hooks = { ...globalThis.__campusTestHooks }
   context.after(() => scope.stop())
+  for (let i = 0; i < 15 && view.state.value.loading; i++)
+    await tick()
+  assert.equal(view.state.value.loading, false, 'initial onMounted refresh completed')
   if (!open) {
     assert.equal(view.canContact.value, true)
     assert.equal(view.detail.value.contacts[0].value, 'synthetic_owner_contact')

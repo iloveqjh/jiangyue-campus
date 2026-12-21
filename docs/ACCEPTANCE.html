@@ -1214,12 +1214,11 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       },
       {
         "id": "JY-08",
-        "order": 7,
+        "order": 8,
         "title": "Vue 组件测试警告",
-        "priority": "P2",
-        "state": "已定位到测试文件",
-        "symptom": "pnpm test:app 出现 488 次 Vue 警告，涉及 9 个测试文件。其中 348 次来自图片编辑测试的复选框组件解析。测试仍然通过。",
-        "next": "从 completion-media-editor 单文件入手，区分测试挂载、组件替身和实际页面行为。补齐测试上下文或修复组件，复跑同一用例与编译页。不能靠屏蔽日志关闭。"
+        "state": "本轮已复验",
+        "symptom": "初次 9 个测试文件累计 488 次警告，其中 348 次涉及复选框。",
+        "next": "补齐原生标签和弹层参数，使用实际挂载与卸载。原 9 文件 134 项用例及全量 1,515 项通过，Vue 警告 0 次。"
       }
     ],
     "title": "应用与云端公共层",
@@ -1267,16 +1266,15 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       },
       {
         "id": "JY-08",
-        "order": 7,
+        "order": 8,
         "title": "Vue 组件测试警告",
-        "priority": "P2",
-        "state": "已定位到测试文件",
-        "symptom": "pnpm test:app 出现 488 次 Vue 警告，涉及 9 个测试文件。其中 348 次来自图片编辑测试的复选框组件解析。测试仍然通过。",
-        "next": "从 completion-media-editor 单文件入手，区分测试挂载、组件替身和实际页面行为。补齐测试上下文或修复组件，复跑同一用例与编译页。不能靠屏蔽日志关闭。"
+        "state": "本轮已复验",
+        "symptom": "初次 9 个测试文件累计 488 次警告，其中 348 次涉及复选框。",
+        "next": "补齐原生标签和弹层参数，使用实际挂载与卸载。原 9 文件 134 项用例及全量 1,515 项通过，Vue 警告 0 次。"
       },
       {
         "id": "JY-09",
-        "order": 8,
+        "order": 7,
         "title": "Sass 构建警告",
         "priority": "P2",
         "state": "待维护",

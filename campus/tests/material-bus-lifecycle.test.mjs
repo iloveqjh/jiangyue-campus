@@ -5,6 +5,7 @@ import test from 'node:test'
 import { setImmediate as tick } from 'node:timers/promises'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope } from 'vue'
+import { mountSetup } from './helpers/mount-setup.mjs'
 import './helpers/app-loader.mjs'
 
 register('./helpers/store-integration-loader.mjs', import.meta.url)
@@ -70,7 +71,7 @@ for (const mode of ['workshop', 'cloud']) {
     async function view(component, options = {}) {
       const hooks = globalThis.__campusTestHooks = {}
       const scope = effectScope()
-      const page = scope.run(() => component.setup({}, { expose() {}, emit() {} }))
+      const page = mountSetup(scope, () => component.setup({}, { expose() {}, emit() {} }))
       context.after(() => {
         hooks.onUnload?.()
         scope.stop()

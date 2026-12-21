@@ -5,6 +5,7 @@ import test from 'node:test'
 import { setImmediate as tick } from 'node:timers/promises'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope } from 'vue'
+import { mountSetup } from './helpers/mount-setup.mjs'
 import './helpers/app-loader.mjs'
 
 register('./helpers/store-integration-loader.mjs', import.meta.url)
@@ -98,7 +99,7 @@ function mount(t, component, props = {}, emit = () => {}) {
   const hooks = {}
   globalThis.__campusTestHooks = hooks
   const scope = effectScope()
-  const view = scope.run(() => component.setup(props, { expose() {}, emit }))
+  const view = mountSetup(scope, () => component.setup(props, { expose() {}, emit }))
   t.after(() => scope.stop())
   return { view, hooks }
 }
@@ -646,7 +647,11 @@ test('两位同学从任务频道发布、申请，从站内消息回原帖确�
     assert.equal(detail.view.post.value?.id, post.id)
     assert.equal(detail.view.post.value.type, 'task')
     const panel = mount(t, TaskPanel, { post: detail.view.post.value }).view
-    await panel.refresh()
+    // onMounted already starts refresh. Wait for that request before applying.
+    for (let step = 0; step < 15 && panel.state.value.loading; step++)
+      await tick()
+    assert.equal(panel.state.value.loading, false)
+    assert.equal(panel.state.value.error, '')
     return panel
   }
 

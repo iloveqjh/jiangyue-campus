@@ -4,6 +4,7 @@ import { register } from 'node:module'
 import test from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed, effectScope, nextTick, ref } from 'vue'
+import { mountSetup } from './helpers/mount-setup.mjs'
 import './helpers/app-loader.mjs'
 
 register('./helpers/store-integration-loader.mjs', import.meta.url)
@@ -33,7 +34,7 @@ function fixture(t) {
     const hooks = {}
     globalThis.__campusTestHooks = hooks
     const scope = effectScope()
-    const view = scope.run(() => component.setup({}, { expose() {} }))
+    const view = mountSetup(scope, () => component.setup({}, { expose() {} }))
     t.after(() => {
       hooks.onUnload?.()
       scope.stop()

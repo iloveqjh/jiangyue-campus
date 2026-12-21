@@ -1,11 +1,13 @@
 /* eslint-disable test/no-import-node-test */
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
 import test from 'node:test'
 import { setImmediate as waitForImmediate, setTimeout as waitForTimer } from 'node:timers/promises'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, nextTick, reactive } from 'vue'
+import { h5Viewport, mountSetup } from './helpers/mount-setup.mjs'
 import './helpers/app-loader.mjs'
 
 register('./helpers/store-integration-loader.mjs', import.meta.url)
@@ -94,7 +96,7 @@ test('已隐藏动态的学生重开首页时不拉帖子，恢复显示后立�
     const hooks = {}
     globalThis.__campusTestHooks = hooks
     const scope = effectScope()
-    const page = scope.run(() => Home.setup({}, { expose() {} }))
+    const page = mountSetup(scope, () => Home.setup({}, { expose() {} }))
     try {
       await hooks.onShow()
       assert.equal(fetch.mock.callCount(), 0)
@@ -123,7 +125,7 @@ test('编辑首页期间切页，回到可见动态时才刷新一次，隐藏�
       : t.mock.method(community, 'fetchHomeRecentPosts', async () => [])
     const hooks = globalThis.__campusTestHooks = {}
     const scope = effectScope()
-    const page = scope.run(() => Home.setup({}, { expose() {} }))
+    const page = mountSetup(scope, () => Home.setup({}, { expose() {} }))
     try {
       await hooks.onShow()
       page.editHome()
@@ -197,7 +199,7 @@ test('首页动态请求挂起和返回时保留已加载的校园墙帖子与�
   const hooks = {}
   globalThis.__campusTestHooks = hooks
   const scope = effectScope()
-  const page = scope.run(() => Home.setup({}, { expose() {} }))
+  const page = mountSetup(scope, () => Home.setup({}, { expose() {} }))
   try {
     homeVisit = 1
     void hooks.onShow()
@@ -282,7 +284,7 @@ test('工具区可早于微信下发属性，同一组件可显示 0–7 个自�
   const props = reactive({})
   const scope = effectScope()
   t.after(() => scope.stop())
-  const quick = scope.run(() => HomeQuickTools.setup(props, { expose() {}, emit() {} }))
+  const quick = mountSetup(scope, () => HomeQuickTools.setup(props, { expose() {}, emit() {} }))
   assert.deepEqual(quick.shortcuts.value, [])
   for (let length = 0; length <= 7; length++) {
     props.tools = defaultLayout().tools.slice(0, length)
@@ -310,7 +312,7 @@ test('首页保留默认七项，更多可打开新增工具，编辑器可移�
   const scope = effectScope()
   t.after(() => scope.stop())
   const events = []
-  const setup = (component, props) => scope.run(() => component.setup(props, { expose() {}, emit: event => events.push(event) }))
+  const setup = (component, props) => mountSetup(scope, () => component.setup(props, { expose() {}, emit: event => events.push(event) }))
   const quick = setup(HomeQuickTools, { tools: defaultLayout().tools })
   assert.deepEqual(quick.shortcuts.value.map(item => item.id), defaultLayout().tools)
   const routes = ['/pages/timetable/index', '/pages/course-resources/index', '/pages/calendar/index', '/pages/services/index', '/pages/nearby/index', '/pages/academic/index', '/pages/academic/spark', '/pages/assistant/query', '/pages/rooms/index', '/pages/availability/index', '/pages/agenda/index']
@@ -390,11 +392,11 @@ test('八个旧入口全部保留，更多中的第八项可在编辑器上移�
   assert.deepEqual(stored.tools, original, '修改其它偏好不切掉历史第八项')
   const scope = effectScope()
   t.after(() => scope.stop())
-  const pin = scope.run(() => HomePinButton.setup({ target: newService }, { expose() {} }))
+  const pin = mountSetup(scope, () => HomePinButton.setup({ target: newService }, { expose() {} }))
   pin.toggle()
   assert.equal(pin.choosing.value, true)
   assert.deepEqual(pin.choices.value.map(item => item.tool), original.slice(0, 7))
-  const editor = scope.run(() => HomeLayoutEditor.setup({ layout: prefs.preferences, error: '' }, { expose() {}, emit() {} }))
+  const editor = mountSetup(scope, () => HomeLayoutEditor.setup({ layout: prefs.preferences, error: '' }, { expose() {}, emit() {} }))
   assert.equal(editor.selectedTools.value.at(-1).title, retained.title)
   editor.move(editor.draft.value.tools, 7, 0)
   assert.ok(prefs.update(editor.copy(editor.draft.value)))
@@ -436,7 +438,7 @@ test('详情入口用栏目和稳定编号定位，同名和特殊编号独立�
   assert.deepEqual(reopened.preferences.tools, ['nearby', original, otherService, place, { kind: 'affairs' }])
   const scope = effectScope()
   t.after(() => scope.stop())
-  const quick = scope.run(() => HomeQuickTools.setup({ tools: reopened.preferences.tools }, { expose() {}, emit() {} }))
+  const quick = mountSetup(scope, () => HomeQuickTools.setup({ tools: reopened.preferences.tools }, { expose() {}, emit() {} }))
   for (const tool of quick.shortcuts.value)
     quick.openTool(tool.url)
   assert.deepEqual(navigations.map(route => [route.pathname, [...route.searchParams]]), [
@@ -479,7 +481,7 @@ test('读到已固定详情的新名称后更新首页，旧布局草稿、撤�
   const props = reactive({ target: { ...service, title: '' }, removeOnly: true })
   const scope = effectScope()
   t.after(() => scope.stop())
-  scope.run(() => HomePinButton.setup(props, { expose() {} }))
+  mountSetup(scope, () => HomePinButton.setup(props, { expose() {} }))
   assert.equal(writes, 0)
 
   props.target = { ...service, title: '东门办事点' }
@@ -586,7 +588,7 @@ test('预览离开首页时在详情替换入口，保存保留详情修改；�
   globalThis.__campusTestCommunityRepository = createLocalCommunityRepository()
   const scope = effectScope()
   t.after(() => scope.stop())
-  const page = scope.run(() => Home.setup({}, { expose() {} }))
+  const page = mountSetup(scope, () => Home.setup({}, { expose() {} }))
   const prefs = useHomePreferences()
   prefs.refresh()
   const bus = { kind: 'service', id: '907', title: '907 公交' }
@@ -614,7 +616,7 @@ test('预览离开首页时在详情替换入口，保存保留详情修改；�
   assert.equal(page.draft.value.floating, false)
 
   const props = reactive({ error: '' })
-  const editor = scope.run(() => HomeLayoutEditor.setup(props, { expose() {}, emit() {} }))
+  const editor = mountSetup(scope, () => HomeLayoutEditor.setup(props, { expose() {}, emit() {} }))
   props.layout = page.draft.value
   await nextTick()
   assert.deepEqual(editor.draft.value.tools, afterDetail.tools)
@@ -639,7 +641,7 @@ test('首页课程卡带新同学、本机课程和校方个人课程进入同�
   globalThis.__campusTestCommunityRepository = createLocalCommunityRepository()
   const scope = effectScope()
   t.after(() => scope.stop())
-  const home = scope.run(() => Home.setup({}, { expose() {} }))
+  const home = mountSetup(scope, () => Home.setup({}, { expose() {} }))
   const table = useTimetableStore()
   home.now.value = new Date(2026, 8, 14, 7)
   assert.equal(home.courseAction.value, '设置课表')
@@ -693,7 +695,7 @@ test('首页首屏就绪后才读日程，回页更新，切号同步清空并�
     hooks.onUnload()
     scope.stop()
   })
-  const home = scope.run(() => Home.setup({}, { expose() {} }))
+  const home = mountSetup(scope, () => Home.setup({}, { expose() {} }))
   const community = useCommunityStore()
   const academic = useAcademicSession()
   const account = useCampusAccount()
@@ -761,7 +763,7 @@ test('本机下一节课卡按单次调课、停课和撤销更新并打开实�
   globalThis.__campusTestCommunityRepository = createLocalCommunityRepository()
   const scope = effectScope()
   t.after(() => scope.stop())
-  const home = scope.run(() => Home.setup({}, { expose() {} }))
+  const home = mountSetup(scope, () => Home.setup({}, { expose() {} }))
   const table = useTimetableStore()
   home.now.value = new Date(2026, 8, 14, 7)
   const first = table.addCourse({ name: '写作', room: 'A102', weeks: [1], weekday: 2, startSection: 1, endSection: 2 })
@@ -805,7 +807,10 @@ test('悬浮助手展开前收起，切页失败后恢复，连点只发起一�
   globalThis.__campusTestHooks = {}
   const scope = effectScope()
   t.after(() => scope.stop())
-  const widget = scope.run(() => FloatingAssistant.setup({}, { expose() {} }))
+  const { visualViewport, document } = h5Viewport(t)
+  const widget = mountSetup(scope, () => FloatingAssistant.setup({}, { expose() {} }))
+  assert.equal(getEventListeners(visualViewport, 'resize').length, 1)
+  assert.equal(getEventListeners(document, 'pointerdown').length, 1)
   widget.tap()
   assert.equal(widget.expanded.value, true)
   widget.expand()
@@ -824,4 +829,7 @@ test('悬浮助手展开前收起，切页失败后恢复，连点只发起一�
   assert.equal(widget.expanded.value, true)
   widget.close()
   assert.equal(widget.expanded.value, false)
+  scope.stop()
+  assert.equal(getEventListeners(visualViewport, 'resize').length, 0)
+  assert.equal(getEventListeners(document, 'pointerdown').length, 0)
 })

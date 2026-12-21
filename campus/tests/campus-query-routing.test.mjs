@@ -5,6 +5,7 @@ import test from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope } from 'vue'
+import { mountSetup } from './helpers/mount-setup.mjs'
 import './helpers/app-loader.mjs'
 
 register('./helpers/store-integration-loader.mjs', import.meta.url)
@@ -81,7 +82,7 @@ function fixture(t, options = {}) {
   })
   function page(component, params) {
     const hooks = globalThis.__campusTestHooks = {}
-    const view = scope.run(() => component.setup({}, { expose() {} }))
+    const view = mountSetup(scope, () => component.setup({}, { expose() {} }))
     hooks.onLoad?.(params)
     return { view, hooks }
   }
