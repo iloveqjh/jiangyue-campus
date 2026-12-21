@@ -28,7 +28,9 @@
     "work_log": "docs/WORKLOG.md",
     "acceptance": "docs/ACCEPTANCE.html",
     "verification": "docs/VALIDATION.md",
-    "issues": "docs/REVIEW.md"
+    "issues": "docs/REVIEW.md",
+    "issue_index": "docs/REVIEW.json",
+    "local_answer_replay": "tools/replay-local-answers.mjs"
   },
   "verification_commands": [
     { "cwd": ".", "command": "node --test availability.test.js", "needs_install": false },
@@ -37,6 +39,11 @@
     { "cwd": "campus", "command": "pnpm verify", "needs_install": true },
     { "cwd": "campus", "command": "node scripts/evaluate-assistant-live.mjs --dry-run ../output/assistant.json", "needs_install": true }
   ],
+  "review_snapshot": {
+    "open_or_awaiting_evidence": 12,
+    "resolved": 8,
+    "local_answer_diagnostic": { "command": "node tools/replay-local-answers.mjs", "observations": 12, "matched_controls": 4, "needs_review": 8, "issue_ids": ["JY-18", "JY-01", "JY-19", "JY-20"] }
+  },
   "verification_snapshot": {
     "routes": 49,
     "groups": 18,

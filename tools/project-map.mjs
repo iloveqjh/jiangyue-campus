@@ -39,10 +39,18 @@ for (const line of read('docs/REVIEW.md').split('\n')) {
   if (!entry?.startsWith('JY-')) continue
   const [id, priority, state] = entry.split(' · ')
   assert.ok(!issues.has(id) && symptom && next, 'Invalid review row: ' + entry)
-  issues.set(id, { id, priority, state: state || '本轮已复验', symptom: plain(symptom), next: plain(next) })
+  const title = symptom.match(/^\*\*([^*]+)\*\*\s*(.+)$/)
+  assert.ok(title && (!priority || (/^P[012]$/.test(priority) && state)), 'Invalid review title or priority: ' + entry)
+  issues.set(id, { id, order: issues.size + 1, title: title[1], priority, state: state || '本轮已复验', symptom: plain(title[2]), next: plain(next) })
 }
 const covered = new Set(groups.flatMap(g => g.review))
 assert.deepEqual(covered, new Set(issues.keys()))
+const issueIndex = [...issues.values()].map(item => ({
+  ...item,
+  open: Boolean(item.priority),
+  modules: groups.filter(g => g.review.includes(item.id)).map(g => g.id),
+}))
+verifyOrWrite('docs/REVIEW.json', JSON.stringify(issueIndex, null, 2) + '\n')
 const records = groups.map((item, index) => {
   const pages = routes.filter(r => r.section === item.id)
     .map(r => ({ ...link(r.source), name: (r.tab ? '底栏 · ' : '') + r.title, route: r.route }))

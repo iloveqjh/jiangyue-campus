@@ -14,6 +14,8 @@
 
 <p align="center">同一次 H5 实测 · 下一节课 / 一周安排 / 校园助手小粤</p>
 
+下载后打开 [docs/ACCEPTANCE.html](docs/ACCEPTANCE.html)，可按模块逐项验收，也可按编号查看和记录问题。需要逐条读取的工具可直接使用 [REVIEW.json](docs/REVIEW.json)。
+
 ## 从三件小事看设计
 
 ### 13:10 下课，能不能约到一小时？

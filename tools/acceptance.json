@@ -265,6 +265,8 @@
     "expect": "候车点能回到原资料。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
     "code": [
       "src/pages/assistant/index.vue",
+      "src/pages/assistant/turns.ts",
+      "src/pages/assistant/campus-scope.ts",
       "src/pages/assistant/agent.ts",
       "src/pages/assistant-motion/index.vue",
       "cloudfunctions/communityApi/lib/campus-agent.js"
@@ -272,10 +274,14 @@
     "checks": [
       "tests/assistant-request-scope.test.mjs",
       "tests/assistant-cloud-reading.test.mjs",
-      "scripts/evaluate-assistant-live.mjs"
+      "scripts/evaluate-assistant-live.mjs",
+      "../tools/replay-local-answers.mjs"
     ],
     "review": [
+      "JY-18",
       "JY-01",
+      "JY-19",
+      "JY-20",
       "JY-03",
       "JY-10",
       "JY-11",

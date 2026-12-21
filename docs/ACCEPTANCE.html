@@ -35,10 +35,19 @@ summary{cursor:pointer;color:var(--muted);padding:6px 0}
 footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:space-between}
 #actions{display:flex;gap:7px;flex-wrap:wrap}
 @media(max-width:760px){.layout{grid-template-columns:1fr;gap:12px}nav{max-height:172px}nav button{padding:8px 10px}.bar{margin:12px 0}.row button{flex:1}select{max-width:112px}#actions button{flex:1;font-size:.9rem;padding:7px 6px}.status{align-items:flex-start}}
+.modes{display:flex;gap:4px;border-radius:13px;background:var(--soft);padding:4px;width:fit-content}
+.modes button{padding:7px 17px;min-height:42px;background:transparent;color:var(--muted);border:0;font-size:.93rem;font-weight:650}
+.modes [aria-pressed=true]{background:var(--card);color:var(--accent);box-shadow:0 1px 4px #28164d16}
+progress[hidden]{display:none}nav b{display:block;color:var(--muted);font-size:.78rem;line-height:1.5}
+button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]{color:var(--hold)}small[data-state="复测通过"]{color:var(--success)}
+.relates button,.jump{color:var(--accent);min-height:40px;font-size:.9rem;padding:6px 10px;font-weight:600}
+.relates+ .sub{margin-top:14px}.known .jump{margin-bottom:10px}
+@media(max-width:760px){nav[aria-label="问题列表"]{max-height:196px}.modes{width:100%}.modes button{flex:1;padding-inline:4px}#actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#actions button{min-height:44px}}
 </style>
 <main>
 <header><div><span class="brand">江粤校园 / 2.0</span><h1>逐项验收</h1></div><button id="save" class="primary">导出记录</button></header>
-<p class="sub" id="where">本页只记录这次手动检查。记录保存在当前浏览器，请在离开前导出。不要填写个人信息。</p>
+<p class="sub" id="where">本机记录保存在当前浏览器，请在离开前导出。不要填写个人信息。</p>
+<div class="modes" role="group" aria-label="记录类型"><button id="modules" aria-pressed="true">模块验收</button><button id="issues" aria-pressed="false">复查问题</button></div>
 <div class="row status"><strong id="progress" aria-live="polite"></strong><a href="SETUP.md">运行方法</a></div>
 <progress aria-label="通过的模块" id="meter"></progress>
 <div class="bar">
@@ -47,7 +56,7 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
 </div>
 <div class="layout">
 <nav id="list" aria-label="模块列表"></nav>
-<section id="detail" aria-label="验收步骤"></section>
+<section id="detail" tabindex="-1" aria-label="验收步骤"></section>
 </div>
 <footer class="row"><a href="../README.md">项目首页</a><a href="PROJECT_MAP.md">源码索引</a><a href="VALIDATION.md">自动测试记录</a><a href="REVIEW.md">复查问题清单</a></footer>
 </main>
@@ -82,6 +91,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-07",
+        "order": 10,
+        "title": "微信包体与设备验收",
         "priority": "P0",
         "state": "发布前核对",
         "symptom": "微信构建静态通过。开发者工具上传包体、真实启动、相册、键盘和触控仍需同一提交的设备证据。",
@@ -134,6 +145,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-05",
+        "order": 8,
+        "title": "教务供数与本人课表",
         "priority": "P0",
         "state": "待授权环境",
         "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
@@ -141,12 +154,16 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-14",
+        "order": 17,
+        "title": "移入子目录后的文件清点",
         "state": "本轮已复验",
         "symptom": "工程移入 campus/ 后，原清点脚本默认从 Git 根路径找页面，资料目录边界也可能漏掉同级工具。",
         "next": "清点时读取仓库前缀，资料目录检查覆盖整个公开仓库。用目录用例验证同级目录与链接，克隆后用 pnpm inventory --verify 核对原始字节。"
       },
       {
         "id": "JY-15",
+        "order": 18,
+        "title": "教务样表依赖工作机",
         "state": "本轮已复验",
         "symptom": "生成教务样表依赖专用组件和工作区目录，外部机器难以直接复现。",
         "next": "换用标准脚本和锁定版本的 XLS 读写库。五份虚构样表可再生，回读 16/16，通过工具说明复验。"
@@ -219,6 +236,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-05",
+        "order": 8,
+        "title": "教务供数与本人课表",
         "priority": "P0",
         "state": "待授权环境",
         "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
@@ -226,6 +245,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-07",
+        "order": 10,
+        "title": "微信包体与设备验收",
         "priority": "P0",
         "state": "发布前核对",
         "symptom": "微信构建静态通过。开发者工具上传包体、真实启动、相册、键盘和触控仍需同一提交的设备证据。",
@@ -233,6 +254,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-15",
+        "order": 18,
+        "title": "教务样表依赖工作机",
         "state": "本轮已复验",
         "symptom": "生成教务样表依赖专用组件和工作区目录，外部机器难以直接复现。",
         "next": "换用标准脚本和锁定版本的 XLS 读写库。五份虚构样表可再生，回读 16/16，通过工具说明复验。"
@@ -291,6 +314,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-02",
+        "order": 5,
+        "title": "安卓日历写入与提醒",
         "priority": "P1",
         "state": "留待设备复验",
         "symptom": "历史反馈中，iPhone 可以写入日历，Android 再试仍未写入。浏览器不能复现原生授权。入口为「我的 → 我的日程 → 手机日历」。",
@@ -353,6 +378,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-05",
+        "order": 8,
+        "title": "教务供数与本人课表",
         "priority": "P0",
         "state": "待授权环境",
         "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
@@ -406,6 +433,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-04",
+        "order": 7,
+        "title": "校园墙旧图首次打开",
         "priority": "P1",
         "state": "待实测",
         "symptom": "校园墙同一旧帖的首次开图曾偏慢。本机图片和页面检查不包含真实网络或对象存储耗时。",
@@ -413,6 +442,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-07",
+        "order": 10,
+        "title": "微信包体与设备验收",
         "priority": "P0",
         "state": "发布前核对",
         "symptom": "微信构建静态通过。开发者工具上传包体、真实启动、相册、键盘和触控仍需同一提交的设备证据。",
@@ -481,6 +512,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-06",
+        "order": 9,
+        "title": "云端图片权限与消息",
         "priority": "P0",
         "state": "待隔离云复验",
         "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
@@ -539,6 +572,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-05",
+        "order": 8,
+        "title": "教务供数与本人课表",
         "priority": "P0",
         "state": "待授权环境",
         "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
@@ -546,6 +581,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-06",
+        "order": 9,
+        "title": "云端图片权限与消息",
         "priority": "P0",
         "state": "待隔离云复验",
         "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
@@ -609,6 +646,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-06",
+        "order": 9,
+        "title": "云端图片权限与消息",
         "priority": "P0",
         "state": "待隔离云复验",
         "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
@@ -670,18 +709,24 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-10",
+        "order": 13,
+        "title": "示例图片与适用范围",
         "state": "本轮已复验",
         "symptom": "公开版首轮应用测试有 5 项失败。907 的两项缺少原照片，另三项在替换资料时丢了校区范围。",
         "next": "用三张自制候车示意图替代原照片，保留范围字段，验证校园资料和小粤。全部应用用例已通过。"
       },
       {
         "id": "JY-11",
+        "order": 14,
+        "title": "客服问答的号码样例",
         "state": "本轮已复验",
         "symptom": "移除真实电话后，客服问答测试仍期待原文出现电话。",
         "next": "公开资料不带真号码。分别覆盖无号码提示和只在模拟器内注入的测试号码。微信编译请求复验通过，未拨打真实电话。"
       },
       {
         "id": "JY-13",
+        "order": 16,
+        "title": "店铺预览缺少本机接口",
         "state": "本轮已复验",
         "symptom": "资料演示与独立店铺预览同时开启后，静态页面检查 196/196 报缺少 /__shops/api。原因是纯静态检查没有启动店铺服务。",
         "next": "分开构建。资料演示 196/196 通过，独立店铺配套本机服务 6 组通过。详见启动和复验方式。"
@@ -754,6 +799,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-17",
+        "order": 20,
+        "title": "资源入口复查点击错位",
         "state": "本轮已复验",
         "symptom": "截图脚本点击「学习资源」内部文字被外层按钮接收。",
         "next": "按可访问名称定位真实按钮。重跑「首页 → 学习资源 → 高数 → 原资料」通过，未修改产品的点击区域。"
@@ -801,6 +848,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-06",
+        "order": 9,
+        "title": "云端图片权限与消息",
         "priority": "P0",
         "state": "待隔离云复验",
         "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
@@ -864,6 +913,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-06",
+        "order": 9,
+        "title": "云端图片权限与消息",
         "priority": "P0",
         "state": "待隔离云复验",
         "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
@@ -871,6 +922,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-13",
+        "order": 16,
+        "title": "店铺预览缺少本机接口",
         "state": "本轮已复验",
         "symptom": "资料演示与独立店铺预览同时开启后，静态页面检查 196/196 报缺少 /__shops/api。原因是纯静态检查没有启动店铺服务。",
         "next": "分开构建。资料演示 196/196 通过，独立店铺配套本机服务 6 组通过。详见启动和复验方式。"
@@ -912,6 +965,14 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
         "path": "campus/src/pages/assistant/index.vue"
       },
       {
+        "name": "turns.ts",
+        "path": "campus/src/pages/assistant/turns.ts"
+      },
+      {
+        "name": "campus-scope.ts",
+        "path": "campus/src/pages/assistant/campus-scope.ts"
+      },
+      {
         "name": "agent.ts",
         "path": "campus/src/pages/assistant/agent.ts"
       },
@@ -936,18 +997,53 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       {
         "name": "evaluate-assistant-live.mjs",
         "path": "campus/scripts/evaluate-assistant-live.mjs"
+      },
+      {
+        "name": "replay-local-answers.mjs",
+        "path": "tools/replay-local-answers.mjs"
       }
     ],
     "review": [
       {
+        "id": "JY-18",
+        "order": 1,
+        "title": "问西区却答东区地址",
+        "priority": "P1",
+        "state": "已复现，优先修",
+        "symptom": "在本地问答复现中移除西区那条资料，问「拾光服务点西区在哪？」。小粤给出了东区青石楼 101 室，并引用 dock-e。首次就只有东区资料时也能复现。",
+        "next": "先校验提问中的地点与资料适用范围。西区缺记录时应说明无法确认或继续澄清。首问和追问、只剩对侧与两侧都有资料分别复测，对照范围识别和回答逻辑。"
+      },
+      {
         "id": "JY-01",
+        "order": 2,
+        "title": "短追问没有给出地址",
         "priority": "P1",
         "state": "已复现，待修",
-        "symptom": "三轮问答的第二轮说「西区那个呢」。模拟模型路径能选中西区。单独看同轮的 localText，纯本地检索仍可能得到未找到。当前本地多轮规则匹配带「校区」的选择，短称缺少这个字。",
+        "symptom": "三轮问答的第二轮说「西区那个呢」。模拟模型路径能选中西区。单独看同轮的 localText，纯本地检索回答未找到。只说「西区」时能选中西区，但只给出「服务点位置」，没有回答具体地址。当前本地多轮规则匹配带「校区」的选择，短称缺少这个字。",
         "next": "给本地路径补「西区」「西区那个呢」「西校区」、同区多处和撤回一条候选的测试。只在上一轮候选中选取，无法唯一匹配就继续澄清。纯本地与模拟模型分别复验。"
       },
       {
+        "id": "JY-19",
+        "order": 3,
+        "title": "追问混入后来新增的候选",
+        "priority": "P1",
+        "state": "已复现，待修",
+        "symptom": "上一轮只有一条东区和一条西区资料。两轮之间新增另一条同名西区资料，回复「西区」时会把新条目也当作上一轮的候选。",
+        "next": "明确选择上一轮时，只在当时的候选与当前有效集合的交集中选。新问题仍按现有目录查。对照最初就有两个西区候选的情形，应要求继续选择。"
+      },
+      {
+        "id": "JY-20",
+        "order": 4,
+        "title": "资料不足时只返回标题",
+        "priority": "P1",
+        "state": "已复现，待修",
+        "symptom": "问「青灯书角能借充电宝吗？」。原文只写位置和开放时间。纯本地回答「开放和位置」，没有说明资料不足。模拟模型已明确说明无法确认。",
+        "next": "资料标题相关不代表有答案。没有借用规则时说明无法确认，允许附相关页面。对照询问书角位置，应返回松林楼和原条目。"
+      },
+      {
         "id": "JY-03",
+        "order": 6,
+        "title": "小粤动作下缘与清晰度",
         "priority": "P1",
         "state": "已调整，待真机确认",
         "symptom": "小粤动作曾出现下缘错位和移动时变糊。深浅色页面能打开，静态截图无法证明播放过程中对齐。",
@@ -955,24 +1051,32 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-10",
+        "order": 13,
+        "title": "示例图片与适用范围",
         "state": "本轮已复验",
         "symptom": "公开版首轮应用测试有 5 项失败。907 的两项缺少原照片，另三项在替换资料时丢了校区范围。",
         "next": "用三张自制候车示意图替代原照片，保留范围字段，验证校园资料和小粤。全部应用用例已通过。"
       },
       {
         "id": "JY-11",
+        "order": 14,
+        "title": "客服问答的号码样例",
         "state": "本轮已复验",
         "symptom": "移除真实电话后，客服问答测试仍期待原文出现电话。",
         "next": "公开资料不带真号码。分别覆盖无号码提示和只在模拟器内注入的测试号码。微信编译请求复验通过，未拨打真实电话。"
       },
       {
         "id": "JY-12",
+        "order": 15,
+        "title": "问答评测缺少本机来源",
         "state": "本轮已复验",
         "symptom": "助手评测依赖工作机外部文件，旧调用未传本地命中标识。初跑 0/3，传入标识后 2/3。",
         "next": "随库提供五条虚构资料，对齐页面参数，再补有上下文时的短追问。增加回归测试。最终模拟模型 3/3，外部请求 0。纯本地另见 JY-01。"
       },
       {
         "id": "JY-16",
+        "order": 19,
+        "title": "追问正则的冗余分组",
         "state": "本轮已复验",
         "symptom": "短追问规则初稿有两个多余正则分组，整库 lint 阻止通过。",
         "next": "去除分组并重跑类型、lint、测试及微信构建。未调整检查等级。"
@@ -1035,6 +1139,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-04",
+        "order": 7,
+        "title": "校园墙旧图首次打开",
         "priority": "P1",
         "state": "待实测",
         "symptom": "校园墙同一旧帖的首次开图曾偏慢。本机图片和页面检查不包含真实网络或对象存储耗时。",
@@ -1042,6 +1148,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-06",
+        "order": 9,
+        "title": "云端图片权限与消息",
         "priority": "P0",
         "state": "待隔离云复验",
         "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
@@ -1084,6 +1192,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-05",
+        "order": 8,
+        "title": "教务供数与本人课表",
         "priority": "P0",
         "state": "待授权环境",
         "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
@@ -1091,6 +1201,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-06",
+        "order": 9,
+        "title": "云端图片权限与消息",
         "priority": "P0",
         "state": "待隔离云复验",
         "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
@@ -1098,10 +1210,12 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-08",
+        "order": 11,
+        "title": "Vue 组件测试警告",
         "priority": "P2",
-        "state": "待定位",
-        "symptom": "pnpm test:app 出现 Vue 生命周期、原生组件解析和额外属性警告。测试仍然通过。",
-        "next": "从首个告警对应的用例入手，区分测试挂载、组件替身和实际页面行为。补齐测试上下文或修复组件，复跑同一用例与编译页。不能靠屏蔽日志关闭。"
+        "state": "已定位到测试文件",
+        "symptom": "pnpm test:app 出现 488 次 Vue 警告，涉及 9 个测试文件。其中 348 次来自图片编辑测试的复选框组件解析。测试仍然通过。",
+        "next": "从 completion-media-editor 单文件入手，区分测试挂载、组件替身和实际页面行为。补齐测试上下文或修复组件，复跑同一用例与编译页。不能靠屏蔽日志关闭。"
       }
     ],
     "title": "应用与云端公共层",
@@ -1140,6 +1254,8 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-07",
+        "order": 10,
+        "title": "微信包体与设备验收",
         "priority": "P0",
         "state": "发布前核对",
         "symptom": "微信构建静态通过。开发者工具上传包体、真实启动、相册、键盘和触控仍需同一提交的设备证据。",
@@ -1147,32 +1263,42 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
       },
       {
         "id": "JY-08",
+        "order": 11,
+        "title": "Vue 组件测试警告",
         "priority": "P2",
-        "state": "待定位",
-        "symptom": "pnpm test:app 出现 Vue 生命周期、原生组件解析和额外属性警告。测试仍然通过。",
-        "next": "从首个告警对应的用例入手，区分测试挂载、组件替身和实际页面行为。补齐测试上下文或修复组件，复跑同一用例与编译页。不能靠屏蔽日志关闭。"
+        "state": "已定位到测试文件",
+        "symptom": "pnpm test:app 出现 488 次 Vue 警告，涉及 9 个测试文件。其中 348 次来自图片编辑测试的复选框组件解析。测试仍然通过。",
+        "next": "从 completion-media-editor 单文件入手，区分测试挂载、组件替身和实际页面行为。补齐测试上下文或修复组件，复跑同一用例与编译页。不能靠屏蔽日志关闭。"
       },
       {
         "id": "JY-09",
+        "order": 12,
+        "title": "Sass 构建警告",
         "priority": "P2",
         "state": "待维护",
         "symptom": "构建日志出现 Sass legacy-js-api 弃用提示。当前锁定依赖可完成构建。",
-        "next": "先查是哪个编译插件在调用旧接口，在独立分支调整。复跑 H5、微信编译、样式对比和包体检查，再考虑更新锁文件。"
+        "next": "已定位到 uni-cli-shared 调用栈。核对插件支持后在独立分支调整。复跑 H5、微信编译、样式对比和包体检查，再考虑更新锁文件。"
       },
       {
         "id": "JY-14",
+        "order": 17,
+        "title": "移入子目录后的文件清点",
         "state": "本轮已复验",
         "symptom": "工程移入 campus/ 后，原清点脚本默认从 Git 根路径找页面，资料目录边界也可能漏掉同级工具。",
         "next": "清点时读取仓库前缀，资料目录检查覆盖整个公开仓库。用目录用例验证同级目录与链接，克隆后用 pnpm inventory --verify 核对原始字节。"
       },
       {
         "id": "JY-15",
+        "order": 18,
+        "title": "教务样表依赖工作机",
         "state": "本轮已复验",
         "symptom": "生成教务样表依赖专用组件和工作区目录，外部机器难以直接复现。",
         "next": "换用标准脚本和锁定版本的 XLS 读写库。五份虚构样表可再生，回读 16/16，通过工具说明复验。"
       },
       {
         "id": "JY-16",
+        "order": 19,
+        "title": "追问正则的冗余分组",
         "state": "本轮已复验",
         "symptom": "短追问规则初稿有两个多余正则分组，整库 lint 阻止通过。",
         "next": "去除分组并重跑类型、lint、测试及微信构建。未调整检查等级。"
@@ -1218,12 +1344,16 @@ footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:s
     "review": [
       {
         "id": "JY-14",
+        "order": 17,
+        "title": "移入子目录后的文件清点",
         "state": "本轮已复验",
         "symptom": "工程移入 campus/ 后，原清点脚本默认从 Git 根路径找页面，资料目录边界也可能漏掉同级工具。",
         "next": "清点时读取仓库前缀，资料目录检查覆盖整个公开仓库。用目录用例验证同级目录与链接，克隆后用 pnpm inventory --verify 核对原始字节。"
       },
       {
         "id": "JY-17",
+        "order": 20,
+        "title": "资源入口复查点击错位",
         "state": "本轮已复验",
         "symptom": "截图脚本点击「学习资源」内部文字被外层按钮接收。",
         "next": "按可访问名称定位真实按钮。重跑「首页 → 学习资源 → 高数 → 原资料」通过，未修改产品的点击区域。"
@@ -1240,16 +1370,36 @@ const $=id=>document.getElementById(id)
 const catalog=JSON.parse($('catalog').textContent)
 const key='jiangyue-campus-acceptance-2.0-v1'
 const states=['未验','已通过','待修复','待环境']
-let selected=catalog[0].id
-let data={}
-try {
-  const saved=JSON.parse(localStorage.getItem(key)||'{}')
-  for (const g of catalog) if (states.includes(saved?.[g.id]?.state)) data[g.id]=saved[g.id]
-} catch { $('where').textContent='此浏览器未启用存储，请关闭前导出记录。' }
-function get(g){return data[g.id]??{state:states[0],note:''}}
-function store(g,patch){
-  data[g.id]={...get(g),...patch,updated:new Date().toISOString()}
-  try{localStorage.setItem(key,JSON.stringify(data))}
+const recheckStates=['未复测','仍可复现','待环境','复测通过']
+const issues=[...new Map(catalog.flatMap(g=>g.review.map(t=>[t.id,t]))).values()]
+  .sort((a,b)=>a.order-b.order)
+const openCount=issues.filter(t=>t.priority).length
+const issueKey=key+'-issues'
+const groupFor=t=>catalog.filter(g=>g.review.some(r=>r.id===t.id))
+let currentIssue=issues[0]?.id,selected=catalog[0].id,view='modules'
+const data={},notes={}
+function restore(storageKey,items,target,options){
+  try{
+    const saved=JSON.parse(localStorage.getItem(storageKey)||'{}')
+    for(const item of items){
+      const value=saved?.[item.id]
+      if(options.includes(value?.state)){
+        target[item.id]={state:value.state,note:typeof value.note==='string'?value.note.slice(0,800):''}
+        if(typeof value.updated==='string')target[item.id].updated=value.updated
+      }
+    }
+  }catch{$('where').textContent='此浏览器未能恢复记录，请关闭前导出。'}
+}
+restore(key,catalog,data,states)
+restore(issueKey,issues,notes,recheckStates)
+const byIssue=item=>item.id.startsWith('JY-')
+function get(item){
+  return byIssue(item)?notes[item.id]??{state:recheckStates[0],note:''}:data[item.id]??{state:states[0],note:''}
+}
+function store(item,patch){
+  const table=byIssue(item)?notes:data
+  table[item.id]={...get(item),...patch,updated:new Date().toISOString()}
+  try{localStorage.setItem(byIssue(item)?issueKey:key,JSON.stringify(table))}
   catch{$('where').textContent='浏览器未能保存，请关闭前导出记录。'}
 }
 function node(parent,tag,text,cls){
@@ -1287,6 +1437,9 @@ function row(g){
     node(history,'h3',[t.id,t.priority,t.state].filter(Boolean).join(' · '))
     node(history,'p',t.symptom)
     node(history,'p',t.next,'sub')
+    const jump=node(history,'button','记录复测 ›','jump')
+    jump.setAttribute('aria-label','记录 '+t.id+' 的复测结果')
+    jump.onclick=()=>chooseView('issues',t.id)
   }
   const links=node(container,'article')
   node(links,'h3','实现')
@@ -1298,51 +1451,160 @@ function row(g){
     node(pages,'summary','相关页面 · '+g.pages.length)
     refs(pages,g.pages)
   }
-  const label=node(container,'label','本机备注')
+  recordForm(container,g,states)
+}
+function issueRow(t){
+  const container=$('detail')
+  container.replaceChildren()
+  if(!t){node(container,'p','没有符合条件的问题。换一个关键词或筛选条件。');return}
+  node(container,'span',[t.id,t.priority,t.state].filter(Boolean).join(' · '),'brand')
+  node(container,'h2',t.title)
+  node(container,'h3','复查记录')
+  node(container,'p',t.symptom)
+  node(container,'h3',t.priority?'怎样才能关闭':'处理与复验')
+  node(container,'p',t.next)
+  const links=node(container,'div',undefined,'row relates')
+  for(const g of groupFor(t)){
+    const button=node(links,'button',g.title+' ›')
+    button.onclick=()=>chooseView('modules',g.id)
+  }
+  node(container,'p','本次复测记在浏览器里，导出时一并保存。仓库状态由维护者更新。','sub')
+  recordForm(container,t,recheckStates)
+}
+function recordForm(container,g,options){
+  const label=node(container,'label',byIssue(g)?'复测备注':'本机备注')
   label.htmlFor='note'
   const note=node(container,'textarea')
   note.id='note';note.value=get(g).note;note.rows=2;note.maxLength=800
-  note.placeholder='设备、版本和复现步骤'
+  note.placeholder='版本、复现步骤与实际结果'
   note.oninput=()=>store(g,{note:note.value})
   const actions=node(container,'div')
   actions.id='actions'
-  for(const state of states){
+  for(const state of options){
     const button=node(actions,'button',state,state===get(g).state?'primary':'')
     button.setAttribute('aria-pressed',state===get(g).state)
-    button.onclick=()=>{store(g,{state});render();Array.from($('actions')?.children??[]).find(b=>b.textContent===state)?.focus({preventScroll:true})}
+    button.onclick=()=>{
+      store(g,{state})
+      render()
+      if(selectedItem()?.id===g.id){
+        Array.from($('actions')?.children??[]).find(b=>b.textContent===state)?.focus({preventScroll:true})
+      }else $('filter').focus({preventScroll:true})
+    }
   }
+}
+function selectedItem(){
+  return view==='issues'?issues.find(t=>t.id===currentIssue):catalog.find(g=>g.id===selected)
+}
+function matches(t,filter){
+  if(filter==='全部')return true
+  if(filter==='未关闭')return !!t.priority
+  if(filter==='已复验')return !t.priority
+  return filter===t.priority||get(t).state===filter
 }
 function render(){
   const query=$('q').value.toLowerCase().trim(),filter=$('filter').value
-  const visible=catalog.filter(g=>(filter==='全部'||filter===get(g).state)&&JSON.stringify({...g,review:g.review.map(t=>t.id)}).toLowerCase().includes(query))
-  if(!visible.some(g=>g.id===selected)) selected=visible[0]?.id
+  const reviewing=view==='issues'
+  const visible=(reviewing?issues:catalog).filter(item=>{
+    if(!matches(item,filter))return false
+    if(!query)return true
+    const fields=reviewing?[item.id,item.title,item.state,item.priority,item.symptom,item.next,...groupFor(item).map(g=>g.title)]
+      :[item.id,item.title,item.entry,item.step,item.expect,...item.pages.flatMap(p=>[p.name,p.route,p.path]),...item.checks.map(f=>f.path),...item.code.map(f=>f.path),...item.review.map(t=>t.id)]
+    return [...fields,get(item).note].filter(Boolean).some(field=>field.toLowerCase().includes(query))
+  })
+  if(!visible.some(item=>item.id===selectedItem()?.id)){
+    if(reviewing)currentIssue=visible[0]?.id
+    else selected=visible[0]?.id
+  }
   const count=state=>catalog.filter(g=>get(g).state===state).length
-  $('progress').textContent='通过 '+count('已通过')+' / '+catalog.length+'　待修复 '+count('待修复')+'　待环境 '+count('待环境')
+  $('progress').textContent=reviewing?
+    '仓库未关闭 '+openCount+' / '+issues.length+'　已标记 '+issues.filter(t=>get(t).state!=='未复测').length+' 项':
+    '通过 '+count('已通过')+' / '+catalog.length+'　待修复 '+count('待修复')+'　待环境 '+count('待环境')
+  $('meter').hidden=reviewing
   $('meter').max=catalog.length;$('meter').value=count('已通过')
+  $('issues').textContent='复查问题 '+openCount
+  $('issues').setAttribute('aria-label','复查问题，仓库未关闭 '+openCount+' 项')
   const list=$('list')
   list.replaceChildren()
-  for(const g of visible){
+  for(const item of visible){
     const button=node(list,'button')
-    button.setAttribute('aria-current',String(selected===g.id))
-    node(button,'span',String(catalog.indexOf(g)+1).padStart(2,'0')+'　'+g.title)
-    const badge=node(button,'small',get(g).state)
-    badge.dataset.state=get(g).state
-    button.onclick=()=>{selected=g.id;render();list.querySelector('[aria-current=true]')?.focus({preventScroll:true})}
+    button.setAttribute('aria-current',String(selectedItem()?.id===item.id))
+    if(reviewing){
+      const heading=node(button,'span')
+      node(heading,'b',item.id+' · '+(item.priority||'已复验'))
+      node(heading,'span',item.title)
+    }else node(button,'span',String(catalog.indexOf(item)+1).padStart(2,'0')+'　'+item.title)
+    const badge=node(button,'small',get(item).state)
+    badge.dataset.state=get(item).state
+    button.onclick=()=>{
+      if(reviewing){
+        currentIssue=item.id
+        updateLink(item.id)
+      }else selected=item.id
+      render()
+      list.querySelector('[aria-current=true]')?.focus({preventScroll:true})
+    }
   }
-  row(visible.find(g=>g.id===selected))
+  if(reviewing)issueRow(selectedItem())
+  else row(selectedItem())
 }
+function updateLink(id){
+  if(location.hash!=='#'+id)history.replaceState(null,'','#'+id)
+}
+function chooseView(mode,id,fromLink=false){
+  view=mode
+  const reviewing=mode==='issues'
+  $('q').value=''
+  $('q').placeholder=reviewing?'编号、现象或备注':'搜索编号或模块'
+  $('q').setAttribute('aria-label',reviewing?'搜索问题编号、现象和复测备注':'搜索问题编号、模块、路由和文件')
+  $('filter').replaceChildren()
+  for(const label of reviewing?['未关闭','全部','P0','P1','P2','已复验',...recheckStates]:['全部',...states]){
+    node($('filter'),'option',label)
+  }
+  $('filter').setAttribute('aria-label',reviewing?'问题范围或复测状态':'验收状态')
+  $('detail').setAttribute('aria-label',reviewing?'问题详情':'验收步骤')
+  $('list').setAttribute('aria-label',reviewing?'问题列表':'模块列表')
+  for(const name of ['modules','issues'])$(name).setAttribute('aria-pressed',String(name===mode))
+  if(reviewing){
+    currentIssue=id||currentIssue
+    if(selectedItem()&&!selectedItem().priority)$('filter').value='已复验'
+  }else if(id)selected=id
+  render()
+  if(!fromLink)updateLink(reviewing?currentIssue||'issues':'modules')
+  const selectedButton=$('list').querySelector('[aria-current=true]')
+  if(selectedButton){
+    const scroll=$('list')
+    scroll.scrollTop+=selectedButton.getBoundingClientRect().top-scroll.getBoundingClientRect().top-scroll.clientHeight/3
+  }
+  if(id&&!fromLink){
+    $('detail').focus({preventScroll:true})
+    $('detail').scrollIntoView({block:'nearest'})
+  }
+}
+$('modules').onclick=()=>chooseView('modules')
+$('issues').onclick=()=>chooseView('issues')
 $('q').oninput=render
-$('filter').onchange=render
+$('filter').onchange=()=>{
+  render()
+  $('list').scrollTop=0
+  if(view==='issues')updateLink(currentIssue||'issues')
+}
 $('save').onclick=()=>{
   const now=new Date().toISOString()
   const results=catalog.map(g=>({id:g.id,title:g.title,mode:g.mode,related:g.review.map(t=>t.id),...get(g)}))
-  const report=JSON.stringify({product:'江粤校园 2.0',kind:'人工验收',exportedAt:now,results},null,2)
+  const reviews=issues.map(t=>({id:t.id,title:t.title,priority:t.priority??null,repositoryState:t.state,modules:groupFor(t).map(g=>g.id),...get(t)}))
+  const report=JSON.stringify({product:'江粤校园 2.0',kind:'人工验收',exportedAt:now,results,reviews},null,2)
   const a=document.createElement('a')
   a.download='jiangyue-review-'+now.slice(0,10)+'.json'
   a.href=URL.createObjectURL(new Blob([report],{type:'application/json'}))
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-render()
+function entry(){
+  const id=location.hash.slice(1).toUpperCase()
+  if(issues.some(t=>t.id===id))chooseView('issues',id,true)
+  else chooseView(id==='ISSUES'?'issues':'modules',undefined,true)
+}
+window.addEventListener('hashchange',entry)
+entry()
 </script>
 </html>

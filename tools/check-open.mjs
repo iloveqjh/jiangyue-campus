@@ -36,6 +36,7 @@ assert.equal(coordinates.product_lead, project.product_lead)
 assert.equal(coordinates.public_license, project.license)
 assert.equal(coordinates.routes, project.entry_points.routes)
 assert.equal(coordinates.known_issues, project.entry_points.issues)
+assert.equal(coordinates.issue_index, project.entry_points.issue_index)
 assert.ok(read('README.md').includes('](AI_CONTEXT.md)'))
 assert.equal(json('campus/scripts/data/assistant-demo.json').sources.length, 5)
 
@@ -67,6 +68,14 @@ for (const item of read('llms.txt').matchAll(/\/(?:main)\/([^\s)]+)/g)) target('
 const report = read('docs/REVIEW.md')
 const ids = [...report.matchAll(/^\| (JY-\d+) (?:·|\|)/gm)].map(m => m[1])
 assert.ok(ids.length > 0 && new Set(ids).size === ids.length)
+const issues = json(project.entry_points.issue_index)
+assert.deepEqual(issues.map(t => t.id), ids)
+const review = project.review_snapshot
+assert.equal(issues.filter(t => t.open).length, review.open_or_awaiting_evidence)
+assert.equal(issues.filter(t => !t.open).length, review.resolved)
+const replay = review.local_answer_diagnostic
+assert.equal(replay.observations, replay.matched_controls + replay.needs_review)
+for (const id of replay.issue_ids) assert.ok(ids.includes(id), 'Unknown replay issue ' + id)
 for (const file of docs) {
   for (const match of read(file).matchAll(/\bJY-\d+\b/g)) assert.ok(ids.includes(match[0]), file + ' → missing issue ' + match[0])
 }

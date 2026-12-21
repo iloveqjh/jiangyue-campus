@@ -55,6 +55,26 @@ node scripts/evaluate-assistant-live.mjs --dry-run ../output/assistant.json
 
 [评测脚本](../campus/scripts/evaluate-assistant-live.mjs)加载[五份合成原文](../campus/scripts/data/assistant-demo.json)，用模拟的检索词和段落选择运行问答接口，再核对引用与结果。实测三轮通过，6 次模拟交互、0 次网络请求。这个检查验证问答链路和引用，不给真实模型打分。输出还保留 `localText` 与 `localSources`，其中第二轮本地短称问题见 [JY-01](REVIEW.md)。
 
+<a id="local-replay"></a>
+## 小粤纯本地复现
+
+安装好应用依赖后，在仓库根目录运行[复现脚本](../tools/replay-local-answers.mjs)。脚本从五份虚构原文中取四份服务资料，固定时间，直接使用页面的[会话上下文](../campus/src/pages/assistant/conversation.ts)和[多轮回答逻辑](../campus/src/pages/assistant/turns.ts)。它不启用模型、网络、真实账号或数据库。这里验证的是本机回答函数，未覆盖手机上的点击、同步或列表刷新时机。
+
+```sh
+node tools/replay-local-answers.mjs
+```
+
+初次公开工程的应用代码保持不变。12 个观察点中，4 个对照符合预期，另 8 个仍需处理，归入[四个编号](REVIEW.md)。这里的 12 项单独统计，不计入 `pnpm verify`。
+
+| 编号 | 复现条件 | 待修观察点 | 对照 |
+| --- | --- | ---: | --- |
+| JY-18 | 只有东区资料时明确问西区。分别从新会话进入、从上一轮两处候选继续 | 2 | 西区撤下后只说「西区」，没有误答东区 |
+| JY-01 | 给出东、西两处后，分别说「西区那个呢」「西区」「西区呢」「东区那个呢」 | 4 | 原文范围和问题都写「西校区」时能给出 307 室 |
+| JY-19 | 第一轮结束后才新增另一处同名西区资料，再选择「西区」 | 1 | 两处西区资料在首轮就已存在时保留两处候选 |
+| JY-20 | 询问原文未提及的充电宝借用服务 | 1 | 询问书角地址时能定位松林楼 |
+
+默认输出包含问题、场景、预期、实际文本、来源和 `matches`。追加 `--check` 后，存在待核对项时返回状态码 1，方便修复后逐项对照。命令运行成功只代表生成了报告。即使全部匹配，也要核对措辞、来源和真实页面回跳。
+
 ## 浏览器和手工路径
 
 ```sh
@@ -65,7 +85,9 @@ pnpm test:academic:synthetic
 
 需要[可用的浏览器环境](SETUP.md)。资料演示、独立店铺按[分开构建的方法](SETUP.md#workshop)执行。各次使用新的报告目录。双人脚本会构建两组独立产物，结束后在终端打印证据路径。首页截图从正常操作进入，依次选择人工智能、打开周表、回首页、搜索高数、打开原资料、切至深色小粤并提问 907 候车。
 
-手工验收请从解压目录打开 [ACCEPTANCE.html](ACCEPTANCE.html)。可选「未验」「已通过」「待修复」「待环境」，支持筛选和导出 JSON。初始没有自动勾选通过的功能。页面只在本机保存本次手工状态，导出的个人记录请独立保管。
+手工验收从解压目录打开 [ACCEPTANCE.html](ACCEPTANCE.html)。模块验收有 18 组，初始都为「未验」。切到「复查问题」可按编号、现象、优先级、备注或复测状态查找。选中条目后可在本机记录「仍可复现」「待环境」或「复测通过」。模块通过不会关闭关联问题。同一问题涉及多个模块时，共用一条复测记录。
+
+导出 JSON 的 `results` 存放模块验收记录，`reviews` 存放问题复测记录。`repositoryState` 对应发布快照，`state` 对应本次手工检查。记录只保存在当前浏览器，切换浏览器、移动文件或清理缓存前请导出。不要把个人备注提交到公开仓库。
 
 本次另用 320 浅色、390 深色、1280 浅色和 1280 深色四组窗口逐一打开 18 组，共 72 次切换。检查问题编号搜索、状态筛选、刷新后保留备注、导出 18 条结果及关联编号。四组均无外部请求和页面脚本异常。
 
@@ -79,6 +101,32 @@ node scripts/verify-student-isolation.mjs 5000
 ```
 
 大样本这次设置 `UV_THREADPOOL_SIZE=12`，脚本自身最多并行 12 项。首次实测用时约 84.9 秒，用时受机器和同时运行的任务影响。[代码](../campus/scripts/verify-student-isolation.mjs)输出每种操作的独立统计。将 5,000 解释为模拟身份总数。没有对任何线上系统施压。
+
+<a id="warnings"></a>
+## 警告如何复现
+
+JY-08 的数据来自 2026-12-21 的 Windows 本机运行。前端 1,510 项均通过。按 Node 测试事件中的文件名归类，共 9 个文件、488 次 Vue 警告。一次挂载可能多次发出同一条提示，次数不能用作故障数。下表只定位到测试文件，仍须区分测试替身和实际组件。
+
+| 文件 | 次数 | 提示 |
+| --- | ---: | --- |
+| [completion-media-editor.test.mjs](../campus/tests/completion-media-editor.test.mjs) | 348 | checkbox × 174、checkbox-group × 174 |
+| [task-panel-privacy.test.mjs](../campus/tests/task-panel-privacy.test.mjs) | 52 | onMounted × 26、onBeforeUnmount × 26 |
+| [personal-agenda.test.mjs](../campus/tests/personal-agenda.test.mjs) | 28 | onMounted × 14、onBeforeUnmount × 14 |
+| [material-bus-lifecycle.test.mjs](../campus/tests/material-bus-lifecycle.test.mjs) | 16 | onMounted × 16 |
+| [unified-campus-query.test.mjs](../campus/tests/unified-campus-query.test.mjs) | 15 | onMounted × 15 |
+| [shop-wall-links.test.mjs](../campus/tests/shop-wall-links.test.mjs) | 11 | scroll-view × 5、Extraneous non-props attributes × 6 |
+| [home-preferences.test.mjs](../campus/tests/home-preferences.test.mjs) | 7 | onMounted × 4、onBeforeUnmount × 3 |
+| [wall-student-journeys.test.mjs](../campus/tests/wall-student-journeys.test.mjs) | 6 | onMounted × 3、onBeforeUnmount × 3 |
+| [campus-query-routing.test.mjs](../campus/tests/campus-query-routing.test.mjs) | 5 | onMounted × 5 |
+
+在 `campus/` 运行下面两条命令。第一条创建本地输出目录。第二条保留原测试输出，另用[诊断报告器](../tools/vue-warnings.mjs)汇总到 `../output/vue-warnings.json`。可将最后的通配符替换为单个文件路径。
+
+```sh
+node -e "require('node:fs').mkdirSync('../output',{recursive:true})"
+node --test --experimental-strip-types --test-reporter=spec --test-reporter-destination=stdout --test-reporter=../tools/vue-warnings.mjs --test-reporter-destination=../output/vue-warnings.json "tests/*.test.mjs"
+```
+
+JY-09 来自 `pnpm build:weixin`。本次出现 8 次 `legacy-js-api` 提示。复跑时看到 `@dcloudio/uni-cli-shared` 版本 `3.0.0-5020420260813003` 的 `dist/vite/plugins/vitejs/plugins/css.js` 第 968 行调用 `render(finalOptions, …)`，本次锁定的 Sass 为 1.104.1。行号仅适用于这个版本。微信静态检查仍通过。后续先验证编译插件和 Sass 支持范围，再做依赖变更及 H5、微信双端回归。
 
 ## 恢复与复查
 

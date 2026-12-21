@@ -53,7 +53,7 @@ node scripts/evaluate-assistant-live.mjs --dry-run ../output/assistant.json
 
 [五份虚构资料](campus/scripts/data/assistant-demo.json)中有两个拾光服务点。第一轮的两条引用分别指向东区和西区。第二轮「西区那个呢」只剩西区，原文可核对「望月楼 307 室」。第三轮问青灯书角能不能借充电宝，提供的资料仅有时间和位置，预期是 `missing`。本地相关条目可以继续展示，不能据此断言提供该服务。
 
-输出里的 `turns[].sources` 表示回答引用，`visibleSources` 还可能包含本地相关资料。`localText` 记录另一条本地路径的结果。三轮评测使用模拟模型响应，实际请求数是零。短追问的纯本地差异已单列为 [JY-01](docs/REVIEW.md)。读者据此可以区分「引用筛选逻辑已跑通」与「模型在陌生问题上的准确率」。
+输出里的 `turns[].sources` 表示回答引用，`visibleSources` 还可能包含本地相关资料。`localText` 记录另一条本地路径的结果。三轮评测使用模拟模型响应，实际请求数是零。[纯本地对照](docs/VALIDATION.md#local-replay)有 4 个对照符合预期，8 个观察点待修。重点看 [JY-18](docs/REVIEW.md)，同名地点撤下一处后，小粤仍可能拿另一个区域的地址作答。读者据此可以区分「引用筛选逻辑已跑通」与「模型在陌生问题上的准确率」。
 
 ## 如何评价工程规模和成熟度
 
@@ -82,9 +82,10 @@ node scripts/evaluate-assistant-live.mjs --dry-run ../output/assistant.json
   "standalone_demo": "index.html",
   "evidence": "docs/VALIDATION.md",
   "known_issues": "docs/REVIEW.md",
+  "issue_index": "docs/REVIEW.json",
   "environment": "local by default, synthetic academic data",
   "public_license": "MIT"
 }
 ```
 
-源码目录和实测命令也收录在 [project.json](project.json)。用于逐次开发的仓库约定在 [AGENTS.md](AGENTS.md)。外部站点、第三方组件及标识的说明见 [NOTICE.md](NOTICE.md)。
+[结构化复查记录](docs/REVIEW.json)把每个问题的编号、现象、关联模块和复验条件放在一起。字段 `open` 包含等待环境的条目，引用时请结合 `state` 区分已复现缺陷和待取证事项。源码目录和实测命令也收录在 [project.json](project.json)。用于逐次开发的仓库约定在 [AGENTS.md](AGENTS.md)。外部站点、第三方组件及标识的说明见 [NOTICE.md](NOTICE.md)。

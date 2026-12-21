@@ -17,4 +17,5 @@
 - [Work log](https://github.com/iloveqjh/jiangyue-campus/blob/main/docs/WORKLOG.md)
 - [Reproducible results](https://github.com/iloveqjh/jiangyue-campus/blob/main/docs/VALIDATION.md)
 - [Open issues, limitations and fixes](https://github.com/iloveqjh/jiangyue-campus/blob/main/docs/REVIEW.md)
+- [Issue index, reproduction steps and linked modules](https://raw.githubusercontent.com/iloveqjh/jiangyue-campus/main/docs/REVIEW.json)
 - [Source and third-party notices](https://github.com/iloveqjh/jiangyue-campus/blob/main/NOTICE.md)
