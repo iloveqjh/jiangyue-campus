@@ -748,4 +748,31 @@ function openTaskFallback() {
   .welcome-mark :deep(.mark) { max-width: 196px; max-height: 196px; }
   .heading { font-size: 23px; }
 }
+/* Reserve room for the composer and keep each image box an even number of pixels. */
+@media (max-height: 658px), (min-width: 351px) and (max-height: 736px) {
+  .welcome { --mark-limit: 196px; padding: 0 0 12px; }
+  .welcome-mark :deep(.mark) { max-width: var(--mark-limit); max-height: var(--mark-limit); }
+  .heading { margin-top: 2px; font-size: 22px; }
+  .example { min-height: 60px; padding: 8px; }
+}
+@media (max-height: 650px) {
+  .welcome { --mark-limit: 128px; }
+}
+@media (max-height: 584px) {
+  .welcome { --mark-limit: 96px; flex-direction: row; justify-content: center; gap: 10px; padding-bottom: 8px; }
+  .welcome-mark { left: 0; }
+  .heading { margin: 0; font-size: 20px; }
+  .welcome .role { display: none; }
+}
+@media (max-height: 504px) {
+  .welcome { --mark-limit: 48px; padding-bottom: 2px; }
+  .examples { gap: 6px; }
+  .example { min-height: 44px; }
+  .example-detail { display: none; }
+}
+@media (max-height: 400px) {
+  .examples { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .example { justify-content: center; padding: 4px 0; font-size: 13px; text-align: center; }
+  .example-icon { display: none; }
+}
 </style>

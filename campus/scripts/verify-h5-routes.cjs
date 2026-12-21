@@ -62,6 +62,32 @@ async function checkBookshop(page) {
     throw new Error('Withdrawn workshop review was restored')
 }
 
+// Simulate a shorter visual area. This does not exercise a native input method.
+async function checkAssistantViewport(page, body) {
+  const viewport = page.viewportSize()
+  const input = body.locator('.field input')
+  const draft = '907 去哪里坐？'
+  await input.fill(draft)
+  const heights = [viewport.width === 320 ? 422 : 606, 380, viewport.height]
+  for (const height of heights) {
+    await page.setViewportSize({ ...viewport, height })
+    const visible = await body.evaluate((root) => {
+      const composer = root.querySelector('.composer').getBoundingClientRect()
+      const content = root.querySelector('.assistant-content').getBoundingClientRect()
+      const targets = [...root.querySelectorAll('.welcome-mark .mark, .heading, .example')]
+      return composer.bottom <= window.innerHeight + 1 && targets.length === 6 && targets.every((target) => {
+        const box = target.getBoundingClientRect()
+        return box.width > 0 && box.height > 0 && box.top >= content.top - 1 && box.bottom <= composer.top + 1
+      })
+    })
+    if (!visible)
+      throw new Error(`Assistant content clipped at ${viewport.width} × ${height}`)
+    if (await input.inputValue() !== draft)
+      throw new Error('Assistant lost the draft after resizing')
+  }
+  return heights
+}
+
 async function check(browser, root, destination, row, workshop) {
   const { route, width, theme } = row
   const issues = []
@@ -124,6 +150,8 @@ async function check(browser, root, destination, row, workshop) {
     if (view.width > width || view.overflow.length)
       issues.push('horizontal overflow')
     await page.screenshot({ path: path.join(destination, screen), animations: 'disabled' })
+    if (route === 'pages/assistant/index')
+      record.assistantHeights = await checkAssistantViewport(page, body)
     if (workshop && route === 'pages/nearby/index') {
       await checkBookshop(page)
       record.bookshop = true
