@@ -103,23 +103,40 @@ export function calendarReceiptState(book: AgendaBook, row: AgendaRow) {
   return saved === fingerprint || prior === fingerprint ? 'current' : 'changed'
 }
 
+export class ExpiredCalendarAlarm extends Error {}
+
+export function calendarStart(row: AgendaRow) {
+  return Date.parse(`${row.date}T${row.time || '00:00'}:00+08:00`)
+}
+
 export function calendarOptions(row: AgendaRow, minutes: number, now = Date.now()) {
-  if (row.demo || row.done || !validDay(row.date))
+  if (row.demo || row.done || row.exportable === false || !validDay(row.date))
     throw new Error('该事项目前不能添加到手机日历。')
   if (!Number.isSafeInteger(minutes) || minutes < -1 || minutes > 1440)
     throw new Error('请选择有效的提醒时间。')
-  const startTime = Date.parse(`${row.date}T${row.time || '00:00'}:00+08:00`) / 1000
+  const startTime = calendarStart(row) / 1000
+  if (minutes > 0 && startTime * 1000 > now && (startTime - minutes * 60) * 1000 <= now)
+    throw new ExpiredCalendarAlarm('这个提醒时间已过，请重新选择并确认。')
   const endTime = row.end ? Date.parse(`${row.date}T${row.end}:00+08:00`) / 1000 : startTime
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime < startTime
     || (row.time || minutes >= 0 ? (startTime - Math.max(0, minutes) * 60) * 1000 <= now : (startTime + 86400) * 1000 <= now)) {
     throw new Error('这个提醒时间已过，请重新选择。')
   }
-  return { title: row.title, location: row.place, allDay: !row.time, startTime, endTime, alarm: minutes >= 0, alarmOffset: Math.max(0, minutes) * 60 }
+  return {
+    title: row.title,
+    ...(row.place ? { location: row.place } : {}),
+    allDay: !row.time,
+    startTime,
+    ...(row.end ? { endTime } : {}),
+    alarm: minutes >= 0,
+    alarmOffset: Math.max(0, minutes) * 60,
+  }
 }
 
 type CalendarSettingsTarget = 'system' | 'mini-program'
 
-export class CalendarPermissionError extends Error {
+export class CalendarWriteError extends Error {}
+export class CalendarPermissionError extends CalendarWriteError {
   readonly settings?: CalendarSettingsTarget
 
   constructor(message: string, settings?: CalendarSettingsTarget) {
@@ -160,7 +177,7 @@ async function calendarWriteFailure(message: string) {
     catch { /* Keep the original write failure when the permission query fails. */ }
   }
 
-  return new Error('写入手机日历失败，请检查微信的日历权限和系统日历是否可用后重试。站内日程已保留。')
+  return new CalendarWriteError('写入手机日历失败，请检查微信的日历权限和系统日历是否可用后重试。站内日程已保留。')
 }
 
 export function openCalendarSettings(target: CalendarSettingsTarget, onFailure: () => void) {
@@ -180,17 +197,21 @@ export function openCalendarSettings(target: CalendarSettingsTarget, onFailure: 
 export function writePhoneCalendar(row: AgendaRow, minutes: number) {
   const options = calendarOptions(row, minutes)
   if (typeof wx === 'undefined' || typeof wx.addPhoneCalendar !== 'function')
-    throw new Error('当前环境不支持写入手机日历，请在手机微信中打开。')
-  // The installed typings declare endTime as a string. The current WeChat API
-  // documents both timestamps as numbers in Unix seconds.
+    throw new CalendarWriteError('当前环境不支持写入。可在手机微信中重试，或复制后手动添加。')
+  // The installed typings use a string for endTime. Keep the existing numeric
+  // Unix seconds for explicit intervals only. Do not retry a native write.
   const calendar = wx as unknown as { addPhoneCalendar: (value: typeof options & { success: () => void, fail: (error: { errMsg?: string }) => void }) => void }
-  return new Promise<void>((resolve, reject) => calendar.addPhoneCalendar({
-    ...options,
-    success: () => resolve(),
-    fail: (error: { errMsg?: string }) => {
-      void calendarWriteFailure(error.errMsg || '').then(reject, reject)
-    },
-  }))
+  return new Promise<void>((resolve, reject) => {
+    function fail(error?: { errMsg?: string }) {
+      void calendarWriteFailure(error?.errMsg || '').then(reject, reject)
+    }
+    try {
+      calendar.addPhoneCalendar({ ...options, success: () => resolve(), fail })
+    }
+    catch {
+      fail()
+    }
+  })
 }
 
 // The phone calendar can finish a write after an agenda page has been closed.

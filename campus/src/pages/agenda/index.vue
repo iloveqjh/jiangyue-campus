@@ -72,6 +72,8 @@ const {
   leadLabels,
   allDayLabels,
   calendarPermission,
+  copyableId,
+  copyCalendarDetails,
   clearExport,
   selectExport,
   exportRow,
@@ -593,6 +595,9 @@ watch([form, extraFields], () => {
                   </view>
                 </view>
                 <text v-if="note && noteRowId === row.id" class="row-notice" role="status">{{ note }}</text>
+                <button v-if="copyableId === row.id" role="button" tabindex="0" class="quiet" :aria-label="`复制日程信息，${row.title}`" @click="copyCalendarDetails(row)">
+                  复制日程信息
+                </button>
                 <button v-if="noteRowId === row.id && calendarPermission?.settings && calendarPermission.message === note" role="button" tabindex="0" class="quiet" @click="openCalendarPermissionSettings">
                   {{ calendarPermission.settings === 'system' ? '打开手机设置' : '打开小程序设置' }}
                 </button>

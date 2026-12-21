@@ -123,6 +123,140 @@ test('calendar uses Beijing Unix seconds and distinguishes denial, expiry and pl
   assert.equal(accepted.alarmOffset, 600)
 })
 
+test('calendar omits absent optional fields and preserves explicit lesson times', async (t) => {
+  fixture(t)
+  const request = { ...sample, id: 'one', label: '个人事项', place: '' }
+  const point = calendarOptions(request, 0, 0)
+  assert.equal('endTime' in point, false)
+  assert.equal('location' in point, false)
+  const course = calendarOptions({ ...request, end: '15:00' }, 10, 0)
+  assert.equal(course.endTime - course.startTime, 40 * 60)
+  assert.throws(() => calendarOptions({ ...request, exportable: false }, 0, 0), /不能/)
+  let calls = 0
+  globalThis.wx = {
+    addPhoneCalendar() {
+      calls++
+      throw new Error('device-specific implementation detail')
+    },
+  }
+  t.after(() => {
+    delete globalThis.wx
+  })
+  await assert.rejects(writePhoneCalendar(request, 0), /系统日历是否可用/)
+  assert.equal(calls, 1)
+})
+
+async function futureAgenda(t) {
+  const { hooks, view } = fixture(t).page(Agenda)
+  hooks.onLoad({ date: future })
+  hooks.onShow()
+  await view.refresh()
+  savePersonal(view.scope.value, { ...sample, note: '私人备忘不写入' })
+  await view.refresh()
+  const row = view.daysRows.value.find(item => item.title === sample.title)
+  return { view, row, hooks }
+}
+
+test('near-start calendar export offers a valid default and never changes an expired choice silently', async (t) => {
+  const { row, view } = await futureAgenda(t)
+  const writes = []
+  globalThis.wx = {
+    addPhoneCalendar(request) {
+      writes.push(request)
+      request.success()
+    },
+  }
+  t.after(() => {
+    delete globalThis.wx
+  })
+  const start = calendarOptions(row, 0, 0).startTime * 1000
+  const now = t.mock.method(Date, 'now', () => start - 601000)
+  view.selectExport(row)
+  assert.equal(view.leadIndex.value, 2)
+  now.mock.mockImplementation(() => start - 300000)
+  await view.exportRow(row)
+  assert.equal(writes.length, 0)
+  assert.match(view.note.value, /提醒时间已过/)
+  assert.equal(view.exportId.value, row.id)
+  assert.equal(view.leadIndex.value, 1)
+  view.selectExport(row)
+  assert.equal(view.leadIndex.value, 1)
+  await view.exportRow(row)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].alarmOffset, 0)
+  assert.equal(writes[0].alarm, true)
+})
+
+test('failed native write offers a user-initiated copy without notes, fake receipts or stale actions', async (t) => {
+  const { row, view, hooks } = await futureAgenda(t)
+  const copied = []
+  uni.showToast = () => {}
+  uni.setClipboardData = (request) => {
+    copied.push(request.data)
+    request.success()
+  }
+  view.selectExport(row)
+  await view.exportRow(row)
+  assert.match(view.note.value, /手机微信/)
+  assert.equal(view.copyableId.value, row.id)
+  assert.deepEqual(copied, [])
+  await view.copyCalendarDetails({ ...row, title: '旧标题' })
+  assert.deepEqual(copied, [])
+  await view.copyCalendarDetails(row)
+  assert.deepEqual(copied, ['归还图书\n2097-04-13 14:20\n图书馆\n提醒：提前 10 分钟'])
+  assert.deepEqual(readBook(view.scope.value).exports, {})
+  hooks.onHide()
+  assert.equal(view.copyableId.value, '')
+  await view.copyCalendarDetails(row)
+  assert.equal(copied.length, 1)
+})
+
+test('calendar cancellation and a late native failure never expose the manual action', async (t) => {
+  const { row, view, hooks } = await futureAgenda(t)
+  globalThis.wx = { addPhoneCalendar: request => request.fail({ errMsg: 'addPhoneCalendar:fail cancel' }) }
+  t.after(() => {
+    delete globalThis.wx
+  })
+  view.selectExport(row)
+  await view.exportRow(row)
+  assert.equal(view.copyableId.value, '')
+  let reject
+  globalThis.wx.addPhoneCalendar = request => reject = request.fail
+  view.selectExport(row)
+  const task = view.exportRow(row)
+  hooks.onHide()
+  reject({})
+  await task
+  assert.equal(view.copyableId.value, '')
+  assert.equal(view.note.value, '')
+})
+
+test('manual activity copy rechecks the source and refuses an event that was just cancelled', async (t) => {
+  const f = fixture(t)
+  let copied = 0
+  uni.setClipboardData = (request) => {
+    copied++
+    request.success()
+  }
+  uni.showToast = () => {}
+  const repository = globalThis.__campusTestCommunityRepository
+  repository.getPost = async () => post
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ activityId: post.id })
+  hooks.onShow()
+  await view.refresh()
+  view.toggleActivity(post.id, true)
+  const row = view.daysRows.value.find(item => item.id === 'activity:abc')
+  view.selectExport(row)
+  await view.exportRow(row)
+  assert.equal(view.copyableId.value, row.id)
+  repository.getPost = async () => ({ ...post, status: 'cancelled' })
+  await view.copyCalendarDetails(row)
+  assert.equal(copied, 0)
+  assert.match(view.note.value, /活动已失效/)
+  assert.equal(view.copyableId.value, '')
+})
+
 test('calendar write failure offers the matching permission settings only after a user action', async (t) => {
   const f = fixture(t)
   const { hooks, view } = f.page(Agenda)

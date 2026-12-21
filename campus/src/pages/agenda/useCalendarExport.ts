@@ -1,7 +1,8 @@
 import type { ComputedRef, Ref } from 'vue'
 import type { AgendaBook, AgendaRow } from './local'
-import { ref } from 'vue'
-import { addAgendaToPhoneCalendar, CalendarPermissionError, openCalendarSettings, receiptStamp } from './local'
+import { computed, ref } from 'vue'
+import { createCopyAction } from '../../utils/clipboard'
+import { addAgendaToPhoneCalendar, CalendarPermissionError, calendarStart, CalendarWriteError, ExpiredCalendarAlarm, openCalendarSettings, receiptStamp } from './local'
 
 interface CalendarExportContext {
   scope: ComputedRef<string>
@@ -18,6 +19,15 @@ interface CalendarExportContext {
 export function useCalendarExport(context: CalendarExportContext) {
   const { scope, viewReady, book, daysRows, note, noteRowId, openActionsId, setDate, recheckActivity } = context
   const calendarPermission = ref<CalendarPermissionError>()
+  const copy = createCopyAction()
+  const failed = ref<{ id: string, stamp: string, message: string, alarm: string }>()
+  const copyableId = computed(() => {
+    const item = failed.value
+    if (!item || !viewReady.value || item.message !== note.value || item.id !== noteRowId.value)
+      return ''
+    const row = daysRows.value.find(row => row.id === item.id)
+    return row && !row.done && !row.demo && row.exportable !== false && receiptStamp(row) === item.stamp ? item.id : ''
+  })
   const exportId = ref('')
   const exporting = ref(false)
   const leadIndex = ref(1)
@@ -29,6 +39,7 @@ export function useCalendarExport(context: CalendarExportContext) {
 
   function clearExport() {
     exportRevision++
+    failed.value = undefined
     calendarPermission.value = undefined
     exportId.value = ''
     exporting.value = false
@@ -40,7 +51,8 @@ export function useCalendarExport(context: CalendarExportContext) {
     openActionsId.value = ''
     noteRowId.value = row.id
     exportId.value = row.id
-    leadIndex.value = row.time ? 2 : 0
+    failed.value = undefined
+    leadIndex.value = !row.time ? 0 : calendarStart(row) - Date.now() > 600000 ? 2 : 1
     note.value = ''
     calendarPermission.value = undefined
   }
@@ -74,6 +86,18 @@ export function useCalendarExport(context: CalendarExportContext) {
     return true
   }
 
+  async function copyCalendarDetails(row: AgendaRow) {
+    const failure = failed.value
+    if (!failure || row.id !== copyableId.value || receiptStamp(row) !== failure.stamp)
+      return
+    const current = () => failed.value === failure && viewReady.value && noteRowId.value === row.id && failure.message === note.value
+    const time = row.time ? [row.time, row.end].filter(Boolean).join('–') : '全天'
+    const text = [row.title, `${row.date} ${time}`, row.place, `提醒：${failure.alarm}`].filter(Boolean).join('\n')
+    await copy(row.id.startsWith('activity:')
+      ? async () => await confirmActivityForExport(row, current) && copyableId.value === row.id ? text : undefined
+      : text, current)
+  }
+
   async function exportRow(row: AgendaRow) {
     const key = scope.value
     const revision = exportRevision
@@ -83,7 +107,8 @@ export function useCalendarExport(context: CalendarExportContext) {
     const stillListed = () => daysRows.value.some(item => item.id === row.id && receiptStamp(item) === receiptStamp(row))
     if (exporting.value || !key || !currentRequest() || !stillListed())
       return
-    const minutes = (row.time ? leadMinutes : allDayMinutes)[leadIndex.value]!
+    const index = leadIndex.value
+    const minutes = (row.time ? leadMinutes : allDayMinutes)[index]!
     let closeSelection = true
     exporting.value = true
     try {
@@ -108,6 +133,13 @@ export function useCalendarExport(context: CalendarExportContext) {
       if (currentRequest()) {
         note.value = error instanceof Error ? error.message : '请检查手机日历后重试。'
         calendarPermission.value = error instanceof CalendarPermissionError ? error : undefined
+        if (error instanceof ExpiredCalendarAlarm) {
+          leadIndex.value = 1
+          closeSelection = false
+        }
+        if (error instanceof CalendarWriteError) {
+          failed.value = { id: row.id, stamp: receiptStamp(row), message: error.message, alarm: (row.time ? leadLabels : allDayLabels)[index]! }
+        }
       }
     }
     finally {
@@ -126,6 +158,8 @@ export function useCalendarExport(context: CalendarExportContext) {
     leadLabels,
     allDayLabels,
     calendarPermission,
+    copyableId,
+    copyCalendarDetails,
     clearExport,
     selectExport,
     exportRow,
