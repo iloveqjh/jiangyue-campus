@@ -24,7 +24,7 @@ import { askCampusAgent, localOnlyQuestion, resolveAgentReply } from './agent'
 import { affairFieldFollowUp } from './answers'
 import CampusNoticePanel from './CampusNoticePanel.vue'
 import { readingRequest, readWithModel } from './cloud-reading'
-import { followUpContext, recheckAssistantSource, useAssistantConversation } from './conversation'
+import { followUpContext, recheckAssistantSource, shortSourceTitle, useAssistantConversation } from './conversation'
 import { clearlyAsksProductUI, productFollowUpKind, productTopicFor } from './product-guide'
 import { assistantTaskText, missingCourseFields, requestAssistantTask, resolveAssistantTaskChoice } from './task-tools'
 import { beginAssistantTask, cancelAssistantTask, takeAssistantTaskReceipt } from './tool-state'
@@ -315,7 +315,7 @@ async function ask(question: string, continueConversation = true) {
   const active = sequence
   agentNote.value = ''
   navigationError.value = ''
-  const turn = conversation.start(q, context, 'full')
+  const turn = conversation.start(q, context, 'full', visibleSources.value)
   now.value = Date.now()
   try {
     if (localAnswer.value.boundary)
@@ -605,7 +605,7 @@ function openTaskFallback() {
             <text class="question">{{ turn.question }}</text>
             <text v-if="turn.answer.text" class="body">{{ turn.answer.text }}</text>
             <button v-for="source in turn.answer.sources" :key="source.id" class="source" :disabled="opening || checkingSource" @click="open(source)">
-              <text class="source-title">{{ source.title }} ›</text>
+              <text class="source-title">{{ shortSourceTitle(source, turn.answer.sources) }} ›</text>
             </button>
           </view>
           <view v-if="submitted" :id="turnAnchor" class="current-turn">

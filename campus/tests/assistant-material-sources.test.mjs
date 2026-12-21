@@ -31,6 +31,58 @@ function component(page, context) {
   return { view, hooks }
 }
 
+test('JY-19 历史轮只保留当时展示且仍有效的来源，后续独立查询能看到新增服务', async (context) => {
+  const material = (id, applicableTo, text) => ({
+    id,
+    applicableTo,
+    revision: 1,
+    state: 'published',
+    kind: 'service',
+    content: { id, name: '拾光服务点', category: 'living', summary: '地点说明', dataStatus: 'verified', sections: [{ title: '位置', text }] },
+  })
+  const east = material('east', '东区', '位于青石楼 101 室。')
+  const west = material('west', '西区', '位于望月楼 307 室。')
+  const added = material('added', '西校区', '位于新楼 201 室。')
+  let items = [east, west]
+  globalThis.uni = { getStorageSync: () => '', setStorageSync() {} }
+  globalThis.__campusTestMaterialsRepository = {
+    mode: 'local',
+    workshop: true,
+    listPublished: async () => ({ items, hasMore: false }),
+  }
+  setActivePinia(createPinia())
+  const { view } = component(AssistantPage, context)
+  const first = '拾光服务点在哪？'
+  const ids = answer => answer.sources.map(s => s.sourceId).sort()
+  await view.ask(first)
+  assert.deepEqual(ids(view.answer.value), ['east', 'west'])
+  items = [east, added, west]
+  await view.ask('西区那个呢？')
+  assert.deepEqual(ids(view.answer.value), ['west'])
+  assert.deepEqual(ids(view.earlier.value[0].answer), ['east', 'west'])
+  await view.ask(first, false)
+  assert.deepEqual(ids(view.answer.value), ['added', 'east', 'west'])
+  items = [east, added]
+  await view.materials.refresh()
+  assert.deepEqual(ids(view.earlier.value[0].answer), ['east'])
+  const old = view.earlier.value[1].answer
+  assert.deepEqual(ids(old), [])
+  assert.doesNotMatch(old.text, /201|307|101/)
+  assert.match(old.text, /变化|更新|重新/)
+  view.account.generation++
+  assert.equal(view.earlier.value.length, 0)
+})
+
+test('同名的简短来源按钮按适用区域区分，普通来源不重复标注', async () => {
+  const { shortSourceTitle } = await import('../src/pages/assistant/conversation.ts')
+  const east = { id: 'e', title: '拾光服务点', metadata: ['办事', '东区', '核对 2026-11-28'] }
+  const west = { ...east, id: 'w', metadata: ['办事', '西区', '核对 2026-11-28'] }
+  const other = { ...east, id: 'r', title: '阅览室' }
+  const cards = [east, west, other]
+  assert.deepEqual(cards.map(card => shortSourceTitle(card, cards)), ['拾光服务点 · 东区', '拾光服务点 · 西区', '阅览室'])
+  assert.equal(shortSourceTitle(east, [east]), '拾光服务点')
+})
+
 test('小粤点击旧来源时复核同一 ID，再打开当前原文，撤回后留在助手页', async (context) => {
   const routes = []
   const calls = []

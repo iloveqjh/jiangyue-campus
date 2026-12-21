@@ -20,7 +20,14 @@ interface ConversationTurn {
   context?: PreviousQuestion
   surface: 'full' | 'compact'
   reply?: AgentReply
+  shownIds?: string[]
   taskText?: string
+}
+
+export function shortSourceTitle(source: SearchResult, choices: SearchResult[]) {
+  const peers = choices.filter(item => item.id !== source.id && item.title === source.title)
+  const hint = peers.length && source.metadata.find(value => peers.every(item => !item.metadata.includes(value)))
+  return hint ? `${source.title} · ${hint}` : source.title
 }
 
 export function followUpContext(question: string, answer: CampusAnswer, guide?: ProductContext, clarified = false): PreviousQuestion | undefined {
@@ -44,9 +51,11 @@ export const useAssistantConversation = defineStore('assistant-conversation', ()
   const answerer = computed(() => createCampusTurnAnswerer(materials.items, kind => academicDestination(kind, academic, account), courseResourceCatalog.groups, liveCourseResourceLinks, courseResourceCatalog.status === 'unavailable'))
   let count = 0
 
-  function start(question: string, context: PreviousQuestion | undefined, surface: ConversationTurn['surface']) {
-    if (current.value)
-      earlier.value = [...earlier.value.slice(-5), { ...current.value, reply: agentReply.value }]
+  function start(question: string, context: PreviousQuestion | undefined, surface: ConversationTurn['surface'], displayed: SearchResult[]) {
+    if (current.value) {
+      const shownIds = displayed.map(source => source.id)
+      earlier.value = [...earlier.value.slice(-5), { ...current.value, reply: agentReply.value, shownIds }]
+    }
     agentReply.value = undefined
     draft.value = ''
     current.value = { id: ++count, question, context, surface }
@@ -63,8 +72,17 @@ export const useAssistantConversation = defineStore('assistant-conversation', ()
   function resolve(turn: ConversationTurn | undefined, now: Date, reply = turn?.reply): CampusAnswer {
     if (turn?.taskText)
       return { text: turn.taskText, sources: [] }
-    return (reply && resolveAgentReply(reply, materials.items, now))
+    const answer = (reply && resolveAgentReply(reply, materials.items, now))
       || answerer.value(turn?.question ?? '', now, turn?.context)
+    // Recheck old citations against live data. A new match must never replace
+    // a withdrawn card or lend its text to an earlier turn.
+    const ids = turn?.shownIds
+    if (!ids)
+      return answer
+    const sources = answer.sources.filter(source => ids.includes(source.id))
+    if (sources.length !== ids.length || sources.length !== answer.sources.length)
+      return { text: '资料有更新，请重新提问确认。', sources }
+    return answer
   }
 
   function reset() {

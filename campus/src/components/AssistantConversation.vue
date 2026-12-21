@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SearchResult } from '../types/search'
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { followUpContext, recheckAssistantSource, useAssistantConversation } from '../pages/assistant/conversation'
+import { followUpContext, recheckAssistantSource, shortSourceTitle, useAssistantConversation } from '../pages/assistant/conversation'
 import { clearlyAsksProductUI, productFollowUpKind, productTopicFor } from '../pages/assistant/product-guide'
 import { courseResourceCatalog } from '../repositories/course-resources'
 import { useMaterialsStore } from '../stores/materials'
@@ -64,7 +64,7 @@ async function ask(value: string) {
   now.value = at
   const previous = conversation.current
   const context = previous && followUpContext(previous.question, answer.value)
-  const id = conversation.start(question, context, 'compact')
+  const id = conversation.start(question, context, 'compact', answer.value.sources)
   const generation = exposure
   if (answer.value.boundary || answer.value.academicKind || productTopicFor(question)
     || (context?.productContext && productFollowUpKind(question, context.productContext))) {
@@ -173,7 +173,7 @@ onScopeDispose(() => {
             <view v-if="answer.sources.length" class="compact-sources">
               <text class="compact-label">原资料</text>
               <button v-for="source in answer.sources" :key="source.id" class="compact-source" @click="openSource(source)">
-                {{ source.title }}
+                {{ shortSourceTitle(source, answer.sources) }}
               </button>
             </view>
             <button v-if="answer.product" class="compact-source" @click="navigate(answer.product.route, answer.product.isTab)">

@@ -25,7 +25,7 @@
 | JY-08 | **Vue 组件测试警告**　初次 9 个测试文件累计 [488 次警告](VALIDATION.md#warnings)，其中 348 次涉及复选框。 | 补齐[原生标签](../campus/tests/helpers/media-component-renderer.mjs)和弹层参数，使用[实际挂载](../campus/tests/helpers/mount-setup.mjs)与卸载。原 9 文件 134 项用例及全量 1,515 项通过，Vue 警告 0 次。 |
 | JY-18 | **问西区却答东区地址**　只有东区资料时，明确问西区仍得到东区地址，撤回西区资料后也能复现。 | [前后端共用地点识别](../campus/cloudfunctions/communityApi/lib/campus-area.mjs)。先核对适用范围，首问和追问不得替用其他校区的地址或来源。复跑[本地同题](VALIDATION.md#local-replay)及[服务端模拟](../campus/cloudfunctions/communityApi/test/campus-agent.test.js)。 |
 | JY-01 | **短追问没有给出地址**　「西区那个呢」未命中，「西区」只给小标题。 | [短追问](../campus/src/pages/assistant/turns.ts)沿用原提问，支持短称、全称与正常改口。测试中实际打开望月楼 307 室对应的合成资料，返回后可改问东区。 |
-| JY-19 | **追问混入后来新增的候选**　澄清后新发布另一条同名西区资料，追问却混入了新条目。 | 明确选择时取原候选与当前有效记录的交集。重问时查询新目录。初始有多个同区同名点时保留候选，模拟模型只选一个段落也需澄清。见[前端回归](../campus/tests/assistant-source-selection.test.mjs)。 |
+| JY-19 | **追问混入后来新增的候选**　澄清后新发布另一条同名西区资料，追问却混入了新条目。 | 明确选择时取原候选与当前有效记录的交集。重问时查询新目录。初始有多个同区同名点时保留候选，模拟模型只选一个段落也需澄清。见[前端回归](../campus/tests/assistant-source-selection.test.mjs)。 [历史轮和浮窗](../campus/tests/assistant-material-sources.test.mjs)补测同名标题、上轮两张卡不变三张、撤回后仅显示仍有效的原卡。 |
 | JY-20 | **资料不足时只返回标题**　询问青灯书角能否借充电宝，资料只写位置，回答只给了标题。 | [核对正文](../campus/cloudfunctions/communityApi/lib/campus-sections.mjs)。仅有位置或携带限制时说明查不到外借规则，可核对来源。书角位置仍能按原文回答。 |
 | JY-10 | **示例图片与适用范围**　公开版首轮应用测试有 5 项失败。907 的两项缺少原照片，另三项在替换资料时丢了校区范围。 | 用三张自制[候车示意图](../tools/transit-cards.cjs)替代原照片，保留范围字段，验证[校园资料](../campus/tests/campus-services.test.mjs)和[小粤](../campus/tests/campus-assistant.test.mjs)。全部应用用例已通过。 |
 | JY-11 | **客服问答的号码样例**　移除真实电话后，客服问答测试仍期待原文出现电话。 | 公开资料不带真号码。分别覆盖无号码提示和只在模拟器内注入的测试号码。微信编译请求复验通过，未拨打真实电话。 |
