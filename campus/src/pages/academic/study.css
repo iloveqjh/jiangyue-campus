@@ -1,0 +1,17 @@
+.study-page { box-sizing: border-box; max-width: 920rpx; margin: 0 auto; padding: 24rpx 32rpx 80rpx; color: var(--ny-ink); }
+.study-kicker { display: block; color: var(--ny-ink-secondary); font-size: 23rpx; letter-spacing: 1rpx; }
+.study-title { display: block; margin: 4rpx 0 0; font-size: 48rpx; line-height: 1.35; letter-spacing: -2rpx; font-weight: 700; }
+.study-line { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.study-section { margin: 34rpx 0 15rpx; }
+.study-heading { color: var(--ny-ink); font-size: 32rpx; font-weight: 700; }
+.study-muted { color: var(--ny-ink-secondary); font-size: 24rpx; }
+.study-card { overflow: hidden; border: 1rpx solid var(--ny-line); border-radius: 20rpx; background: var(--ny-surface); }
+.study-row-button { box-sizing: border-box; display: flex; align-items: center; width: 100%; min-width: 0; margin: 0; border-radius: 0; background: transparent; color: var(--ny-ink); font-weight: 400; line-height: 1.5; text-align: left; }
+.study-row-button::after, .study-quiet::after { border: 0; }
+.study-quiet { display: inline-flex; align-items: center; justify-content: center; gap: 8rpx; min-height: 76rpx; margin: 0; padding: 0 18rpx; border-radius: 12rpx; background: var(--ny-surface-tint); color: var(--ny-purple); font-size: 24rpx; font-weight: 600; line-height: 1.4; }
+.study-num { font-family: Georgia, 'Times New Roman', serif; font-variant-numeric: lining-nums tabular-nums; }
+.study-name { display: block; font-size: 31rpx; font-weight: 650; }
+.study-detail { color: var(--ny-ink-secondary); font-size: 25rpx; }
+.study-block { margin-top: 10rpx; }
+.study-expand { margin-left: auto; color: var(--ny-purple); }
+.study-empty { margin-top: 12rpx; border: 1rpx dashed var(--ny-line); border-radius: 20rpx; }

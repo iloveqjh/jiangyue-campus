@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "termId": "2026-2027-1",
+  "campus": "合成校区",
+  "source": "同星期合成验收",
+  "verifiedAt": "2026-12-01T01:00:00.000Z",
+  "validUntil": "2026-12-20T01:00:00.000Z",
+  "dateFrom": "2026-10-10",
+  "dateThrough": "2026-12-18",
+  "coveredDates": [
+    "2026-10-10",
+    "2026-12-03",
+    "2026-12-10",
+    "2026-12-18"
+  ],
+  "rooms": [
+    {
+      "id": "fixture-room",
+      "building": "合成楼",
+      "name": "联跑教室",
+      "coverage": "complete",
+      "completeDates": [
+        "2026-10-10",
+        "2026-12-03",
+        "2026-12-10"
+      ],
+      "busy": [
+        { "date": "2026-10-10", "start": "13:30", "end": "14:30", "kind": "fixed" },
+        { "date": "2026-12-10", "start": "14:00", "end": "15:00", "kind": "exam" },
+        { "date": "2026-12-18", "start": "13:00", "end": "16:00", "kind": "closure" }
+      ],
+      "open": [
+        { "date": "2026-10-10", "start": "13:00", "end": "16:00" },
+        { "date": "2026-12-03", "start": "13:00", "end": "16:00" },
+        { "date": "2026-12-10", "start": "13:00", "end": "16:00" },
+        { "date": "2026-12-18", "start": "13:00", "end": "16:00" }
+      ],
+      "selfStudy": true
+    },
+    {
+      "id": "fixture-unknown-room",
+      "building": "合成楼",
+      "name": "待核教室",
+      "coverage": "partial",
+      "completeDates": [],
+      "busy": [],
+      "open": [],
+      "selfStudy": false
+    }
+  ],
+  "groups": [
+    {
+      "id": "fixture-group-a",
+      "grade": "2026",
+      "major": "合成专业",
+      "name": "联跑甲班",
+      "coverage": "complete",
+      "busy": [
+        { "date": "2026-10-10", "start": "13:30", "end": "14:30", "kind": "fixed" },
+        { "date": "2026-12-10", "start": "14:00", "end": "15:00", "kind": "exam" }
+      ]
+    },
+    {
+      "id": "fixture-group-b",
+      "grade": "2026",
+      "major": "合成专业",
+      "name": "联跑乙班",
+      "coverage": "complete",
+      "busy": []
+    },
+    {
+      "id": "fixture-group-unknown",
+      "grade": "2026",
+      "major": "合成专业",
+      "name": "待核班",
+      "coverage": "partial",
+      "busy": []
+    }
+  ]
+}

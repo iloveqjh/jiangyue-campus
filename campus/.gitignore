@@ -1,0 +1,58 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+.DS_Store
+dist
+*.local
+/output/worker-private/
+.env
+.env.*
+!.env.example
+
+# Local WeChat developer-tool configuration
+/project.config.json
+/project.private.config.json
+
+# Editor directories and files
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local academic exports, account proofs, personal storage and backups
+*.sqlite*
+*.db
+*.db-*
+*.dpapi
+*.xls
+*.xlsx
+*.xlsm
+*.bundle
+*.private.json
+*学生账号待启用草稿*.json
+/AcademicHandoff/
+/StudentLoginLocal/
+
+# Local builds, restored snapshots and private imports
+/output/
+*.pfx
+*.p12
+*.pem
+*.key
+*.csv
+*.tsv
+*.zip
+initial-*.json
+owner.json
+roster.json
+online.json
+__pycache__/

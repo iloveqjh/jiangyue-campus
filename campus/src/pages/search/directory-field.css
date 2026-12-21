@@ -1,0 +1,12 @@
+.search-field { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--ny-line); border-radius: 14px; background: var(--ny-surface); color: var(--ny-purple); }
+.search-field:focus-within { border-color: var(--ny-purple); }
+.search-input { flex: 1; min-width: 0; height: 44px; color: var(--ny-ink); font-size: 15px; }
+.search-placeholder { color: var(--ny-ink-tertiary); }
+.clear-search { display: flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; margin: 0 -8px 0 0; padding: 0; background: transparent; color: var(--ny-purple); font-size: 14px; line-height: 1.4; }
+.categories { display: flex; width: max-content; gap: 8px; padding-top: 6px; white-space: nowrap; }
+.category { display: flex; align-items: center; justify-content: center; flex: none; min-height: 44px; min-width: 44px; margin: 0; padding: 0 6px; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ny-ink-secondary); font-size: 14px; line-height: 1.4; font-weight: 500; }
+.category.active { border-bottom-color: var(--ny-purple); color: var(--ny-purple); font-weight: 650; }
+@media (max-width: 359px) {
+  .categories { gap: 0; }
+  .category { padding: 0 4px; font-size: 13px; }
+}

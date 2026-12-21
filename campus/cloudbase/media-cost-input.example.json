@@ -1,0 +1,36 @@
+{
+  "synthetic": true,
+  "currency": "CNY",
+  "period": "2026-11",
+  "budget": 100,
+  "warningPercent": 80,
+  "usage": {
+    "storageGbMonths": 0,
+    "cdnEgressGb": 0,
+    "originEgressGb": 0,
+    "cdnRequests": 0,
+    "transforms": 0,
+    "reviews": 0,
+    "storageRequests": 0,
+    "functionGbSeconds": 0,
+    "functionCalls": 0,
+    "dbReads": 0,
+    "dbWrites": 0,
+    "backupGbMonths": 0
+  },
+  "unitRates": {
+    "storageGbMonths": 0,
+    "cdnEgressGb": 0,
+    "originEgressGb": 0,
+    "cdnRequests": 0,
+    "transforms": 0,
+    "reviews": 0,
+    "storageRequests": 0,
+    "functionGbSeconds": 0,
+    "functionCalls": 0,
+    "dbReads": 0,
+    "dbWrites": 0,
+    "backupGbMonths": 0
+  },
+  "samples": [1024, 2048, 4096]
+}

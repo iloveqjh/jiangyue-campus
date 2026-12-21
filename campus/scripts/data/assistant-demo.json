@@ -1,0 +1,64 @@
+{
+  "clock": "2026-11-28T10:00:00+08:00",
+  "sources": [
+    {
+      "id": "lamp",
+      "title": "青灯书角",
+      "campus": "北区",
+      "category": "study",
+      "aliases": [
+        "青灯",
+        "青灯书角"
+      ],
+      "section": "开放和位置",
+      "body": "青灯书角在松林楼一层西侧。工作日 09:00–18:30。"
+    },
+    {
+      "id": "maple",
+      "title": "枫桥办事台",
+      "campus": "北区",
+      "category": "living",
+      "aliases": [
+        "枫桥",
+        "校园卡补办",
+        "补卡"
+      ],
+      "section": "校园卡补办",
+      "body": "办理校园卡补办，请携带学生证原件到枫桥楼 203 室，现场填写补办登记表。"
+    },
+    {
+      "id": "dock-e",
+      "title": "拾光服务点",
+      "campus": "东区",
+      "category": "living",
+      "aliases": [
+        "拾光"
+      ],
+      "section": "服务点位置",
+      "body": "东区拾光服务点位于青石楼 101 室。"
+    },
+    {
+      "id": "dock-w",
+      "title": "拾光服务点",
+      "campus": "西区",
+      "category": "living",
+      "aliases": [
+        "拾光"
+      ],
+      "section": "服务点位置",
+      "body": "西区拾光服务点位于望月楼 307 室。"
+    },
+    {
+      "id": "star",
+      "title": "星桥讲解员招募",
+      "campus": "全校",
+      "category": "study",
+      "aliases": [
+        "讲解员",
+        "星桥"
+      ],
+      "section": "报名通知",
+      "body": "本轮报名截至 2026年10月15日 17:00。逾期结束接收申请。"
+    }
+  ]
+}

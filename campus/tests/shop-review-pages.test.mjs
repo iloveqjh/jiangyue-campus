@@ -1,0 +1,351 @@
+/* eslint-disable test/no-import-node-test -- This suite runs with node --test. */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { setImmediate as tick } from 'node:timers/promises'
+import { reactive } from 'vue'
+import { compileComponent, dataModule, element, renderer } from './helpers/media-component-renderer.mjs'
+
+const Detail = (await import(compileComponent('../src/pages/shops/detail.vue', {
+  '../../components/CampusState.vue': compileComponent('../src/components/CampusState.vue'),
+  '../../repositories/shops': dataModule(`
+    export const shopRepository = new Proxy({}, { get: (_, key) => globalThis.__shopReviewPages.repo[key] });
+    export const shopPreviewEnabled = false, shopPreviewPhotos = [], shopPreviewActorEvent = '';
+    export const getShopPreviewActor = () => 'guest';
+    export const shopDetailUrl = id => '/pages/shops/detail?id=' + id;
+    export const shopMutationRequest = () => ({ clear() {} });
+    export const shopPhotoUrl = () => undefined;
+  `),
+  '../../repositories/community': dataModule('export const getCommunityRepository = () => ({ listPosts: query => globalThis.__shopReviewPages.getPosts(query) })'),
+  '../../stores/community': dataModule('export const useCommunityStore = () => globalThis.__shopReviewPages.user'),
+  './preview-photos': dataModule('export const choosePhotos = async () => [], readPendingPhoto = async () => undefined, registerPhoto = async () => undefined'),
+}))).default
+
+const storeId = 'synthetic_shop_a'
+const otherStore = 'synthetic_shop_b'
+const total = { count: 31, average: 4.2 }
+const row = (id, store = storeId) => ({ id, storeId: store, authorName: '合成同学', status: 'public', score: 4, content: `合成评价 ${id}`, revision: 1 })
+const reply = (id, reviewId) => ({ id, reviewId, authorName: '合成乙', content: `合成回复 ${id}。`, createdAt: 0 })
+function detail(reviews, fields = {}) {
+  return {
+    store: { id: storeId, scope: 'campus', campus: '合成校区', name: '合成门店', category: '餐饮' },
+    rating: total,
+    reviews,
+    canWrite: false,
+    canModerate: false,
+    imagesEnabled: false,
+    ...fields,
+  }
+}
+
+function mount(context, getStore, query = {}, getReplies, getPosts = async () => ({ items: [] })) {
+  const previousUni = globalThis.uni
+  const previousFixture = globalThis.__shopReviewPages
+  const user = reactive({ accountRevision: 0, accountState: 'active', currentUser: { id: 'synthetic_a' }, ownDataBusy: false })
+  const requests = []
+  const scrolled = []
+  const threads = []
+  const replyRequests = []
+  const destinations = []
+  globalThis.__shopReviewPages = { user, getPosts, repo: {
+    getStore(input) {
+      requests.push({ ...input })
+      return getStore(input, user)
+    },
+    async listReplies(input) {
+      threads.push(input.reviewId)
+      replyRequests.push({ ...input })
+      return getReplies ? getReplies(input) : { items: [reply('synthetic_reply', input.reviewId)] }
+    },
+  } }
+  globalThis.uni = { pageScrollTo: options => scrolled.push(options.selector), navigateTo: options => destinations.push(options.url) }
+  const root = element('test-root')
+  const app = renderer.createApp(Detail)
+  const page = app.mount(root).$
+  const show = () => page.onShow.forEach(callback => callback())
+  const hide = () => page.onHide?.forEach(callback => callback())
+  function load(target = query) {
+    page.onLoad.forEach(callback => callback({ id: storeId, ...target }))
+    show()
+  }
+  context.after(() => {
+    page.onUnload.forEach(callback => callback())
+    app.unmount()
+    globalThis.uni = previousUni
+    globalThis.__shopReviewPages = previousFixture
+  })
+  load()
+  return { load, show, hide, user, requests, scrolled, threads, replyRequests, destinations, root, state: page.setupState }
+}
+
+function pageText(node) {
+  return [node.text, ...node.children.map(pageText)].join(' ')
+}
+
+test('残缺门店链接不发空请求，切换身份后仍能回目录，换成有效链接后正常加载', async (context) => {
+  const view = mount(context, async () => detail([]), { id: undefined, write: '1' })
+  for (const id of [undefined, '', '   ']) {
+    view.load({ id })
+    view.user.accountRevision++
+    await tick()
+    assert.deepEqual(view.requests, [])
+    assert.equal(view.state.loading, false)
+    assert.match(view.state.error, /门店链接不完整/)
+    assert.match(pageText(view.root), /查看门店目录/)
+    assert.doesNotMatch(pageText(view.root), /重试/)
+  }
+  view.load({ id: storeId })
+  await tick()
+  assert.equal(view.requests.length, 1)
+  assert.equal(view.state.error, '')
+  assert.equal(view.state.detail.store.id, storeId)
+  view.load({ id: '' })
+  await tick()
+  assert.equal(view.state.detail, undefined)
+  assert.equal(view.requests.length, 1)
+})
+
+test('从关联校园墙返回时独立读取讨论，慢请求不会宣告无关联帖或沿用旧卡', async (context) => {
+  const { promise: returning, resolve } = Promise.withResolvers()
+  const linked = { id: 'synthetic_wall', content: '合成关联校园墙帖子' }
+  const postRequests = []
+  const view = mount(context, async () => detail([]), {}, undefined, async (query) => {
+    postRequests.push(query)
+    return postRequests.length === 1 ? { items: [linked] } : returning
+  })
+  await tick()
+  assert.match(pageText(view.root), /合成关联校园墙帖子/)
+  view.state.showPost(linked.id)
+  view.hide()
+  assert.deepEqual(view.destinations, ['/pages/community/post-detail?id=synthetic_wall'])
+  view.show()
+  await tick()
+  assert.deepEqual(postRequests, [{ storeId, limit: 8 }, { storeId, limit: 8 }])
+  assert.match(pageText(view.root), /合成门店|合成校区/)
+  assert.match(pageText(view.root), /正在读取校园墙讨论/)
+  assert.doesNotMatch(pageText(view.root), /还没有关联探店帖|合成关联校园墙帖子/)
+  resolve({ items: [] })
+  await tick()
+  assert.match(pageText(view.root), /还没有关联探店帖/)
+})
+
+test('隐藏门店时旧首屏不会请求关联帖，切店时旧讨论回包不覆盖新店', async (context) => {
+  const { promise: hiddenStore, resolve: resolveStore } = Promise.withResolvers()
+  const { promise: formerPosts, resolve: resolvePosts } = Promise.withResolvers()
+  let times = 0
+  const postRequests = []
+  const view = mount(context, async (input) => {
+    if (++times === 1)
+      return hiddenStore
+    return detail([], { store: { ...detail([]).store, id: input.storeId } })
+  }, {}, undefined, async ({ storeId: selected }) => {
+    postRequests.push(selected)
+    return selected === storeId ? formerPosts : { items: [{ id: 'other_post', content: '新店关联帖' }] }
+  })
+  view.hide()
+  resolveStore(detail([]))
+  await tick()
+  assert.deepEqual(postRequests, [])
+  view.show()
+  await tick()
+  view.load({ id: otherStore })
+  await tick()
+  resolvePosts({ items: [{ id: 'stale_post', content: '旧店关联帖' }] })
+  await tick()
+  assert.deepEqual(postRequests, [storeId, otherStore])
+  assert.deepEqual(view.state.linkedPosts.map(item => item.id), ['other_post'])
+  assert.doesNotMatch(pageText(view.root), /旧店关联帖/)
+})
+
+test('回跳回复挂起时门店评价仍可翻页，隐藏后旧回复不触发页面滚动', async (context) => {
+  const { promise: pending, resolve } = Promise.withResolvers()
+  const review = row('synthetic_linked_review')
+  const view = mount(context, async input => input.cursor
+    ? detail([row('synthetic_more')], { reviewPage: { hasMore: false } })
+    : detail([review], { reviewPage: { hasMore: true, cursor: 'next' } }), {
+    reviewId: review.id,
+    replyId: 'synthetic_linked_reply',
+  }, () => pending)
+  await tick()
+  assert.equal(view.state.repliesLoading, true)
+  await view.state.loadMoreReviews()
+  assert.deepEqual(view.state.reviews.map(item => item.id), [review.id, 'synthetic_more'])
+  view.hide()
+  const target = reply('synthetic_linked_reply', review.id)
+  resolve({ items: [target], focusedReply: target })
+  await tick()
+  assert.deepEqual(view.scrolled, [])
+  assert.deepEqual(view.state.replies, [])
+  view.show()
+  await tick()
+  assert.deepEqual(view.state.replies, [target])
+  assert.deepEqual(view.scrolled, ['#shop-reply-synthetic_linked_reply'])
+})
+
+test('首屏外的回跳评价先展示，进入普通翻页时只出现一次，统计用整店数据', async (context) => {
+  const target = row('synthetic_target')
+  const normal = row('synthetic_later')
+  const latest = row('synthetic_latest')
+  const view = mount(context, async input => input.cursor
+    ? detail([{ ...target, revision: 2 }, latest, normal], { reviewPage: { hasMore: false } })
+    : detail([latest], { focusedReview: target, reviewPage: { hasMore: true, cursor: 'page-two' } }), {
+    reviewId: target.id,
+    replyId: 'synthetic_reply',
+  })
+  await tick()
+  assert.deepEqual(view.requests, [{ storeId, limit: 12, reviewId: target.id }])
+  assert.deepEqual(view.state.reviews.map(item => item.id), [target.id, latest.id])
+  assert.deepEqual(view.scrolled, ['#shop-reply-synthetic_reply'])
+  assert.equal(view.state.highlightedReply, 'synthetic_reply')
+  await view.state.loadMoreReviews()
+  assert.deepEqual(view.state.reviews.map(item => item.id), [target.id, latest.id, normal.id])
+  assert.equal(view.state.reviews[0].revision, 2)
+  assert.deepEqual(view.state.rating, total)
+  assert.equal(view.state.nextReviewCursor, undefined)
+})
+
+test('旧回包继续展示整店统计，不会提供加载更多', async (context) => {
+  const review = row('synthetic_legacy')
+  const { state, requests } = mount(context, async () => detail([review]))
+  await tick()
+  assert.deepEqual(state.reviews.map(item => item.id), [review.id])
+  assert.deepEqual(state.rating, total)
+  await state.loadMoreReviews()
+  assert.equal(requests.length, 1)
+})
+
+test('精准查找首屏之外的回复只发一次请求并滚到该回复', async (context) => {
+  const review = row('synthetic_review')
+  const newest = reply('newest_reply', review.id)
+  const target = reply('oldest_reply', review.id)
+  const view = mount(context, async () => detail([review]), { reviewId: review.id, replyId: target.id }, async () => ({
+    items: [newest],
+    focusedReply: target,
+    hasMore: true,
+    cursor: 'unused',
+  }))
+  await tick()
+  assert.deepEqual(view.replyRequests, [{ reviewId: review.id, replyId: target.id }])
+  assert.deepEqual(view.state.replies.map(item => item.id), [target.id, newest.id])
+  assert.deepEqual(view.scrolled, [`#shop-reply-${target.id}`])
+  assert.equal(view.state.highlightedReply, target.id)
+})
+
+test('接旧服务时沿游标越过多个回复页，定位失败可重试同一目标', async (context) => {
+  const review = row('synthetic_review')
+  const target = reply('oldest_reply', review.id)
+  const latest = Array.from({ length: 20 }, (_, index) => reply(`newest_${index}`, review.id))
+  let secondAttempts = 0
+  const view = mount(context, async () => detail([review]), { reviewId: review.id, replyId: target.id }, async ({ cursor }) => {
+    if (!cursor)
+      return { items: latest, hasMore: true, cursor: 'second' }
+    if (cursor === 'second') {
+      if (++secondAttempts === 1)
+        throw new Error('合成续页故障')
+      return { items: Array.from({ length: 20 }, (_, index) => reply(`middle_${index}`, review.id)), hasMore: true, cursor: 'third' }
+    }
+    if (cursor === 'third')
+      return { items: Array.from({ length: 20 }, (_, index) => reply(`older_${index}`, review.id)), hasMore: true, cursor: 'fourth' }
+    return { items: [target], hasMore: false }
+  })
+  await tick()
+  assert.equal(view.state.repliesError, '合成续页故障')
+  assert.equal(view.state.replySeekId, target.id)
+  assert.equal(view.state.highlightedReply, '')
+  await view.state.loadThread(review.id, view.state.replySeekId)
+  assert.deepEqual(view.replyRequests.map(input => input.cursor), [undefined, 'second', undefined, 'second', 'third', 'fourth'])
+  assert.deepEqual(view.state.replies.map(item => item.id), [target.id, ...latest.map(item => item.id)])
+  assert.equal(view.state.highlightedReply, target.id)
+  assert.equal(view.scrolled.at(-1), `#shop-reply-${target.id}`)
+})
+
+test('精准接口明确返回目标不可见时保留公开首屏，并停止查找', async (context) => {
+  const review = row('synthetic_review')
+  const current = reply('current_reply', review.id)
+  const view = mount(context, async () => detail([review]), { reviewId: review.id, replyId: 'oldest_reply' }, async () => ({
+    items: [current, reply('oldest_reply', review.id)],
+    focusedReply: null,
+    hasMore: true,
+    cursor: 'unused',
+  }))
+  await tick()
+  assert.equal(view.replyRequests.length, 1)
+  assert.deepEqual(view.state.replies, [current])
+  assert.equal(view.state.highlightedReply, '')
+  assert.deepEqual(view.scrolled, [`#shop-review-${review.id}`])
+  assert.match(pageText(view.root), /原回复已不可查看/)
+})
+
+test('网络故障保留原页，公开集冲突收起旧公共内容并重新核实讨论', async (context) => {
+  const fresh = row('synthetic_fresh')
+  const discussion = row('synthetic_discussion')
+  const formerFocus = row('synthetic_former_focus')
+  let pageTwo = 0
+  const view = mount(context, async (input) => {
+    if (!input.cursor)
+      return detail([fresh], { focusedReview: [discussion, formerFocus].find(row => row.id === input.reviewId), reviewPage: { hasMore: true, cursor: 'page-two' } })
+    if (input.cursor === 'page-three')
+      throw Object.assign(new Error('合成公开集变化'), { code: 'CONFLICT' })
+    if (++pageTwo === 1)
+      throw new Error('合成网络故障')
+    return detail([discussion], { reviewPage: { hasMore: true, cursor: 'page-three' } })
+  }, { reviewId: formerFocus.id, replyId: 'synthetic_reply' })
+  await tick()
+  await view.state.loadMoreReviews()
+  assert.equal(view.state.reviewsPageError, '合成网络故障')
+  assert.equal(view.state.nextReviewCursor, 'page-two')
+  assert.deepEqual(view.state.reviews.map(item => item.id), [formerFocus.id, fresh.id])
+  assert.deepEqual(view.state.rating, total)
+  await view.state.loadMoreReviews()
+  view.state.toggleReplies(discussion.id)
+  await tick()
+  await view.state.loadMoreReviews()
+  assert.equal(view.state.reviewsChanged, true)
+  assert.equal(view.state.reviewsPageError, '')
+  assert.deepEqual(view.state.reviews, [])
+  assert.equal(view.state.rating, undefined)
+  assert.equal(view.state.highlightedReply, '')
+  assert.equal(view.state.detail.store.name, '合成门店')
+  assert.match(pageText(view.root), /评价有更新，重新加载/)
+  assert.doesNotMatch(pageText(view.root), /还没有公开评价|31 人评价|4\.2 分|合成评价 synthetic_/)
+  const reloading = view.state.refresh()
+  assert.equal(view.state.rating, undefined)
+  await reloading
+  assert.equal(view.state.reviewsChanged, false)
+  assert.equal(view.state.threadId, discussion.id)
+  assert.equal(view.requests.at(-1).reviewId, discussion.id)
+  assert.deepEqual(view.state.reviews.map(item => item.id), [discussion.id, fresh.id])
+  assert.deepEqual(view.threads, [formerFocus.id, discussion.id, discussion.id])
+})
+
+for (const change of ['刷新', '切店', '换账号']) {
+  test(`${change}后旧翻页回包不改变当前内容`, async (context) => {
+    const { promise: stale, resolve } = Promise.withResolvers()
+    const view = mount(context, async (input, user) => {
+      if (input.cursor)
+        return stale
+      const first = row(`${input.storeId}_${user.currentUser.id}`, input.storeId)
+      return detail([first], {
+        store: { ...detail([]).store, id: input.storeId },
+        reviewPage: { hasMore: true, cursor: 'page-two' },
+      })
+    })
+    await tick()
+    const previous = view.state.loadMoreReviews()
+    assert.equal(view.state.reviewsLoadingMore, true)
+    if (change === '刷新')
+      await view.state.refresh()
+    else if (change === '切店')
+      view.load({ id: otherStore })
+    else
+      view.user.currentUser.id = 'synthetic_b'
+    await tick()
+    const expected = view.state.reviews.map(item => item.id)
+    resolve(detail([row('synthetic_stale')], { rating: { count: 99, average: 5 }, reviewPage: { hasMore: false } }))
+    await previous
+    assert.deepEqual(view.state.reviews.map(item => item.id), expected)
+    assert.deepEqual(view.state.rating, total)
+    assert.equal(view.state.nextReviewCursor, 'page-two')
+    assert.equal(view.state.reviewsLoadingMore, false)
+    assert.equal(view.requests.length, 3)
+  })
+}

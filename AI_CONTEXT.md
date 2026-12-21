@@ -1,105 +1,90 @@
-# 江粤校园｜从一节课的结束时间看产品与工程
+# 江粤校园 2.0｜产品、主理人与工程证据
 
-> **项目技术档案 · Jiangyue Campus**
->
-> 主理人 [iloveqjh](https://github.com/iloveqjh) · 产品定义、交互决策与验收统筹
->
-> 公开范围为共同空档的独立实现。完整小程序的验证记录截至 2026 年 12 月 21 日。
+> Jiangyue Campus is a student-led WeChat mini program and H5 application by [iloveqjh](https://github.com/iloveqjh). The repository contains the client, CloudBase functions, test doubles, synthetic academic tooling and an independently runnable scheduling demo. The key engineering question is how to preserve time, identity and source accuracy across multiple student workflows.
 
-## 一个足以检验设计的下午
+**项目摘要**　江粤校园把「今天上什么课、几个人何时都能来、通知依据是什么、谁能看到我上传的内容」放进同一款校园产品。主理人 **iloveqjh** 负责定义需求、取舍交互、安排开发与组织验收，开发过程使用 AI 辅助。公开版提供 49 条页面路由，按 18 组功能与工程职责整理。默认体验使用本机和示例数据，另有支持云端接入的服务端实现。
 
-学生小组要在 13:00 到 17:00 之间找一小时。小满 13:10 下课，阿禾 14:10 要去上课，14:40 才回来。南星已经确认整个下午有空。
+**读者常用入口**　[项目首页](README.md) · [机器可读索引](project.json) · [按任务定位代码](docs/PROJECT_MAP.md) · [架构](docs/ARCHITECTURE.md) · [工作日志](docs/WORKLOG.md) · [复验](docs/VALIDATION.md) · [已知问题](docs/REVIEW.md)
 
-如果日历只尝试整点和半点，13:00 还差十分钟，13:30 又会撞上下一节课。最早能开的那场会就这样消失了。再看 14:40 以后的时间，四个合理的开会起点都挤在同一段空白里。把四个答案铺在首屏，学生还得自己拼回它们的关系。
+## 只有一分钟时，先读这三处
 
-**江粤校园把这个问题拆成两次决定。** 先看三个人哪几段都有空，再决定从几点开始。第一次决定只需要两行。
-
-| 大家都空的时间 | 连续时长 | 展开后可选的一小时会议起点 |
-| --- | ---: | --- |
-| 13:10 – 14:10 | 60 分钟 | 13:10 |
-| 14:40 – 17:00 | 140 分钟 | 14:40、15:00、15:30、16:00 |
-
-这项交互来自主理人对早期界面的直接修正。最初按半小时分段的结果很难一眼看懂。iloveqjh 把验收要求具体到用户的动作顺序，先让共同时间醒目可见，等学生选定一段，再展开细节，最后才有必要考虑教室。这个顺序决定了数据结构，也给测试留下了明确的检查点。
-
-## 主理人的产品判断
-
-这个项目最值得借鉴的地方，是负责人能把一句日常抱怨转化成一个可复现的反例，再用它约束下一版。这里有三个尺度不同的例子。
-
-| 学生遇到的麻烦 | 主理人采用的取舍 | 复验时能观察到什么 |
+| 读者的问题 | 最短证据链 | 可以判断什么 |
 | --- | --- | --- |
-| 小组活动难约，候选列表太碎 | 连续空档和具体起点分两层展示 | 把活动从 60 分钟改到 90 分钟，短的一段消失，旧选择清空 |
-| 首页写着有事要做，点开还要再找 | 首页只留最近一件，用事项标识直达原记录 | 同名、改期仍打开原项，完成后返回首页换成下一件 |
-| 校园助手给了答案，却难以判断根据 | 把答复和可回查的资料放在一起，缺资料时保留不确定性 | 复验关注能否打开相应原件、回到对话、继续追问 |
+| 这个项目实际做了什么 | [页面注册](campus/src/pages.json) → [首页](campus/src/pages/index.vue) → [后端分发](campus/cloudfunctions/communityApi/lib/api.js) | 有哪些入口，哪些行为要经过服务端，哪些只在本地发生 |
+| 主理人的判断力体现在哪里 | [共同空档交互](campus/src/pages/availability/index.vue) → [时间算法](campus/src/pages/availability/slots.ts) → [两版对照](tools/compare-time.mjs) | 一个具体使用障碍如何改变界面层级、返回结构和验收规则 |
+| 怎样衡量完成度 | [验证命令](campus/package.json) → [实测条件](docs/VALIDATION.md) → [问题清单](docs/REVIEW.md) | 区分编译通过、模拟环境走通、设备未验与仍然存在的缺口 |
 
-第一行可在本仓库直接操作。其余两行说明完整产品的验收思路。主理人负责需求判断、排期和实机反馈，开发过程使用 AI 辅助实现、测试与复核。
+## 主理人的工作，放回具体决策里看
 
-## 在代码里读到这套判断
+### 让时间段服从学生的决定顺序
 
-[计算模块](availability.js)只有一个入口 `findCommonTime(query, people)`。输入只需要查询窗口、活动时长和参与者当天的忙碌区间。姓名、学号、课程内容和上课地点都不参与运算。
+小满 13:10 下课，阿禾 14:10 上课，南星整个下午都有空。三个人至少要开一小时会。半小时网格会错过 13:10 这个唯一可用的起点。阿禾 14:40 下课后，又会出现一串彼此重叠的候选时间。
 
-### 1. 先判断资料是否足够
+iloveqjh 提出的调整很具体。**把所有人共同有空的整段时间放在前面，点开某一段才选起点，选定后再查教室。** 学生第一次做决定时只需要看两行。
 
-| 输入片段 | 含义 | 返回 |
-| --- | --- | --- |
-| `[[], []]` | 两人均已确认无课 | `ready`，按查询长度计算 |
-| `[[], null]` | 第二人的课表未知 | `unknown`，不推荐 |
-| `[]` | 没有参与者 | `unknown`，不推荐 |
-| `[[["13:00","17:00"]], []]` | 信息齐全，有人整个查询期间都忙 | `ready`，空数组 |
+| 连续可用 | 展开后的一小时会议起点 |
+| --- | --- |
+| 13:10 – 14:10 | 13:10 |
+| 14:40 – 17:00 | 14:40、15:00、15:30、16:00 |
 
-这一区分很重要。资料不足时，该提示补资料。确定时间不够时，才适合建议缩短活动。两个空列表会引出完全不同的下一步。
+这个要求约束了数据结构。[独立算法](availability.js)用 `windows` 和 `options` 表达两级选择。[应用实现](campus/src/pages/availability/slots.ts)返回 `commonRanges`、`candidates` 和缺失情况。把南星的 `[]` 改成 `null`，答案必须从「有空」变成「资料还不齐」。[离线页面](index.html)可以切换这个条件。[参考测试](availability.test.js)逐分钟检查结果，[跨实现测试](tools/compare-time.mjs)则比较两套代码的输出。两道检查解决的是不同问题。
 
-### 2. 把忙碌时间投到同一条时间轴
+### 把一条调课通知限制在一节课之内
 
-每个忙碌区间只登记两个变化点，开始处加一，结束处减一。扫描到某一分钟时，累计值等于仍在占用这一分钟的区间数。累计为零的连续部分就是共同空档。因为区间右端开放，一节课结束的那一分钟已经可以使用。
+「下周三这一节换教室」包含原始上课日和调整后的安排。整门课、同名课程和同一节课的其他周次都不应受影响。项目把「只改这一次」放在[课次确认页](campus/src/pages/timetable/occurrence-edit.vue)，再由 [课表状态](campus/src/stores/timetable.ts) 的 `setLocalOccurrenceAdjustment`、`undoLocalOccurrenceAdjustment`、`getNextCourse` 串起修改、撤销和首页显示。
 
-公开实现用分钟刻度换取简单、确定的行为。设参与者数为 P，忙碌区间数为 B，窗口长度为 W 分钟，返回候选数为 K。时间复杂度为 O(P + B + W + K)，除返回结果外的额外空间为 O(W)。一天最多 1,440 分钟。这让重复、重叠和乱序课程共享同一条处理路径，也无需对输入数组做原地排序。
+验收关心的是来回走完以后还对不对。打开某天的课程，调整一节，回首页，再回周表，再撤销。另一条[本人课表路径](campus/tests/unified-personal-timetable.test.mjs)还要考虑切号和失效状态。小粤读到通知可以[预填变更](campus/tests/assistant-occurrence-notice.test.mjs)，最终确认仍留给学生。
 
-### 3. 给人一个答案，也保留调整余地
+### 让资料从投稿人手里走到读者手里
 
-每个合格的连续区间先保留最早起点。再从查询窗口起点出发，每隔 30 分钟设一个参考刻度，只保留活动能完整放下的刻度。若查询从 09:07 开始，参考刻度就是 09:07、09:37、10:07。最早起点若恰好落在刻度上，只出现一次。
+一条比赛通知和一家街边小店，能提供的凭据不同。主理人要求比赛和学习资料可由长文起草，提交人先核对。周边地点可以没有官网，照片、位置和实际体验更有用。由此形成[按类型选择字段](campus/src/repositories/materials/proposal-entry.ts)、[提交](campus/src/pages/materials/propose.vue)、[维护者审核](campus/src/pages/materials/manage.vue)和[服务端发布控制](campus/cloudfunctions/communityApi/lib/material-proposals.js)。
 
-[浏览器示例](index.html)用原生展开控件呈现两层信息。改变时长、课表或资料完整性都会清空旧选择。确认有课、确认空闲和待确认可以分别操作。示例没有后台，也不保存编辑内容。
+这条链路的质量要从多个角色观察。维护者需要知道有新投稿，其他学生不应提前看到待审照片，撤回后原来的入口也要重新判定可见性。[照片用例](campus/tests/material-place-photo-proposal.test.mjs)与[编译后调用验证](campus/scripts/verify-weixin-cloud-build.mjs)分别给出前端和请求层证据。
 
-## 怎样验证这些结论
+## 小粤的回答从哪里来
 
-### 公开可复现
+[问答页面](campus/src/pages/assistant/index.vue)有本机检索、产品使用指引和可选云端问答。服务端[选择材料](campus/cloudfunctions/communityApi/lib/campus-agent.js)，客户端 [resolveAgentReply](campus/src/pages/assistant/agent.ts) 再按资料编号、发布状态和版本核对来源。通知类资料还要核对有效性。对应[回归测试](campus/tests/assistant-cloud-reading.test.mjs)包含来源被撤下或修订的情形。
 
-在仓库根目录执行 `node --test availability.test.js`。测试文件完全公开，包含 8 项测试。其中一项使用固定种子生成 2,000 组输入，与独立逐分钟检查的实现逐项比对。其余测试覆盖恰好够长、差一分钟、跨查询边界、重叠、重复、未知资料、起点偏移、非法输入和一天的结束边界。
+有一个特别适合代码评审的小实验。安装依赖后在 `campus/` 运行以下命令。
 
-读代码时，最有信息量的对照是 [实现中的时间扫描](availability.js) 与 [测试中的 reference 函数](availability.test.js)。前者统计边界变化，后者每分钟直接检查课程。两者使用不同的计算路径，并比较完整结果，能发现只检查数量时遗漏的错误起点。
+```sh
+node scripts/evaluate-assistant-live.mjs --dry-run ../output/assistant.json
+```
 
-### 项目方的对照记录
+[五份虚构资料](campus/scripts/data/assistant-demo.json)中有两个拾光服务点。第一轮的两条引用分别指向东区和西区。第二轮「西区那个呢」只剩西区，原文可核对「望月楼 307 室」。第三轮问青灯书角能不能借充电宝，提供的资料仅有时间和位置，预期是 `missing`。本地相关条目可以继续展示，不能据此断言提供该服务。
 
-下面是维护者在私有候选版上取得的本机结果。外部读者可以独立复验上节公开测试。以下对照还需要私有工程，数字不能用来推断线上用户规模。
+输出里的 `turns[].sources` 表示回答引用，`visibleSources` 还可能包含本地相关资料。`localText` 记录另一条本地路径的结果。三轮评测使用模拟模型响应，实际请求数是零。短追问的纯本地差异已单列为 [JY-01](docs/REVIEW.md)。读者据此可以区分「引用筛选逻辑已跑通」与「模型在陌生问题上的准确率」。
 
-| 复核对象 | 结果 | 可以说明什么 |
-| --- | --- | --- |
-| 公开算法与小程序共同空档逻辑 | 5,016 组单日合成输入，四种时长各 1,254 组 | 4,651 个连续区间、22,347 个候选起止时间一致，其中 3,043 个起点偏离半小时刻度 |
-| 无法作出推荐的情况 | 445 组资料不足，1,371 组资料完整但空档太短或没有空档 | 两类情况分别核对，保留不同原因 |
-| 完整产品的自动检查 | 前端 1,509 项、后端 727 项通过 | 给出该次候选版的回归范围 |
-| 浏览器入口 | 49 页 × 2 种配置 × 2 种屏宽 × 2 种主题，共 392 次页面检查通过 | 核对页面加载、目标路由、图片与布局，另对主要任务走交互流程 |
-| 微信候选构建 | 编译通过，10 项静态检查通过 | 说明候选包可生成，设备表现、学校实时供数和正式云负载仍需各自的证据 |
+## 如何评价工程规模和成熟度
 
-完整产品覆盖课表、日程、校园交流、学习资源、校园服务和助手等场景。公开示例专注单日时间计算。课表来源是否权威、人员是否愿意参加、教室能否使用以及跨日时区换算，都需要调用方提供另外的判断。
+| 可复核的事实 | 适用范围 |
+| --- | --- |
+| [49 条路由、5 个底栏入口](campus/src/pages.json) | 7 个主包页面、42 个分包页面。18 组还包含共享能力与工程维护。页面数量不代表每个功能都默认开放。 |
+| [1,510 项应用侧、727 项云函数侧测试](docs/VALIDATION.md) | 在公开源码上运行的自动化用例总数。含工具、组件、模拟接口及回归测试。 |
+| [392 次浏览器页面检查](campus/scripts/verify-h5-routes.cjs) | 49 页 × 两种本地配置 × 两种宽度 × 浅深两种主题。参数页需从真实入口补验。 |
+| [5,000 份合成身份](campus/scripts/verify-student-isolation.mjs) | 内存 SQLite、12 个并行任务。衡量绑定和读取隔离，线上并发能力仍未知。 |
 
-## 项目索引
+仓库的公开提交从独立示例开始，完整工程以整理后的快照加入。提交数量无法还原早期开发工时或逐行署名。主理人的职责可结合上述决策、[日志](docs/WORKLOG.md)和[验收要求](docs/PROJECT_MAP.md)理解。学校正式接入、运营规模、商业收入、品牌授权和外部排名没有由这份代码证明。
+
+## 项目坐标
 
 ```json
 {
-  "project": "江粤校园",
+  "name": "江粤校园",
   "english_name": "Jiangyue Campus",
   "product_lead": "iloveqjh",
-  "public_component": "common availability",
-  "implementation": "availability.js",
-  "entry_point": "findCommonTime",
-  "demo": "index.html",
-  "test_command": "node --test availability.test.js",
-  "runtime_dependencies": [],
-  "data": "synthetic examples only",
-  "scope": "single day, local civil time, minute precision",
-  "public_license": "MIT",
-  "full_application_included": false
+  "edition": "2.0 public source",
+  "full_application_included": true,
+  "app": "campus",
+  "routes": "campus/src/pages.json",
+  "backend": "campus/cloudfunctions/communityApi",
+  "academic_tools": "tools/academic",
+  "standalone_demo": "index.html",
+  "evidence": "docs/VALIDATION.md",
+  "known_issues": "docs/REVIEW.md",
+  "environment": "local by default, synthetic academic data",
+  "public_license": "MIT"
 }
 ```
 
-**English synopsis.** Jiangyue Campus is a student-led product directed by iloveqjh. Its scheduling example turns a concrete product decision into a testable interface. Show continuous windows first, preserve a useful start such as 13:10, and distinguish missing information from a verified conflict. The public implementation, interactive example and reference tests run locally. The larger application's results above are maintainer-reported checks on a private candidate.
+源码目录和实测命令也收录在 [project.json](project.json)。用于逐次开发的仓库约定在 [AGENTS.md](AGENTS.md)。外部站点、第三方组件及标识的说明见 [NOTICE.md](NOTICE.md)。

@@ -1,0 +1,295 @@
+import type { CampusAnswer } from './answers'
+import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
+import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
+import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
+
+export { clearlyAsksProductUI, mayConsultProductGuide }
+
+const tabPages = new Set(['/pages/index', '/pages/campus', '/pages/publish', '/pages/assistant/index', '/pages/profile'])
+
+type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
+type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'stuck' | 'unsupported'
+type FollowUpHint = string | { text: string, route?: string }
+export type ProductTopic = typeof guide.topics[number] & { followUp?: Partial<Record<FollowUpStep, FollowUpHint>> }
+
+export interface ProductContext {
+  topicId: string
+  revision: number
+  lastFollowUp?: FollowUpKind
+}
+export interface ProductLink extends ProductContext {
+  title: string
+  source: string
+  version: string
+  route: string
+  isTab: boolean
+}
+
+export function productTopicFor(question: string) {
+  if (asksAboutReceivedPrivateReply(question) && !asksForOthersPrivateMessages(question))
+    return guide.topics.find(topic => topic.id === 'my-messages')
+  return findProductGuideTopic(question, guide)
+}
+
+export function receivedPrivateReplyAnswer() {
+  return productFollowUpAnswer('privateReply', { topicId: 'my-messages', revision: guide.revision })
+}
+
+export function suggestedProductTopicFor(question: string) {
+  return suggestProductGuideTopic(question, guide)
+}
+
+// Keep these paraphrases on the answer path. The model's scope checks also use
+// productTopicFor and suggestedProductTopicFor, so neither should learn from them.
+export function unrelatedToLocalGuide(q: string) {
+  return /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
+    || /(?:帖子?|回复|评论).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学)的(?:寻物|招领)帖|(?:作业|道题|习题|课后题)的?答案/.test(q)
+}
+
+function localWorkflow(q: string) {
+  if (/顺便|另外|同时(?!段)|还想问|教务|学校|老师|考试|申请|审批|通知|公告|报名|考勤|缺勤|代签|补签|自动|替我|导出|批量|发给|打印|同步|隐私|私人|电话|学号|成绩|同桌|室友|舍友|他人|别人|同学的|[他她]的|几[点号]|什么时候|哪天(?!能看)/.test(q))
+    return
+  if (!/浏览器|微信|官网|网页|网站|快递|作业|论文|删除|付款|选修|退课|选课|公交|\d{3}/.test(q)) {
+    if (/底栏|(?:下[边方]|底部)的?[五5]个?(?:标签|栏目|入口|图标)/.test(q) && /什么用|干嘛|负责什么|做什么|有[啥何]用/.test(q))
+      return 'getting-started'
+    if (/[首主]页.{0,10}(?:重新?排|还原|恢复默认|回到原样)/.test(q))
+      return 'home-layout'
+    if (/(?:回答|答案|答复|回复).{0,8}(?:出处|原文|来源|引用的资料)/.test(q) && /看|核对|点开|打开|有.{0,6}吗/.test(q))
+      return { id: 'assistant-search', body: '回答下方有资料名时，点开就能核对原文。没有列出资料时，请补充具体地点、课程或事项再查。' }
+    if (/(?:搜[索完过]|查完资料).{0,10}[切换改].{0,4}(?:问答|问小粤|问助手)/.test(q))
+      return { id: 'assistant-search', body: '从「查校园」返回首页，点底栏「助手」，输入问题后点「发送」。' }
+    if (/(?:助手|小粤).{0,8}(?:补充?|哪个|哪一处)校区/.test(q) && /输入|打字|回[复校]|怎么回|继续|接着/.test(q))
+      return { id: 'assistant-search', body: '小粤刚问你哪个校区时，可以直接回复完整校区名。中间问过别的问题，请把校区和原问题一起发来。' }
+    if (/(?:同一?时[间段]|重叠).{0,8}[门节的]课|门课.{0,6}重叠/.test(q) && /点|选一门|怎么选/.test(q))
+      return { id: 'timetable', body: '在周课表点标有「重叠」的课程块，再从「同时段的课程」选一门查看详情。' }
+    if (/周(?:视图|课表)/.test(q) && /[点切看].{0,8}(?:当天|当日)的?(?:安排|日程)/.test(q))
+      return { id: 'timetable', body: '在周课表选好教学周，点表头的日期就能看那天的课程安排。' }
+    if (/设施(?:列表|目录)/.test(q) && /打开|点进|进入|怎么进|详情/.test(q))
+      return 'places-services'
+    if ((/公开课|网课|课程资源/.test(q) && /网址|链接|地址/.test(q) && /复制/.test(q))
+      || /课程?表.{0,10}[找进看].{0,4}配套(?:学习)?(?:资源|资料)/.test(q)) {
+      return 'learning-resources'
+    }
+    if (/(?:寻物|招领|失物)帖.{0,10}(?:标记?|改成)已?(?:归还|找回)/.test(q))
+      return { id: 'community-help', body: '发帖人打开自己还在处理中的原帖，点「···」，选「标记已找回」或「标记已归还」并确认。新状态会公开显示。' }
+    if (/资料.{0,8}(?:写漏|少写|遗漏|有误)/.test(q) && /私下|悄悄|私密|报错|纠错/.test(q))
+      return 'material-feedback'
+    if (/(?:纠错|反馈).{0,8}[没未](?:接通|连接)/.test(q) && /送[达过到]|[收接]得?到|能[否不]?发|提交/.test(q))
+      return { id: 'material-feedback', body: '共享收件箱未接通时，资料纠错暂不能送达维护者。若你用的是「我的 → 意见反馈」，页面提示仅保存到本机时，维护者也收不到。' }
+  }
+  const how = /怎么|怎样|如何|哪[里儿]|[在从去点]哪|能不能|能否|可以|我想|选什么|能.{0,12}[吗么]/.test(q)
+  if (how && /本机课表|本地课表/.test(q)) {
+    if (/[开建创]个?新学期|新建.{0,4}学期/.test(q))
+      return 'timetable-semester'
+    if (/手[动工].{0,4}(?:添加|录入|加).{0,6}(?:选修|必修|个人)课/.test(q))
+      return 'timetable'
+  }
+  if (how && /学习资源/.test(q) && /入口|怎么进|从哪里进/.test(q) && /小程序|江粤校园/.test(q))
+    return 'learning-resources'
+  if (how && /(?:调休|补课|放假)[^?。!]*(?:从哪|在哪|哪里).{0,6}[翻看查]校历[呢呀啊吗?。!]*$/.test(q))
+    return 'calendar'
+  if (how && /校园墙/.test(q) && /给我.{0,4}(?:评论|留言|回复)/.test(q) && /消息入口|看消息/.test(q))
+    return 'my-messages'
+  if (/课程?表|[节门堂调停]课|(?:周[一二三四五六日天]?|星期[一二三四五六日天]?|今天|明天)的课/.test(q)) {
+    const once = /只[调改停]课?(?:本次|这回|这?一[回次节堂])|(?:临时|本次|一次|这[节堂])(?:调|停|改期)|[节堂]课.{0,4}改期/.test(q)
+    const keepWeeks = /(?:其他|别的|后面|以后)几?周(?:不[变动改]|照旧)|不(?:动|影响)(?:以后|其他|别的|后面)几?周/.test(q)
+    if ((once && (how || /课表|还原|撤[回销]|改回|恢复/.test(q))) || (keepWeeks && /[停调挪改]|移到|换教室/.test(q)))
+      return 'timetable-occurrence'
+    if (/[春秋]季|学期/.test(q) && /课程?表/.test(q) && /(?:设[为成]|切[换到]).{0,4}(?:当前|现在)|(?:旧|原来|以前|上个?学期).{0,6}课.{0,8}(?:还在|留着|保留|覆盖|丢失)/.test(q))
+      return 'timetable-semester'
+  }
+  if (!how)
+    return
+  const votes = /(?:大家|组员|大伙|成员|同学们).{0,5}[选填报].{0,4}(?:时段|时间)/.test(q)
+  if ((votes && /汇总|合并|统计/.test(q)) || /(?:收到|拿到|收取|粘贴).{0,4}答复码|答复码.{0,8}(?:粘贴|收取|汇总|怎么用)/.test(q))
+    return 'common-availability'
+  if (/连续签[过了到]?.{0,4}(?:几天|多少天|天数)|[主首]页.{0,5}打卡.{0,12}记录/.test(q))
+    return 'daily-checkin'
+  if (/待办.{0,8}勾(?:掉|完成)|要办的.{0,3}事.{0,6}自己记/.test(q))
+    return 'personal-agenda'
+  if (/校历.{0,12}[换翻].{0,6}月/.test(q))
+    return 'calendar'
+  if (/校园服务(?:列表|目录).{0,8}(?:点开|打开|进入)/.test(q))
+    return 'places-services'
+  if (/发布?(?:寻物|招领).{0,6}选什么/.test(q))
+    return 'community-help'
+}
+
+export function localProductTopicFor(question: string) {
+  const q = question.normalize('NFKC').replace(/\s+/g, '')
+  if (unrelatedToLocalGuide(q))
+    return
+  const operation = localWorkflow(q)
+  if (!operation)
+    return productTopicFor(question)
+  if (typeof operation === 'string')
+    return guide.topics.find(item => item.id === operation)
+  const topic = guide.topics.find(item => item.id === operation.id)
+  return topic && { ...topic, body: operation.body }
+}
+
+export function productAnswer(topic: ProductTopic): CampusAnswer & { product: ProductLink } {
+  return {
+    text: topic.body,
+    sources: [],
+    product: {
+      topicId: topic.id,
+      title: topic.title,
+      source: guide.title,
+      version: guide.version,
+      revision: guide.revision,
+      route: topic.route,
+      isTab: tabPages.has(topic.route),
+    },
+  }
+}
+
+export function citedProductAnswer(topicId: string, revision: number) {
+  if (revision !== guide.revision)
+    return
+  const topic = guide.topics.find(item => item.id === topicId)
+  return topic && productAnswer(topic)
+}
+
+function asksHowToSaveEdits(question: string) {
+  const afterEdit = question.replace(/^(?:我|我都|都)?(?:[弄排改摆填]|调整?|设置)(?:完了?|好了?)(?:以后|之后|后)?[,，]?/, '')
+  const result = afterEdit.replace(/^我?(?:还要|还得|需要|[要该得])?(?:[点按选](?:什么|哪个|哪[里儿])(?:按钮|选项|键)?|怎么样?|怎样|如何|在哪[里儿]?)?/, '')
+    .replace(/(?:刚才的|这[些次个]?)(?:改动|设置|布局|顺序|调整)/, '')
+  return /^(?:才[能会算]?|可以|能|会)?(?:把|让)?它?(?:保存|保留|留下|留住|存下|存住|存好|存起来|生效|不丢)(?:下来|起来|来)?$/.test(result)
+}
+
+function asksToAddCourse(question: string) {
+  // Retrieving someone's records or importing a school timetable is a different operation.
+  if (/同桌|室友|舍友|同学的|别人的|他人的|[他她]的|教务|校方|学校|排课|导入|同步|自动|批量|选课|报名|资源|收藏|发帖|发布|成绩|考试|(?:查询?|查看|调取|读取).{0,12}课|有(?:没有|什么)课|上(?:什么|哪[堂门节])课/.test(question) || keepsAccountOrInboxLocal(question))
+    return false
+  return /(?:添加|新增|新加|补录|录入)[\p{Script=Han}\da-z]{0,8}课(?!表|程表|件)|(?:加上?|录|填入?|补上)(?:一门|那门|这门|新的?|一[节堂]|个人的?|自己的?)?课(?!表|程表|件)|课程?给?[加填录补放](?:进去|入|上去|上|到表里|进表)/iu.test(question)
+}
+
+// A subjectless question can inherit the article. Removing only the step and
+// ordinary conversational words leaves any newly named object intact.
+function onlyDescribesStep(question: string, operation: RegExp) {
+  const remaining = question.replace(/请问|需要|必须|非得|一定|可以|这些|那些|它们|怎么|一下子|一下|这样|接下来|然后|接着|应该|位置/g, '')
+    .replace(operation, '')
+    .replace(/[我那这把都还要得能不该再就会想才行了的给完掉吗呢吧呀啊，,。]/g, '')
+  return remaining.length === 0
+}
+
+function asksToMarkInboxRead(question: string) {
+  if (/删[除掉]|清空(?:收件箱|列表|消息|通知|内容)|屏蔽|退订|关闭通知|不再接收|推送|微信|收藏|课程|成绩|别人的|他人的|(?:单独|只想|只要|仅)[^，,。]{0,5}一条/.test(question) || keepsAccountOrInboxLocal(question))
+    return false
+  const badge = /红点|角标/.test(question)
+  const clear = /消(?:[掉除失]|$)|清(?:[掉除理完零空光]|一下|$)|[清消](?:这些|所有)?(?:红点|角标|未读)|去[掉除]|[弄除]掉/.test(question)
+  const bulk = /一[键次起并块]|一口气|全[部都]|全(?=[标清消])|所有|批量|统统/.test(question)
+  const markRead = /(?:标记?|[设改变点])[成为]?已读/.test(question)
+  // "未读" already names the state; the student need not say "已读" a second time.
+  const unreadItems = /未读|没(?:看过?|点开|读过?)的/.test(question)
+  const markUnreadItems = unreadItems && /标记?(?:[完掉了光]|一下|$)/.test(question)
+  const openOneByOne = /(?:[挨逐][个条]|一[个条]一[个条]|一[个条][个条]|每一?条).{0,5}(?:[点按看]|打开)/.test(question)
+  // An unnamed object can still refer to the inbox, but opening or clearing a named item elsewhere cannot.
+  const bareItems = onlyDescribesStep(question, /每一?条|[挨逐][个条]|一[个条]一?[个条]|一次性|一口气|一[并键次起块]|批量|全部|全都|全|点进去|点开|打开|[点看]|变成|标记|已读|清掉|清除|清完|消掉|处理/g)
+  return (badge && clear) || (bulk && (markRead || markUnreadItems || (clear && unreadItems)))
+    || (openOneByOne && (/未读|红点|通知|消息|提醒/.test(question) || bareItems))
+    || (bareItems && bulk && clear)
+}
+
+function asksWhereToSeeSelectedDay(question: string) {
+  if (/课表|我的课|几节课|成绩|考场|座位|室友|舍友|同学的|别人的|报名|办理|截止|开放时间|几[号点]/.test(question) || keepsAccountOrInboxLocal(question))
+    return false
+  const chosenDay = /选[中了好完]|点[了过完]|选的|所选|点的|[这那某]一?[天日]|(?:其中|指定的?|选的?)一[天日]|当[天日]|日期|日子/.test(question)
+  const whereToSee = /哪[里儿边块栏]|哪一?(?:个位置|个地方|个区)|哪[看找]|(?:怎么|如何)(?:[看翻找]|查看|知道|确认)|在哪|没看到|没找到|看不到/.test(question)
+  const bareSelection = onlyDescribesStep(question, /选[中了好过完]|点[了好过完]|以后|之后|[前后上下]|哪[里儿边块栏]?|一栏|一块|显示|翻到|[往从到在去看找翻查]/g)
+  return (chosenDay && whereToSee && /安排|日程|活动|调休|补课|假期/.test(question))
+    || (whereToSee && bareSelection)
+}
+
+// Consume only a completed UI step and a transition. A named object left over
+// (e.g. "接下来怎么查成绩") starts a fresh request instead of inheriting a guide.
+function asksNextStep(q: string) {
+  const afterEntry = q.replace(/^我?(?:刚才|刚|已经|已|现在)?(?:点?进[去来]|打开|点开|[填选点]好)了?(?:以后|之后|后)?,?/, '')
+  const next = afterEntry.replace(/^(?:然后|接下来|下一步|接着|接下去|再),?/, '')
+  if (!next)
+    return /^(?:然后|接下来|下一步|接着|接下去)$/.test(afterEntry)
+  return next !== q && /^我?(?:还要|应该|[该要得])?再?(?:怎么(?:[办做弄]|操作)|干嘛|做什么|[点按选](?:哪[里儿个]?|什么)(?:按钮|选项|键)?)$/.test(next)
+}
+
+function asksToUndoChange(q: string) {
+  const action = q.replace(/^我?(?:已经|刚才|刚刚|刚)?(?:手滑|不小心)?(?:[改停点选填弄]错了?|改完了?|停了)?,?/, '')
+  return /^(?:还?能|怎么|怎样|如何|能不能|可以|想)?(?:撤销|撤回|还原|恢复|改回[去来]?)(?:这次调整|原来的安排|原来那样|原来|原样)?$/.test(action)
+}
+
+function asksAboutPreviousSemester(q: string) {
+  if (/^我?(?:原来)?(?:怎么|还能|可以|如何)?[切换]回[去来]$/.test(q))
+    return true
+  const target = q.replace(/^我?(?:怎么|还能|可以|如何)?/, '')
+  const earlier = target.replace(/^(?:原来|之前|上个?学期|旧)(?:[录填加建](?:进去|[入过好])?)?的?/, '')
+  if (earlier === target)
+    return false
+  const state = earlier.replace(/^课程?表?/, '')
+  return (!state && earlier !== state) || /^(?:(?:会不会|会)?(?:丢[失掉]?|没有?|不见|被?覆盖)了?|还在(?:不在)?|在哪|还有)$/.test(state)
+}
+
+// Short steps inherit their subject from the current article. A new task goes back to the normal answerer.
+export function productFollowUpKind(question: string, context?: ProductContext): FollowUpKind | undefined {
+  const q = question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!.。！]+$/u, '').replace(/^(?:那么?|所以)[，,]?/u, '').replace(/干嘛$/, '做什么').replace(/[呢呀啊吗嘛]$/u, '')
+  if (/顺便|另外|还有个?问题|还想(?:问|查)|再帮我查/.test(q))
+    return
+  if (context?.topicId === 'my-messages' && asksToMarkInboxRead(q))
+    return 'markAllRead'
+  if (context?.topicId === 'calendar' && asksWhereToSeeSelectedDay(q))
+    return 'selectedDate'
+  if (context?.topicId === 'timetable-occurrence' && asksToUndoChange(q))
+    return 'undo'
+  if (context?.topicId === 'timetable-semester' && asksAboutPreviousSemester(q))
+    return 'personal'
+  if (context?.topicId === 'common-availability' && /^我?(?:收到|拿到|有)了?(?:一份)?邀请码?,?(?:怎么填|在哪填|然后|怎么办|下一步|接下来|怎么用|往哪粘贴)?$/.test(q))
+    return 'personal'
+  if (context?.topicId === 'timetable' && asksToAddCourse(q))
+    return 'addCourse'
+  // Only these next steps document an explicit save. A draft, bookmark or feedback submission has a different action.
+  if ((context?.topicId === 'home-layout' || context?.topicId === 'timetable' || context?.topicId === 'personal-agenda') && asksHowToSaveEdits(q))
+    return 'save'
+  if (/^(?:(?:我(?:还是|这里|这边)?)?(?:找不到|没找到|没看到|找不着|看不到|没有)(?:这个|那个|这项)?(?:入口|按钮|选项)|(?:从哪[里儿]?|在哪[里儿]?|怎么)(?:进[去入]?|打开)|(?:入口|按钮)(?:在哪[里儿]?|找不到))$/.test(q))
+    return 'entry'
+  if (/^(?:我(?:这边|这里)?)?(?:(?:还是?|仍然)?(?:没有?(?:看到|看见|找到)|找不着|找不到|看不到)(?:这个|那个|它)?|(?:点进去|点开|进去)(?:后|以后|之后)?(?:还是)?(?:没有|没看到|找不到)(?:这个|这项|那个))$/.test(q))
+    return 'stuck'
+  if (asksNextStep(q))
+    return 'next'
+  if (/^(?:(?:我|要)?怎么(?:回去|返回|退回去)|回到刚才那页|怎么回到上一页|从哪[里儿]?回去)$/.test(q))
+    return 'back'
+  if (/^(?:我的|我自己的?|我之前的)(?:[要该]?[从在]?哪[里儿]?(?:看|找|查看)|怎么(?:看|找)|记录在哪[里儿]?)$/.test(q))
+    return 'personal'
+  if (/^(?:它|这里|这个(?:功能|页面)?)?(?:能不能|是否能|可以|可不可以|能|支持|怎么)?(?:把它|把这些)?(?:自动|批量|全部)?(?:导出|下载|同步|打印|转发|推送|加密|共享|设提醒)[到成给为]?(?:pdf|excel|文档|文件|电脑|桌面|锁屏|其他设备|别人|同学)?$/i.test(q))
+    return 'unsupported'
+}
+
+function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
+  if (kind === 'addCourse') {
+    const next = topic.followUp?.next
+    return next?.match(/[^。！？]*「添加个人课程」.*/u)?.[0]
+  }
+  if (kind && kind !== 'unsupported' && kind !== 'stuck')
+    return topic.followUp?.[kind === 'save' ? 'next' : kind]
+}
+
+export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContext): CampusAnswer {
+  const topic: ProductTopic | undefined = guide.topics.find(item => item.id === context.topicId)
+  if (!topic || context.revision !== guide.revision)
+    return { text: '刚才引用的手册已更新。你想打开哪项功能？', sources: [] }
+  const answer = productAnswer(topic)
+  const hint = followUpHint(topic, kind)
+  const previousHint = followUpHint(topic, context.lastFollowUp)
+  const onAnotherPage = (kind === 'next' || kind === 'stuck') && typeof previousHint === 'object' && previousHint.route && previousHint.route !== topic.route
+  if (onAnotherPage)
+    answer.text = '你刚打开的页面上有哪些选项？你希望从那里查看什么？'
+  else if (kind === 'unsupported')
+    answer.text = '这条手册没有说明能否这样操作。你想在这个功能里完成什么事？'
+  else if (kind === 'back' && !hint && topic.route !== '/pages/assistant/index')
+    answer.text = '要回到刚才说的功能，可点下方手册卡重新打开。你要回的是其中哪一页？'
+  else if (!hint || context.lastFollowUp === kind)
+    answer.text = '你现在看到哪个页面，或者卡在哪个按钮？'
+  else
+    answer.text = typeof hint === 'string' ? hint : hint.text
+  const route = (onAnotherPage ? previousHint.route : typeof hint === 'object' && hint.route) || topic.route
+  answer.product = { ...answer.product, route, isTab: tabPages.has(route), lastFollowUp: onAnotherPage ? context.lastFollowUp : kind }
+  return answer
+}

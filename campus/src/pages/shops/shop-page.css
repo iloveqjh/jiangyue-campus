@@ -1,0 +1,19 @@
+.shop-page { min-height: 100vh; padding-bottom: 56rpx; background: var(--ny-paper); color: var(--ny-ink); }
+.shop-content { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 22rpx; margin: 12px 16px; }
+.shop-panel { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 18rpx; padding: 26rpx; border: 1rpx solid var(--ny-line); border-radius: 14px; background: var(--ny-surface); }
+.shop-section-title { display: block; font-size: 32rpx; font-weight: 730; }
+.shop-muted { color: var(--ny-ink-secondary); font-size: 25rpx; line-height: 1.6; }
+.shop-text { color: var(--ny-ink); font-size: 28rpx; line-height: 1.68; white-space: pre-wrap; overflow-wrap: anywhere; }
+.shop-actions { display: flex; flex-wrap: wrap; gap: 12rpx; align-items: center; }
+.shop-button { min-height: 44px; margin: 0; padding: 9rpx 22rpx; color: var(--ny-purple); background: var(--ny-surface-tint); border-radius: 12rpx; font-size: 26rpx; line-height: 1.6; }
+.shop-button::after { border: 1rpx solid var(--ny-line); }
+.shop-primary { color: var(--ny-on-brand); background: var(--ny-brand-purple); }
+.shop-button[disabled] { opacity: .55; }
+.shop-danger { color: var(--ny-danger); }
+.shop-field { box-sizing: border-box; width: 100%; min-height: 138rpx; padding: 16rpx 18rpx; border: 1rpx solid var(--ny-line); border-radius: 10rpx; color: var(--ny-ink); background: var(--ny-paper); font-size: 27rpx; line-height: 1.6; }
+.shop-error { color: var(--ny-danger); font-size: 25rpx; line-height: 1.6; }
+.shop-entry { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 12rpx; padding-top: 22rpx; border-top: 1rpx solid var(--ny-line); }
+.shop-entry-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 18rpx; font-size: 27rpx; font-weight: 650; }
+.shop-score { color: var(--ny-purple); font-weight: 750; }
+.shop-link { min-height: 44px; margin: 0; padding: 0; color: var(--ny-purple); background: transparent; border-radius: 0; font-size: 25rpx; line-height: 1.7; text-align: left; }
+.shop-link::after { border: 0; }

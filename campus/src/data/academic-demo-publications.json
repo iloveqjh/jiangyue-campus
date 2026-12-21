@@ -1,0 +1,591 @@
+{
+  "pending": {
+    "state": "pending"
+  },
+  "a": {
+    "published": {
+      "state": "ready",
+      "termId": "2026-2027-1",
+      "revision": 1,
+      "sourceExportedAt": "2026-11-23T01:20:00Z",
+      "verifiedAt": "2026-11-23T01:30:00Z",
+      "publishedAt": "2026-11-23T01:30:00Z",
+      "items": [
+        {
+          "courseCode": "CI102",
+          "courseName": "城市影像笔记",
+          "room": "影像工作室 102",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 2,
+          "weeks": [
+            1,
+            3,
+            5,
+            7,
+            9,
+            11,
+            13,
+            15
+          ]
+        },
+        {
+          "courseCode": "CI102",
+          "courseName": "城市影像笔记",
+          "room": "影像工作室 102",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 5,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "DE101",
+          "courseName": "设计与观察",
+          "room": "设计楼 A203",
+          "sections": [
+            3,
+            4
+          ],
+          "weekday": 1,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "DS201",
+          "courseName": "数据可视化",
+          "room": "实验楼 B201",
+          "sections": [
+            1,
+            2
+          ],
+          "weekday": 2,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "DS201",
+          "courseName": "数据可视化",
+          "room": "实验楼 B201",
+          "sections": [
+            3,
+            4
+          ],
+          "weekday": 4,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "IN205",
+          "courseName": "交互原型实验",
+          "room": null,
+          "sections": [
+            3,
+            5
+          ],
+          "weekday": 3,
+          "weeks": [
+            1,
+            3,
+            5,
+            7,
+            9,
+            11,
+            13,
+            15
+          ]
+        },
+        {
+          "courseCode": "PE101",
+          "courseName": "羽毛球",
+          "room": "体育馆 A 场",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 3,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        }
+      ]
+    },
+    "moved": {
+      "state": "ready",
+      "termId": "2026-2027-1",
+      "revision": 2,
+      "sourceExportedAt": "2026-11-24T23:50:00Z",
+      "verifiedAt": "2026-11-25T00:00:00Z",
+      "publishedAt": "2026-11-25T00:00:00Z",
+      "items": [
+        {
+          "courseCode": "CI102",
+          "courseName": "城市影像笔记",
+          "room": "影像工作室 102",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 2,
+          "weeks": [
+            1,
+            3,
+            5,
+            7,
+            9,
+            11,
+            13,
+            15
+          ]
+        },
+        {
+          "courseCode": "CI102",
+          "courseName": "城市影像笔记",
+          "room": "影像工作室 102",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 5,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "DE101",
+          "courseName": "设计与观察",
+          "room": "设计楼 A203",
+          "sections": [
+            3,
+            4
+          ],
+          "weekday": 1,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "DS201",
+          "courseName": "数据可视化",
+          "room": "实验楼 B201",
+          "sections": [
+            1,
+            2
+          ],
+          "weekday": 2,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "DS201",
+          "courseName": "数据可视化",
+          "room": "实验楼 B201",
+          "sections": [
+            3,
+            4
+          ],
+          "weekday": 4,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "IN205",
+          "courseName": "交互原型实验",
+          "room": null,
+          "sections": [
+            3,
+            5
+          ],
+          "weekday": 3,
+          "weeks": [
+            1,
+            3,
+            5,
+            7,
+            9,
+            11,
+            13,
+            15
+          ]
+        },
+        {
+          "courseCode": "PE101",
+          "courseName": "羽毛球",
+          "room": "体育馆 A 场",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 3,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "PE101",
+          "courseName": "羽毛球",
+          "room": "体育馆 B 场",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 3,
+          "weeks": [
+            11
+          ]
+        }
+      ]
+    }
+  },
+  "b": {
+    "published": {
+      "state": "ready",
+      "termId": "2026-2027-1",
+      "revision": 1,
+      "sourceExportedAt": "2026-11-23T01:20:00Z",
+      "verifiedAt": "2026-11-23T01:30:00Z",
+      "publishedAt": "2026-11-23T01:30:00Z",
+      "items": [
+        {
+          "courseCode": "CI102",
+          "courseName": "城市影像笔记",
+          "room": "影像工作室 102",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 2,
+          "weeks": [
+            1,
+            3,
+            5,
+            7,
+            9,
+            11,
+            13,
+            15
+          ]
+        },
+        {
+          "courseCode": "CI102",
+          "courseName": "城市影像笔记",
+          "room": "影像工作室 102",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 5,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "DE101",
+          "courseName": "设计与观察",
+          "room": "设计楼 A203",
+          "sections": [
+            3,
+            4
+          ],
+          "weekday": 1,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "DS201",
+          "courseName": "数据可视化",
+          "room": "实验楼 B201",
+          "sections": [
+            1,
+            2
+          ],
+          "weekday": 2,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "DS201",
+          "courseName": "数据可视化",
+          "room": "实验楼 B201",
+          "sections": [
+            3,
+            4
+          ],
+          "weekday": 4,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "courseCode": "IN205",
+          "courseName": "交互原型实验",
+          "room": null,
+          "sections": [
+            3,
+            5
+          ],
+          "weekday": 3,
+          "weeks": [
+            1,
+            3,
+            5,
+            7,
+            9,
+            11,
+            13,
+            15
+          ]
+        },
+        {
+          "courseCode": "PE101",
+          "courseName": "篮球",
+          "room": "篮球场 2 号场",
+          "sections": [
+            6,
+            7
+          ],
+          "weekday": 3,
+          "weeks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ]
+        }
+      ]
+    }
+  }
+}

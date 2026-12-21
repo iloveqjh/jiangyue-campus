@@ -1,0 +1,25 @@
+.agenda-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 16rpx;
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ny-purple);
+  background: transparent;
+  border-radius: 10rpx;
+}
+.agenda-controls button::after { border: 0; }
+.agenda-controls button:focus-visible, .agenda-controls switch:focus-visible, .picker-key:focus-visible { outline: 2px solid var(--ny-purple); outline-offset: -2px; }
+.agenda-controls button[disabled] { color: var(--ny-ink-secondary); }
+.agenda-controls .primary {
+  padding: 0 22rpx;
+  color: var(--wot-button-main-color, #fff);
+  background: var(--ny-purple);
+  font-weight: 650;
+}
+.agenda-controls .primary[disabled] { opacity: .6; }

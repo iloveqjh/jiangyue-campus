@@ -1,0 +1,409 @@
+<script setup lang="ts">
+import type { MediaUploadPolicy } from '../../services/media/upload'
+import type { createProductFeedbackRepository } from './repository'
+import { onHide, onShow } from '@dcloudio/uni-app'
+import { getCurrentInstance, onUnmounted, ref, shallowRef, watch } from 'vue'
+import MediaUploadPanel from '../../components/media/MediaUploadPanel.vue'
+import { clientRequestId } from '../../repositories/community/contract'
+import { cloudTransport, communityBackend } from '../../repositories/community/runtime'
+import { mediaPickerNotice, parseCommunityMediaCapabilities, pickCommunityCopies } from '../../services/community-media-ui'
+import { communityImageMime, createWeChatMediaFiles, weChatMediaFailure } from '../../services/media-files'
+import { createMediaAbortController } from '../../services/media/cancellation'
+import { withMediaReadTimeout } from '../../services/media/cloud'
+import { createMediaUploadQueue } from '../../services/media/upload'
+import { createMediaViewer, mediaAccessErrors } from '../../services/media/view'
+import { createProductFeedbackMediaPorts } from './repository'
+
+const props = withDefaults(defineProps<{
+  repository: ReturnType<typeof createProductFeedbackRepository>
+  assetIds: string[]
+  scopeKey: string
+  feedbackId?: string
+  readonly?: boolean
+  disabled?: boolean
+  maxImages?: number
+}>(), { maxImages: 3 })
+const emit = defineEmits<{ change: [ids: string[]], accessDenied: [feedbackId: string] }>()
+const local = communityBackend === 'local'
+const vm = getCurrentInstance()
+const notice = ref('')
+const picking = ref(false)
+const visible = ref(true)
+const pictures = ref<Record<string, string>>({})
+const reserved = ref<string[]>([])
+const queue = shallowRef<ReturnType<typeof createMediaUploadQueue>>()
+let ports: ReturnType<typeof createProductFeedbackMediaPorts> | undefined
+let viewer: ReturnType<typeof createMediaViewer> | undefined
+let files: ReturnType<typeof createWeChatMediaFiles> | undefined
+let policy: MediaUploadPolicy | undefined
+let controller = createMediaAbortController()
+let unsubscribe: (() => void) | undefined
+let opening = false
+
+function photoCanvas() {
+  return new Promise<WechatMiniprogram.Canvas | undefined>((resolve) => {
+    const component = vm?.proxy
+    if (!component) {
+      resolve(undefined)
+      return
+    }
+    const timer = setTimeout(resolve, 1500, undefined)
+    uni.createSelectorQuery().in(component).select('#feedback-compression').fields({ node: true }, (result) => {
+      clearTimeout(timer)
+      resolve((result as { node?: WechatMiniprogram.Canvas } | null)?.node)
+    }).exec()
+  })
+}
+
+function clear() {
+  controller.abort()
+  controller = createMediaAbortController()
+  unsubscribe?.()
+  unsubscribe = undefined
+  queue.value?.dispose()
+  queue.value = undefined
+  viewer?.reset()
+  viewer = undefined
+  ports = undefined
+  picking.value = false
+  opening = false
+  pictures.value = {}
+  notice.value = ''
+}
+
+async function configure() {
+  clear()
+  reserved.value = [...props.assetIds]
+  if (!visible.value || local || (!props.readonly && props.maxImages < 1) || (props.readonly && !props.assetIds.length))
+    return
+  const { signal } = controller
+  try {
+    if (typeof wx === 'undefined' || !wx.getFileSystemManager)
+      throw new Error()
+    const envelope = await withMediaReadTimeout(() => cloudTransport('getMediaCapabilities', {}), signal)
+    signal.throwIfAborted()
+    const capability = parseCommunityMediaCapabilities(envelope)
+    if (!capability.access)
+      throw new Error()
+    files = createWeChatMediaFiles(photoCanvas)
+    ports = createProductFeedbackMediaPorts(files, envelope)
+    if (props.readonly && props.feedbackId) {
+      const reader = createMediaViewer(ports.read)
+      viewer = reader
+      const feedbackId = props.feedbackId
+      await Promise.all(props.assetIds.map(async (assetId) => {
+        try {
+          const path = await reader.load({ postId: feedbackId, assetId, variant: 'preview' })
+          if (!signal.aborted)
+            pictures.value = { ...pictures.value, [assetId]: path }
+        }
+        catch {
+          if (!signal.aborted)
+            notice.value = '部分截图暂时无法读取，可重试。'
+        }
+      }))
+      return
+    }
+    if (!capability.upload || !capability.policy)
+      throw new Error()
+    policy = { ...capability.policy, maxImages: Math.min(props.maxImages, capability.policy.maxImages) }
+    const current = createMediaUploadQueue(ports.upload, policy, clientRequestId)
+    queue.value = current
+    unsubscribe = current.subscribe(() => {
+      try {
+        emit('change', [...reserved.value, ...current.submission()])
+      }
+      catch { /* The existing queue shows uploads awaiting confirmation. */ }
+    })
+  }
+  catch {
+    if (!signal.aborted)
+      notice.value = props.readonly ? '截图暂时无法读取，可重试。' : '截图暂时不可用，仍可提交文字。'
+  }
+}
+
+interface SelectedPhoto { tempFilePath: string, file?: File }
+
+function choose(count: number) {
+  return new Promise<SelectedPhoto[]>((resolve, reject) => {
+    // #ifdef H5
+    if (local && typeof document !== 'undefined') {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.accept = 'image/png,image/jpeg'
+      input.multiple = count > 1
+      input.style.display = 'none'
+      input.onchange = () => {
+        const photos = Array.from(input.files ?? []).slice(0, count)
+        input.remove()
+        resolve(photos.map(file => ({ tempFilePath: '', file })))
+      }
+      input.oncancel = () => {
+        input.remove()
+        resolve([])
+      }
+      document.body.append(input)
+      input.click()
+      return
+    }
+    // #endif
+    uni.chooseImage({
+      count,
+      sizeType: ['compressed'],
+      sourceType: ['album'],
+      success: ({ tempFilePaths }) => resolve([tempFilePaths].flat().filter(Boolean).map(tempFilePath => ({ tempFilePath }))),
+      fail: reject,
+    })
+  })
+}
+
+async function pickCloud() {
+  const current = queue.value
+  if (!current || !files || !policy)
+    return []
+  const count = policy.maxImages - reserved.value.length - current.snapshot().length
+  const result = await pickCommunityCopies(files, policy, controller.signal, count, choose)
+  if (result.failed)
+    notice.value = `${result.failed} 张截图未能添加，请重新选择。`
+  return result.files
+}
+
+function mediaText(bytes: ArrayBuffer) {
+  if (bytes.byteLength > 650_000)
+    throw new Error('本机单张截图须在 650 KB 以内，请选较小的图片。')
+  const mime = communityImageMime(new Uint8Array(bytes))
+  const base64 = typeof uni.arrayBufferToBase64 === 'function'
+    ? uni.arrayBufferToBase64(bytes)
+    : btoa(Array.from(new Uint8Array(bytes), byte => String.fromCharCode(byte)).join(''))
+  return `data:${mime};base64,${base64}`
+}
+
+async function localImage(path: string) {
+  if (typeof wx !== 'undefined' && wx.getFileSystemManager) {
+    const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+      wx.getFileSystemManager().readFile({ filePath: path, success: result => resolve(result.data as ArrayBuffer), fail: reject })
+    })
+    return mediaText(bytes)
+  }
+  if (!path.startsWith('blob:') && !path.startsWith('data:'))
+    throw new Error('无法读取本机截图，请重新选择。')
+  const response = await fetch(path)
+  return mediaText(await response.arrayBuffer())
+}
+
+async function pickLocal() {
+  if (picking.value || props.disabled)
+    return
+  const ids = [...props.assetIds]
+  const remaining = props.maxImages - ids.length
+  if (remaining < 1)
+    return
+  const { signal } = controller
+  picking.value = true
+  notice.value = ''
+  try {
+    const owner = props.repository.actor().id
+    for (const photo of await choose(remaining)) {
+      try {
+        const data = photo.file ? mediaText(await photo.file.arrayBuffer()) : await localImage(photo.tempFilePath)
+        signal.throwIfAborted()
+        if (owner !== props.repository.actor().id) {
+          notice.value = '账号已变更，请重新打开反馈后再选择截图。'
+          return
+        }
+        ids.push(await props.repository.saveLocalImage(data))
+        if (!signal.aborted)
+          emit('change', [...ids])
+      }
+      catch (error) {
+        if (!signal.aborted)
+          notice.value = error instanceof Error ? error.message : '截图暂时无法保存。'
+      }
+    }
+  }
+  catch (error) {
+    if (!signal.aborted && weChatMediaFailure(error) !== 'cancelled')
+      notice.value = mediaPickerNotice(error)
+  }
+  finally {
+    if (!signal.aborted)
+      picking.value = false
+  }
+}
+
+async function readLocal() {
+  if (!local || !visible.value)
+    return
+  const { signal } = controller
+  const ids = [...props.assetIds]
+  pictures.value = {}
+  await Promise.all(ids.map(async (id) => {
+    try {
+      const path = await props.repository.readLocalImage(id, props.feedbackId)
+      if (path && !signal.aborted && props.assetIds.includes(id))
+        pictures.value = { ...pictures.value, [id]: path }
+    }
+    catch { /* A missing screenshot is shown next to its original position. */ }
+  }))
+}
+
+async function remove(id: string) {
+  if (local) {
+    try {
+      await props.repository.discardLocalImage(id)
+      emit('change', props.assetIds.filter(item => item !== id))
+    }
+    catch (error) {
+      notice.value = error instanceof Error ? error.message : '截图暂时无法移除。'
+    }
+  }
+  else {
+    reserved.value = reserved.value.filter(item => item !== id)
+    emit('change', props.assetIds.filter(item => item !== id))
+    void ports?.upload.cancel(id).catch(() => {})
+  }
+}
+
+async function submission() {
+  if (local)
+    return [...props.assetIds]
+  if (!queue.value || !ports) {
+    if (props.assetIds.length)
+      throw new Error('截图暂时无法核对，请重试或移除后提交。')
+    return []
+  }
+  const { signal } = controller
+  try {
+    const ids = [...reserved.value, ...queue.value.submission()]
+    for (const id of reserved.value) {
+      const asset = await ports.upload.status(id, signal)
+      if (!['ready', 'attached'].includes(asset.state))
+        throw new Error()
+    }
+    return ids
+  }
+  catch (error) {
+    if ((error as { code?: string })?.code === 'MEDIA_READ_TIMEOUT')
+      throw new Error('读取截图审核状态超时，请重试。')
+    throw new Error('请等待截图审核通过，或移除未能上传的截图。')
+  }
+}
+
+function committed() {
+  clear()
+  reserved.value = []
+}
+
+async function preview(id: string) {
+  if (opening || !visible.value || !pictures.value[id])
+    return
+  const ids = props.assetIds.filter(key => pictures.value[key])
+  const feedbackId = props.feedbackId
+  if (!props.readonly) {
+    uni.previewImage({ current: pictures.value[id], urls: ids.map(key => pictures.value[key]!) })
+    return
+  }
+  const reader = viewer
+  if (!feedbackId || (!local && !reader))
+    return
+  const { signal } = controller
+  opening = true
+  try {
+    // The native preview can swipe through every URL we hand it. Confirm each
+    // displayed image again in case the ticket changed hands on another device.
+    const urls = await Promise.all(ids.map(key => local
+      ? props.repository.readLocalImage(key, feedbackId)
+      : reader!.load({ postId: feedbackId, assetId: key, variant: 'preview' })))
+    if (signal.aborted)
+      return
+    for (const [index, key] of ids.entries()) {
+      reader?.release(pictures.value[key]!)
+      pictures.value[key] = urls[index]!
+    }
+    uni.previewImage({ current: pictures.value[id], urls })
+  }
+  catch (cause) {
+    if (signal.aborted)
+      return
+    clear()
+    notice.value = '当前无法读取这条反馈的截图，请重新读取。'
+    if (mediaAccessErrors.has((cause as { code?: string } | null)?.code ?? ''))
+      emit('accessDenied', feedbackId)
+  }
+  finally {
+    if (!signal.aborted)
+      opening = false
+  }
+}
+
+watch(() => [props.scopeKey, props.repository, props.readonly, props.feedbackId, props.maxImages], () => {
+  void configure().then(readLocal)
+}, { immediate: true, flush: 'sync' })
+watch(() => props.assetIds.join(','), () => {
+  if (local)
+    void readLocal()
+  else if (props.readonly)
+    void configure()
+})
+onShow(() => {
+  visible.value = true
+  if (props.readonly)
+    void configure().then(readLocal)
+})
+onHide(() => {
+  visible.value = false
+  if (props.readonly)
+    clear()
+})
+onUnmounted(clear)
+defineExpose({ submission, committed })
+</script>
+
+<template>
+  <view v-if="!readonly || assetIds.length" class="feedback-pictures">
+    <template v-if="readonly || local">
+      <view v-if="assetIds.length" class="pictures">
+        <view v-for="(id, index) in assetIds" :key="id" class="picture">
+          <button v-if="pictures[id]" class="photo" :aria-label="`查看截图 ${index + 1}`" @tap="preview(id)">
+            <image :src="pictures[id]" mode="aspectFill" />
+          </button>
+          <text v-else class="photo-placeholder">截图 {{ index + 1 }}</text>
+          <button v-if="!readonly" class="ny-link" :disabled="disabled || picking" @tap="remove(id)">
+            移除{{ index + 1 }}
+          </button>
+        </view>
+      </view>
+      <button v-if="!readonly && maxImages > 0" class="ny-button-secondary" :disabled="disabled || picking || assetIds.length >= maxImages" @tap="pickLocal">
+        添加截图 {{ assetIds.length }}/{{ maxImages }}
+      </button>
+    </template>
+    <template v-else>
+      <view v-for="(id, index) in reserved" :key="id" class="reserved">
+        <text>已保留截图 {{ index + 1 }}</text>
+        <button class="ny-link" :disabled="disabled" @tap="remove(id)">
+          移除
+        </button>
+      </view>
+      <MediaUploadPanel v-if="queue" :queue="queue" :pick="pickCloud" :release-unselected="files?.remove" :max-images="policy?.maxImages ?? maxImages" :retained-count="reserved.length" :busy="disabled" />
+      <!-- #ifdef MP-WEIXIN -->
+      <canvas id="feedback-compression" class="compression" type="2d" />
+      <!-- #endif -->
+    </template>
+    <text v-if="notice" class="notice" role="status">{{ notice }}</text>
+    <button v-if="notice && readonly" class="ny-link" @tap="configure().then(readLocal)">
+      重试读取
+    </button>
+  </view>
+</template>
+
+<style scoped>
+.feedback-pictures { display: grid; gap: 12rpx; margin-top: 16rpx; }
+.pictures { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.picture { display: grid; gap: 6rpx; justify-items: center; }
+.photo { display: block; margin: 0; padding: 0; line-height: 1; overflow: hidden; background: var(--ny-surface-tint); }
+.photo image, .photo-placeholder { display: block; width: 120rpx; height: 120rpx; }
+.photo-placeholder { align-content: center; text-align: center; color: var(--ny-ink-tertiary); background: var(--ny-surface-tint); }
+.reserved { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.notice { display: block; color: var(--ny-ink-secondary); }
+.compression { position: fixed; top: -10000px; left: 0; width: 1px; height: 1px; pointer-events: none; }
+</style>

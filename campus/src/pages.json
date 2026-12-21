@@ -1,0 +1,252 @@
+{
+  "pages": [
+    {
+      "path": "pages/index",
+      "type": "home",
+      "style": { "navigationBarTitleText": "江粤校园" }
+    },
+    {
+      "path": "pages/campus",
+      "style": { "navigationBarTitleText": "校园", "enablePullDownRefresh": true }
+    },
+    {
+      "path": "pages/publish",
+      "style": { "navigationBarTitleText": "发布" }
+    },
+    {
+      "path": "pages/assistant/index",
+      "style": { "navigationBarTitleText": "小粤" }
+    },
+    {
+      "path": "pages/assistant/query",
+      "style": { "navigationBarTitleText": "校园查询" }
+    },
+    {
+      "path": "pages/messages",
+      "style": { "navigationBarTitleText": "消息" }
+    },
+    {
+      "path": "pages/profile",
+      "style": { "navigationBarTitleText": "我的" }
+    }
+  ],
+  "globalStyle": {
+    "backgroundColor": "@bgColor",
+    "backgroundColorBottom": "@bgColorBottom",
+    "backgroundColorTop": "@bgColorTop",
+    "backgroundTextStyle": "@bgTxtStyle",
+    "navigationBarBackgroundColor": "@navBgColor",
+    "navigationBarTextStyle": "@navTxtStyle",
+    "navigationBarTitleText": "江粤校园",
+    "navigationStyle": "default"
+  },
+  "tabBar": {
+    "color": "@tabFontColor",
+    "selectedColor": "@tabSelectedColor",
+    "backgroundColor": "@tabBgColor",
+    "borderStyle": "@tabBorderStyle",
+    "list": [
+      {
+        "pagePath": "pages/index",
+        "text": "首页",
+        "iconPath": "@tabHomeIcon",
+        "selectedIconPath": "@tabHomeSelectedIcon"
+      },
+      {
+        "pagePath": "pages/campus",
+        "text": "校园",
+        "iconPath": "@tabCommunityIcon",
+        "selectedIconPath": "@tabCommunitySelectedIcon"
+      },
+      {
+        "pagePath": "pages/publish",
+        "text": "发布",
+        "iconPath": "@tabPublishIcon",
+        "selectedIconPath": "@tabPublishSelectedIcon"
+      },
+      {
+        "pagePath": "pages/assistant/index",
+        "text": "助手",
+        "iconPath": "@tabAssistantIcon",
+        "selectedIconPath": "@tabAssistantSelectedIcon"
+      },
+      {
+        "pagePath": "pages/profile",
+        "text": "我的",
+        "iconPath": "@tabProfileIcon",
+        "selectedIconPath": "@tabProfileSelectedIcon"
+      }
+    ]
+  },
+  "subPackages": [
+    {
+      "root": "pages/assistant-motion",
+      "pages": [{ "path": "index", "style": { "navigationBarTitleText": "小粤动作" } }]
+    },
+    {
+      "root": "pages/search",
+      "pages": [{ "path": "index", "style": { "navigationBarTitleText": "查校园资料" } }]
+    },
+    {
+      "root": "pages/calendar",
+      "pages": [{ "path": "index", "style": { "navigationBarTitleText": "校历" } }]
+    },
+    {
+      "root": "pages/profile",
+      "pages": [
+        { "path": "edit", "style": { "navigationBarTitleText": "编辑资料" } },
+        { "path": "content", "style": { "navigationBarTitleText": "我的内容" } },
+        { "path": "data", "style": { "navigationBarTitleText": "我的社区数据" } }
+      ]
+    },
+    {
+      "root": "pages/timetable",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "我的课表" } },
+        { "path": "course-edit", "style": { "navigationBarTitleText": "编辑课程" } },
+        { "path": "occurrence-edit", "style": { "navigationBarTitleText": "调整本次课程" } }
+      ]
+    },
+    {
+      "root": "pages/course-resources",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "学习资源" } }
+      ]
+    },
+    {
+      "root": "pages/shops",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "校园探店" } },
+        { "path": "detail", "style": { "navigationBarTitleText": "门店详情" } },
+        { "path": "mine", "style": { "navigationBarTitleText": "我的评价" } },
+        { "path": "manage", "style": { "navigationBarTitleText": "评价处理" } }
+      ]
+    },
+    {
+      "root": "pages/rooms",
+      "pages": [{ "path": "index", "style": { "navigationBarTitleText": "空教室" } }]
+    },
+    {
+      "root": "pages/availability",
+      "pages": [{ "path": "index", "style": { "navigationBarTitleText": "共同空档" } }]
+    },
+    {
+      "root": "pages/feedback",
+      "pages": [{ "path": "index", "style": { "navigationBarTitleText": "意见反馈" } }]
+    },
+    {
+      "root": "pages/agenda",
+      "pages": [{ "path": "index", "style": { "navigationBarTitleText": "我的日程" } }]
+    },
+    {
+      "root": "pages/account",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "江粤校园账号" } },
+        { "path": "manage", "style": { "navigationBarTitleText": "学生账号管理" } }
+      ]
+    },
+    {
+      "root": "pages/academic",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "学业中心" } },
+        { "path": "identity", "style": { "navigationBarTitleText": "学生认证" } },
+        { "path": "timetable", "style": { "navigationBarTitleText": "我的课表" } },
+        { "path": "exams", "style": { "navigationBarTitleText": "考试安排" } },
+        { "path": "grades", "style": { "navigationBarTitleText": "考试成绩" } },
+        { "path": "spark", "style": { "navigationBarTitleText": "校园火花" } }
+      ]
+    },
+    {
+      "root": "pages/services",
+      "pages": [
+        {
+          "path": "index",
+          "style": { "navigationBarTitleText": "校园服务" }
+        },
+        {
+          "path": "detail",
+          "style": { "navigationBarTitleText": "服务详情" }
+        }
+      ]
+    },
+    {
+      "root": "pages/student-affairs",
+      "pages": [
+        {
+          "path": "index",
+          "style": { "navigationBarTitleText": "学生事务" }
+        },
+        {
+          "path": "detail",
+          "style": { "navigationBarTitleText": "事务详情" }
+        }
+      ]
+    },
+    {
+      "root": "pages/nearby",
+      "pages": [
+        {
+          "path": "index",
+          "style": { "navigationBarTitleText": "江粤周边" }
+        },
+        {
+          "path": "detail",
+          "style": { "navigationBarTitleText": "周边详情" }
+        }
+      ]
+    },
+    {
+      "root": "pages/community",
+      "pages": [
+        {
+          "path": "post-detail",
+          "style": { "navigationBarTitleText": "帖子详情" }
+        },
+        {
+          "path": "context",
+          "style": { "navigationBarTitleText": "相关讨论", "enablePullDownRefresh": true }
+        },
+        {
+          "path": "post-edit",
+          "style": { "navigationBarTitleText": "编辑帖子" }
+        },
+        {
+          "path": "my-tasks",
+          "style": { "navigationBarTitleText": "我的任务" }
+        },
+        {
+          "path": "recycle",
+          "style": { "navigationBarTitleText": "我的回收站", "enablePullDownRefresh": true }
+        },
+        {
+          "path": "moderation",
+          "style": { "navigationBarTitleText": "举报处理" }
+        }
+      ]
+    },
+    {
+      "root": "pages/materials",
+      "pages": [
+        {
+          "path": "manage",
+          "style": { "navigationBarTitleText": "资料维护" }
+        },
+        {
+          "path": "feedback",
+          "style": { "navigationBarTitleText": "私密资料纠错" }
+        },
+        {
+          "path": "propose",
+          "style": { "navigationBarTitleText": "推荐资料" }
+        },
+        {
+          "path": "discuss",
+          "style": { "navigationBarTitleText": "写评论" }
+        }
+      ]
+    }
+  ],
+  "preloadRule": {
+    "pages/index": { "network": "all", "packages": ["pages/timetable"] }
+  }
+}

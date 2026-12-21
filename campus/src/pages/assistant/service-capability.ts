@@ -1,0 +1,194 @@
+import type { CampusMaterial } from '../../types/materials'
+import type { SearchResult } from '../../types/search'
+import type { CampusAnswer } from './answers'
+import { normalizeSearchText } from '../../utils/campus-query'
+
+type Service = Extract<CampusMaterial, { kind: 'service' }>
+type Capability = 'print' | 'order' | 'delivery'
+
+// Carry the question and selected record, never an answer or a copied passage.
+export interface ServiceContext {
+  capability: Capability
+  subject: string
+  materialId?: string
+}
+
+const printing = /打印|复印|文印|彩印|黑白印|印(?:[下点图]|出来)|[打印][一二两三四五六七八九十几\d]*[份张页]|打(?:图|作业|材料)|a[0-6](?!\d)|双面印/i
+const delivery = /配送|外卖|送餐|送饭|送[到至进上来不]|给.{0,6}送|往.{0,8}送|[饭菜餐].{0,6}送|送.{0,8}(?:宿舍|寝室|楼下|楼上|门口|生活区)|送一[趟份]/
+const ordering = /点[餐单]|点[好饭菜]|订[餐饭]|预订|预定|下单|订一份|点一?份[饭菜餐]/
+const express = /驿站|快递[点站]|取件(?:点|处|柜台|的?地[儿方])|[取拿领]快递|[取拿领](?:个|完)?(?:包裹|快递)|[取拿]件/
+const canteen = /食堂|餐厅|档口|饭堂|打饭(?:窗口|的?地方)/
+const referenceWords = /那[里儿边家个]|这[里儿边家个]|他们|他家|刚[才刚]|顺[便带]|一[起块]|也[能可]|顺路|取件时/
+const verifyAnswer = /出处|原文|哪(?:份|条)资料|哪里写|哪儿写|依据|来源|确定吗|就是说(?:能|不能)|所以.{0,5}(?:行|不能|可以)|也就是说/
+const askContact = /电话|打给谁|联系|找谁问|问谁|怎么问/
+const askPrice = /费用|收[费钱]|多少钱|几块|价格|价钱|要钱|加钱|免费|起[送订]|几份/
+const askTiming = /时段|几[点时]|多久|多长时间|截单/
+const printSpecs = /a[0-6](?!\d)|双面|单面|彩印|彩色|黑白/g
+const parcel = /快递|包裹|收件/
+const food = /[饭菜餐]|食堂|档口|外卖/
+
+function capabilityText(value: string) {
+  return normalizeSearchText(value.normalize('NFKC'))
+}
+
+function recognize(q: string): Capability | undefined {
+  if (printing.test(q))
+    return 'print'
+  if (delivery.test(q))
+    return 'delivery'
+  if (ordering.test(q))
+    return 'order'
+}
+
+function candidates(q: string, rows: Service[]) {
+  // Capability words and words such as 午餐 are not names of service providers.
+  const named = rows.map(row => ({
+    row,
+    length: Math.max(0, ...[row.content.name, ...(row.content.aliases ?? [])]
+      .map(capabilityText)
+      .filter(name => name.length >= 2 && (express.test(name) || canteen.test(name) || name === capabilityText(row.content.name)) && q.includes(name))
+      .map(name => name.length)),
+  }))
+  const best = Math.max(0, ...named.map(match => match.length))
+  if (best)
+    return named.filter(match => match.length === best).map(match => match.row)
+  if (express.test(q))
+    return rows.filter(row => row.content.category === 'express')
+  if (canteen.test(q))
+    return rows.filter(row => row.content.category === 'dining' && canteen.test(row.content.name))
+  return []
+}
+
+function relevantEvidence(row: Service, capability: Capability) {
+  const match = capability === 'print' ? /打印|复印|文印|彩印|印制|印刷/ : capability === 'delivery' ? delivery : ordering
+  const { summary, notes, sections = [] } = row.content
+  // A direction to a neighbouring business cannot establish this provider's services.
+  const anotherProvider = /(?:隔壁|对面|旁边|附近|校外|其他|别家|另一家)(?:的|有家|有)?[^，。；\n]{0,8}(?:店|铺|商家|餐厅|食堂|窗口|档口|平台|驿站)/
+  const passages: string[] = []
+  for (const field of [summary, notes]) {
+    let part = ''
+    for (const sentence of field?.match(/[^。\n]+[。\n]*/gu) ?? []) {
+      if (part && /^(?:仅|只[限能可供接]|限[于工作]|最晚|每[份张单]|需[要提]|收费|起送|不[接送提支]|周[一二三四五六日末])/.test(sentence.trimStart()) && !anotherProvider.test(sentence)) {
+        part += sentence
+        continue
+      }
+      if (part)
+        passages.push(part)
+      part = match.test(sentence) && !anotherProvider.test(sentence) ? sentence : ''
+    }
+    if (part)
+      passages.push(part)
+  }
+  for (const section of sections) {
+    if ((match.test(section.title) || match.test(section.text)) && !anotherProvider.test(`${section.title}${section.text}`))
+      passages.push(section.text)
+  }
+  return [...new Set(passages.map(s => s.trim()).filter(Boolean))]
+}
+
+function explain(row: Service, q: string, context: ServiceContext): string {
+  const { capability, subject } = context
+  const label = row.content.name
+  const next = row.content.phone
+    ? `可拨打资料登记的电话 ${row.content.phone}，向${label}确认后再去。`
+    : `可以向${capability === 'print' ? '服务点工作人员' : '食堂档口'}确认。`
+  if (row.content.dataStatus === 'pending' || row.content.dataStatus === 'demo')
+    return `${label}的这份资料${row.content.dataStatus === 'pending' ? '仍待核实' : '为演示资料'}，请先向现场工作人员核实。`
+  if (askContact.test(q))
+    return row.content.phone ? `${label}的联系电话是 ${row.content.phone}。可以直接询问这项服务。` : `${label}的资料没有登记联系电话。${next}`
+  const evidence = relevantEvidence(row, capability)
+  const specs = [...new Set(subject.match(printSpecs) ?? [])]
+  const wantsDorm = /宿舍|寝室|公寓|宿楼|楼[上下]|门口/.test(subject)
+  const shipment = row.content.category === 'express' ? '送件' : '送餐'
+  const topic = capability === 'print' ? `${specs.map(s => s.toUpperCase()).join('、')}打印` : capability === 'delivery' ? `${shipment}${wantsDorm ? '到宿舍' : ''}` : '提前点餐或下单'
+  const missing: string[] = []
+  if (capability === 'print' && evidence.length && !evidence.some(text => /(?:不提供|不支持|没有|暂停|无法)(?:任何|文件|纸质)?(?:打印|文印)|(?:仅|只)(?:支持|提供|能印|能打|可印|可打)[^。，；]{0,8}a[0-6]/i.test(text))) {
+    for (const spec of specs) {
+      if (!evidence.some(text => (capabilityText(text).match(printSpecs) ?? []).some(term => term === spec || (/彩印|彩色/.test(spec) && /彩印|彩色/.test(term)))))
+        missing.push(spec.toUpperCase())
+    }
+  }
+  if (capability === 'delivery' && wantsDorm && evidence.length && !evidence.some(text => /宿[舍楼]|寝室|公寓|生活区|楼[上下]|门口/.test(text)))
+    missing.push('能否送到宿舍')
+  const orderEvidence = capability === 'delivery' && ordering.test(subject) ? relevantEvidence(row, 'order') : []
+  if (capability === 'delivery' && ordering.test(subject) && !orderEvidence.length)
+    missing.push('能否提前下单')
+  if (askPrice.test(q) && !evidence.some(text => /[费钱元价]|起[订送]/.test(text)))
+    missing.push('这项服务的收费或起订条件')
+  if (askTiming.test(q) && !evidence.some(text => /截单|\d+[：:点时分]|分钟|时段|工作日|周末/.test(text)))
+    missing.push('这项服务的时段')
+  if (!evidence.length) {
+    const order = orderEvidence.length ? `关于点餐，资料写道：“${orderEvidence.join('”\n“')}”\n` : ''
+    return `${order}${label}的现有资料没有写明是否提供${topic}。${missing.length ? `关于${missing.join('、')}也没有说明。` : ''}${next}`
+  }
+  const quote = [...evidence, ...orderEvidence]
+  return `${label}的资料写道：“${[...new Set(quote)].join('”\n“')}”${missing.length ? `\n资料没有写明${missing.join('、')}。${next}` : ''}`
+}
+
+export function serviceCapabilityFollowup(q: string, context?: ServiceContext): boolean {
+  if (!context || (/取件|营业|开门|关门|开饭|供餐|早餐|午餐|晚餐/.test(q) && !recognize(q)))
+    return false
+  const selectsVenue = (!context.materialId || /呢[？?。]*$/.test(q)) && (express.test(q) || canteen.test(q))
+  if (!context.materialId && context.capability === 'delivery' && (parcel.test(q) || food.test(q)))
+    return true
+  return verifyAnswer.test(q) || askContact.test(q) || askPrice.test(q) || askTiming.test(q) || !!recognize(q) || selectsVenue
+    || /^那?(?:黑白|彩色|双面|单面|楼下|门口|送上楼|寝室门口|自取)(?:呢|行吗|可以吗)?[？?。]*$/.test(q)
+}
+
+export function asksServiceCapability(q: string, hasPrevious: boolean) {
+  const text = capabilityText(q)
+  return !!recognize(text) && (express.test(text) || canteen.test(text) || hasPrevious || referenceWords.test(text))
+    && /[？?呢吗么嘛]|能不能|可否|行不行/.test(text)
+}
+
+export function serviceCapabilityAnswer(question: string, published: CampusMaterial[], reference: (row: CampusMaterial) => SearchResult | undefined, previousId?: string, previous?: ServiceContext): CampusAnswer | undefined {
+  const q = capabilityText(question)
+  const rows = published.filter((row): row is Service => row.kind === 'service')
+  const anchored = express.test(q) || canteen.test(q)
+  const oldId = previous?.materialId || previousId
+  const old = oldId ? rows.find(row => row.id === oldId && (previous || row.content.category === 'express' || row.content.category === 'dining')) : undefined
+  const named = candidates(q, rows)
+  const direct = recognize(q)
+  const followup = serviceCapabilityFollowup(q, previous)
+  if (!direct && !followup)
+    return
+  if (direct === 'delivery' && parcel.test(q) && !anchored)
+    return { text: '你想核对哪家驿站或快递公司的配送范围？可以告诉我名称。', sources: [], serviceContext: { capability: direct, subject: q } }
+  if (!direct && old && named.some(row => row.id !== old.id) && !/呢[？?。]*$/.test(q))
+    return
+  // A general request for a print shop should still go through directory search.
+  if (/(?:哪里|哪儿|哪家|哪里有|还有哪|换个地方).{0,10}(?:打印|印|能打)|(?:打印|文印)店/.test(q) && !anchored)
+    return
+  if (!anchored && !previous && !referenceWords.test(q) && !old && direct !== 'delivery')
+    return
+  if (direct === 'delivery' && !anchored && !previous && !referenceWords.test(q) && !old && !/[食餐饭菜]|外卖|宿舍|寝室/.test(q))
+    return
+  const capability = direct ?? previous!.capability
+  const sameTopic = previous && previous.capability === capability && !named.some(row => row.id !== oldId)
+  const context: ServiceContext = { capability, subject: sameTopic || !direct ? `${previous!.subject} ${q}`.slice(-200) : q }
+  const venues = named.length || anchored ? named : old ? [old] : []
+  if (venues.length !== 1) {
+    const sources = venues.flatMap(row => reference(row) ?? [])
+    let text: string
+    if (sources.length)
+      text = '你想问哪个服务点？可以补充资料中的名称或校区。'
+    else if (previous?.materialId && !anchored)
+      text = '刚才的服务点已没有可核对的现行资料。请补充服务点名称。'
+    else if (anchored)
+      text = '目前没有查到这个服务点的现行资料，能补充它的名称或校区吗？'
+    else if (capability === 'print')
+      text = '你想问哪家服务点能否打印？可以告诉我名称。'
+    else if (capability === 'order' || food.test(context.subject))
+      text = '你想核对哪家食堂或档口的服务？'
+    else if (parcel.test(context.subject))
+      text = '你指哪个驿站或快递公司？'
+    else
+      text = '你想送的是什么，从哪个服务点送过来？'
+    return { text, sources, serviceContext: context }
+  }
+  const row = venues[0]!
+  const source = reference(row)
+  if (!source)
+    return { text: '暂时无法打开这个服务点的现行资料，请再核对服务点名称。', sources: [], serviceContext: context }
+  return { text: explain(row, q, context), sources: [source], serviceContext: { ...context, materialId: row.id } }
+}

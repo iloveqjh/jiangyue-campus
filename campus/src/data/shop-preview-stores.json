@@ -1,0 +1,39 @@
+[
+  {
+    "id": "shop_campus_demo",
+    "name": "青禾饭铺 · 校内档口",
+    "scope": "campus",
+    "campus": "合成校区",
+    "category": "餐饮",
+    "location": "合成饭堂一层 A 档",
+    "hours": "11:00–19:30",
+    "verifiedAt": "2026-12-02",
+    "materialRefs": [
+      { "kind": "service", "materialId": "material_initial_shop_preview_campus" },
+      { "kind": "nearby", "materialId": "preview_shop_campus_alias" }
+    ]
+  },
+  {
+    "id": "shop_nearby_demo",
+    "name": "青禾饭铺 · 校门分店",
+    "scope": "nearby",
+    "campus": "合成校区",
+    "district": "示例校门商圈",
+    "category": "餐饮",
+    "location": "合成青禾路 8 号",
+    "hours": "11:30–20:00",
+    "verifiedAt": "2026-12-02",
+    "materialRefs": [{ "kind": "nearby", "materialId": "preview_shop_nearby" }]
+  },
+  {
+    "id": "shop_branch_demo",
+    "name": "拾页打印 · 校外店",
+    "scope": "nearby",
+    "campus": "合成校区",
+    "district": "示例校门商圈",
+    "category": "打印",
+    "location": "合成青禾路 16 号",
+    "verifiedAt": "2026-12-02",
+    "materialRefs": []
+  }
+]

@@ -1,0 +1,1348 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>江粤校园 · 逐项验收</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--paper:#f7f6fa;--ink:#251d34;--muted:#665e76;--accent:#56398b;--soft:#ece6f8;--line:#e2dcea;--card:#fff;--success:#096d5c;--hold:#a23a56}
+@media(prefers-color-scheme:dark){:root{--paper:#17131e;--ink:#f4eef8;--muted:#c5bbd3;--accent:#cfb8ff;--soft:#392c51;--line:#40334f;--card:#211b29;--success:#72ddbf;--hold:#ff9ab4}}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(1140px,100%);margin:auto;padding:clamp(16px,4vw,46px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(1.5rem,4vw,2.15rem);letter-spacing:-.04em}h2{font-size:1.45rem}
+.brand{display:block;color:var(--accent);letter-spacing:.16em;font-size:.82rem;font-weight:700}
+p{margin:7px 0 14px}.sub,small{color:var(--muted);font-size:.88rem}
+a{color:var(--accent);text-underline-offset:4px;overflow-wrap:anywhere}
+input,button,select,textarea{font:inherit;border-radius:10px;color:inherit;background:var(--card);border:1px solid var(--line);padding:9px 12px;min-height:44px}
+button,select{cursor:pointer}button:hover,a:hover{filter:brightness(1.12)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input,textarea{width:100%;min-width:0}textarea{resize:vertical}
+button.primary{color:var(--card);background:var(--accent);font-weight:600;border-color:var(--accent)}
+.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.bar{display:grid;grid-template-columns:1fr auto;gap:10px;margin:20px 0}
+progress{width:100%;height:9px;accent-color:var(--accent);border:0;display:block;margin:10px 0}
+.layout{display:grid;grid-template-columns: minmax(260px,32%) 1fr;gap:22px;align-items:start}
+nav{max-height:65vh;overflow:auto;display:grid;gap:3px;padding:4px}nav button{display:flex;text-align:left;justify-content:space-between;align-items:center;background:transparent;border:0;gap:5px}
+nav button span{font-size:.94rem}nav button[aria-current=true]{background:var(--soft);color:var(--accent);font-weight:650}
+small{white-space:nowrap;font-size:.78rem}small[data-state="待修复"]{color:var(--hold)}small[data-state="已通过"]{color:var(--success)}
+section{border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,32px);background:var(--card);min-width:0;overflow-wrap:anywhere}
+.known{background:var(--soft);border-radius:10px;padding:7px 12px}.known summary{color:var(--accent);font-weight:600}.known h3{font-size:.88rem}.known p{font-size:.9rem;margin-bottom:6px}progress::-webkit-progress-bar{background:var(--line);border-radius:8px}progress::-webkit-progress-value{background:var(--accent);border-radius:8px}article{border-block:1px solid var(--line);margin:14px 0;padding:14px 0}
+h3,label{display:block;font-weight:650;font-size:.95rem;margin:8px 0 3px}
+article a{display:inline-block;margin:0 14px 6px 0;font-size:.89rem}
+label[for=note]{margin-top:16px}
+summary{cursor:pointer;color:var(--muted);padding:6px 0}
+footer{font-size:.9rem;margin-top:24px}.status{margin-top:20px;justify-content:space-between}
+#actions{display:flex;gap:7px;flex-wrap:wrap}
+@media(max-width:760px){.layout{grid-template-columns:1fr;gap:12px}nav{max-height:172px}nav button{padding:8px 10px}.bar{margin:12px 0}.row button{flex:1}select{max-width:112px}#actions button{flex:1;font-size:.9rem;padding:7px 6px}.status{align-items:flex-start}}
+</style>
+<main>
+<header><div><span class="brand">江粤校园 / 2.0</span><h1>逐项验收</h1></div><button id="save" class="primary">导出记录</button></header>
+<p class="sub" id="where">本页只记录这次手动检查。记录保存在当前浏览器，请在离开前导出。不要填写个人信息。</p>
+<div class="row status"><strong id="progress" aria-live="polite"></strong><a href="SETUP.md">运行方法</a></div>
+<progress aria-label="通过的模块" id="meter"></progress>
+<div class="bar">
+<input type="search" id="q" aria-label="搜索问题编号、路由和文件" placeholder="搜索编号或模块">
+<select id="filter" aria-label="验收状态"><option>全部</option><option>未验</option><option>已通过</option><option>待修复</option><option>待环境</option></select>
+</div>
+<div class="layout">
+<nav id="list" aria-label="模块列表"></nav>
+<section id="detail" aria-label="验收步骤"></section>
+</div>
+<footer class="row"><a href="../README.md">项目首页</a><a href="PROJECT_MAP.md">源码索引</a><a href="VALIDATION.md">自动测试记录</a><a href="REVIEW.md">复查问题清单</a></footer>
+</main>
+<script id="catalog" type="application/json">
+[
+  {
+    "id": "home",
+    "mode": "本地",
+    "entry": "首页 → 课表卡、最近要做、更多",
+    "step": "把七个常用工具中的一项换成「我的日程」，保存重开，再完成一条日程。",
+    "expect": "重开后顺序保留，首页只出现一条最近事项。完成后收起或顺延，改期后仍能直达原事项。",
+    "code": [
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/index.vue"
+      },
+      {
+        "name": "home-preferences.ts",
+        "path": "campus/src/stores/home-preferences.ts"
+      }
+    ],
+    "checks": [
+      {
+        "name": "home-preferences.test.mjs",
+        "path": "campus/tests/home-preferences.test.mjs"
+      },
+      {
+        "name": "personal-agenda.test.mjs",
+        "path": "campus/tests/personal-agenda.test.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-07",
+        "priority": "P0",
+        "state": "发布前核对",
+        "symptom": "微信构建静态通过。开发者工具上传包体、真实启动、相册、键盘和触控仍需同一提交的设备证据。",
+        "next": "记录实际包体和开关，核对首页到课表、九图重排、助手输入法及设备端冷启动。真实云容量和费用另做小流量阶梯验证。"
+      }
+    ],
+    "title": "首页与快捷入口",
+    "pages": [
+      {
+        "name": "底栏 · 江粤校园",
+        "path": "campus/src/pages/index.vue",
+        "route": "pages/index"
+      }
+    ]
+  },
+  {
+    "id": "student",
+    "mode": "合成教务",
+    "entry": "合成账号演练 → 登录 → 本人课表与学业中心",
+    "step": "用两套虚构身份分别查看课表、考试和成绩，再撤销其中一套资格。",
+    "expect": "本人入口只读当前身份，单独改教室不影响同班同学。撤权后不再显示旧课表或分数。",
+    "code": [
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/account/index.vue"
+      },
+      {
+        "name": "campus-account.ts",
+        "path": "campus/src/stores/campus-account.ts"
+      },
+      {
+        "name": "student-account.js",
+        "path": "campus/cloudfunctions/communityApi/lib/student-account.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "campus-account-page.test.mjs",
+        "path": "campus/tests/campus-account-page.test.mjs"
+      },
+      {
+        "name": "student-account.test.js",
+        "path": "campus/cloudfunctions/communityApi/test/student-account.test.js"
+      },
+      {
+        "name": "verify-academic-synthetic.mjs",
+        "path": "campus/scripts/verify-academic-synthetic.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-05",
+        "priority": "P0",
+        "state": "待授权环境",
+        "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
+        "next": "隔离环境先用两套获准测试身份对本人课表，再改一人、重启、撤权，核对另一人不受影响。未完成前只展示本机课表和明确授权的试点。"
+      },
+      {
+        "id": "JY-14",
+        "state": "本轮已复验",
+        "symptom": "工程移入 campus/ 后，原清点脚本默认从 Git 根路径找页面，资料目录边界也可能漏掉同级工具。",
+        "next": "清点时读取仓库前缀，资料目录检查覆盖整个公开仓库。用目录用例验证同级目录与链接，克隆后用 pnpm inventory --verify 核对原始字节。"
+      },
+      {
+        "id": "JY-15",
+        "state": "本轮已复验",
+        "symptom": "生成教务样表依赖专用组件和工作区目录，外部机器难以直接复现。",
+        "next": "换用标准脚本和锁定版本的 XLS 读写库。五份虚构样表可再生，回读 16/16，通过工具说明复验。"
+      }
+    ],
+    "title": "学生账号与教务",
+    "pages": [
+      {
+        "name": "江粤校园账号",
+        "path": "campus/src/pages/account/index.vue",
+        "route": "pages/account/index"
+      },
+      {
+        "name": "学生账号管理",
+        "path": "campus/src/pages/account/manage.vue",
+        "route": "pages/account/manage"
+      },
+      {
+        "name": "学业中心",
+        "path": "campus/src/pages/academic/index.vue",
+        "route": "pages/academic/index"
+      },
+      {
+        "name": "学生认证",
+        "path": "campus/src/pages/academic/identity.vue",
+        "route": "pages/academic/identity"
+      },
+      {
+        "name": "考试安排",
+        "path": "campus/src/pages/academic/exams.vue",
+        "route": "pages/academic/exams"
+      },
+      {
+        "name": "考试成绩",
+        "path": "campus/src/pages/academic/grades.vue",
+        "route": "pages/academic/grades"
+      }
+    ]
+  },
+  {
+    "id": "timetable",
+    "mode": "本地",
+    "entry": "首页 → 课表 → 某日课程 → 调整本次",
+    "step": "仅移动一节，再停一次、撤销，检查首页下一节及相邻周。",
+    "expect": "首页与周表同时更新，临时变更不改模板，不牵连同名课或另一周。预填需本人确认。",
+    "code": [
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/timetable/index.vue"
+      },
+      {
+        "name": "occurrence-edit.vue",
+        "path": "campus/src/pages/timetable/occurrence-edit.vue"
+      },
+      {
+        "name": "timetable.ts",
+        "path": "campus/src/stores/timetable.ts"
+      }
+    ],
+    "checks": [
+      {
+        "name": "course-detail-occurrence.test.mjs",
+        "path": "campus/tests/course-detail-occurrence.test.mjs"
+      },
+      {
+        "name": "unified-personal-timetable.test.mjs",
+        "path": "campus/tests/unified-personal-timetable.test.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-05",
+        "priority": "P0",
+        "state": "待授权环境",
+        "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
+        "next": "隔离环境先用两套获准测试身份对本人课表，再改一人、重启、撤权，核对另一人不受影响。未完成前只展示本机课表和明确授权的试点。"
+      },
+      {
+        "id": "JY-07",
+        "priority": "P0",
+        "state": "发布前核对",
+        "symptom": "微信构建静态通过。开发者工具上传包体、真实启动、相册、键盘和触控仍需同一提交的设备证据。",
+        "next": "记录实际包体和开关，核对首页到课表、九图重排、助手输入法及设备端冷启动。真实云容量和费用另做小流量阶梯验证。"
+      },
+      {
+        "id": "JY-15",
+        "state": "本轮已复验",
+        "symptom": "生成教务样表依赖专用组件和工作区目录，外部机器难以直接复现。",
+        "next": "换用标准脚本和锁定版本的 XLS 读写库。五份虚构样表可再生，回读 16/16，通过工具说明复验。"
+      }
+    ],
+    "title": "课表与调停",
+    "pages": [
+      {
+        "name": "我的课表",
+        "path": "campus/src/pages/timetable/index.vue",
+        "route": "pages/timetable/index"
+      },
+      {
+        "name": "编辑课程",
+        "path": "campus/src/pages/timetable/course-edit.vue",
+        "route": "pages/timetable/course-edit"
+      },
+      {
+        "name": "调整本次课程",
+        "path": "campus/src/pages/timetable/occurrence-edit.vue",
+        "route": "pages/timetable/occurrence-edit"
+      },
+      {
+        "name": "我的课表",
+        "path": "campus/src/pages/academic/timetable.vue",
+        "route": "pages/academic/timetable"
+      }
+    ]
+  },
+  {
+    "id": "agenda",
+    "mode": "本地",
+    "entry": "首页 → 校历、每日签到，或我的 → 我的日程",
+    "step": "从十二月点元旦进当天日程，返回原月，改期或完成事项。",
+    "expect": "跨年选日和返回位置正确。重复签到不累计，修改日程后首页能跟着更新。",
+    "code": [
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/calendar/index.vue"
+      },
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/agenda/index.vue"
+      },
+      {
+        "name": "spark.vue",
+        "path": "campus/src/pages/academic/spark.vue"
+      }
+    ],
+    "checks": [
+      {
+        "name": "personal-agenda.test.mjs",
+        "path": "campus/tests/personal-agenda.test.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-02",
+        "priority": "P1",
+        "state": "留待设备复验",
+        "symptom": "历史反馈中，iPhone 可以写入日历，Android 再试仍未写入。浏览器不能复现原生授权。入口为「我的 → 我的日程 → 手机日历」。",
+        "next": "保留应用内日程。恢复专项时分别记录机型、系统和微信版本、权限返回、系统是否新增事件、是否按时提醒。单独写入成功不足以关闭整项。"
+      }
+    ],
+    "title": "校历、日程与签到",
+    "pages": [
+      {
+        "name": "校历",
+        "path": "campus/src/pages/calendar/index.vue",
+        "route": "pages/calendar/index"
+      },
+      {
+        "name": "我的日程",
+        "path": "campus/src/pages/agenda/index.vue",
+        "route": "pages/agenda/index"
+      },
+      {
+        "name": "校园火花",
+        "path": "campus/src/pages/academic/spark.vue",
+        "route": "pages/academic/spark"
+      }
+    ]
+  },
+  {
+    "id": "time",
+    "mode": "本地",
+    "entry": "课表 → 查共同空档，或发布活动 → 邀同学填报",
+    "step": "先看连续时段，展开后选一小时，查教室再返回。",
+    "expect": "先列连续空档，再展开候选起点。缺少班组资料时应明确提示，不能把空白当成有空。",
+    "code": [
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/availability/index.vue"
+      },
+      {
+        "name": "slots.ts",
+        "path": "campus/src/pages/availability/slots.ts"
+      },
+      {
+        "name": "VotePanel.vue",
+        "path": "campus/src/pages/availability/VotePanel.vue"
+      },
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/rooms/index.vue"
+      }
+    ],
+    "checks": [
+      {
+        "name": "availability-planning.test.mjs",
+        "path": "campus/tests/availability-planning.test.mjs"
+      },
+      {
+        "name": "compare-time.mjs",
+        "path": "tools/compare-time.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-05",
+        "priority": "P0",
+        "state": "待授权环境",
+        "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
+        "next": "隔离环境先用两套获准测试身份对本人课表，再改一人、重启、撤权，核对另一人不受影响。未完成前只展示本机课表和明确授权的试点。"
+      }
+    ],
+    "title": "共同空档与教室",
+    "pages": [
+      {
+        "name": "空教室",
+        "path": "campus/src/pages/rooms/index.vue",
+        "route": "pages/rooms/index"
+      },
+      {
+        "name": "共同空档",
+        "path": "campus/src/pages/availability/index.vue",
+        "route": "pages/availability/index"
+      }
+    ]
+  },
+  {
+    "id": "wall",
+    "mode": "本地",
+    "entry": "发布 → 动态、求助、失物、任务、活动 → 校园",
+    "step": "发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。",
+    "expect": "发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。",
+    "code": [
+      {
+        "name": "campus.vue",
+        "path": "campus/src/pages/campus.vue"
+      },
+      {
+        "name": "CommunityComposer.vue",
+        "path": "campus/src/components/CommunityComposer.vue"
+      },
+      {
+        "name": "post-detail.vue",
+        "path": "campus/src/pages/community/post-detail.vue"
+      }
+    ],
+    "checks": [
+      {
+        "name": "community-media-editor.test.mjs",
+        "path": "campus/tests/community-media-editor.test.mjs"
+      },
+      {
+        "name": "wall-student-journeys.test.mjs",
+        "path": "campus/tests/wall-student-journeys.test.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-04",
+        "priority": "P1",
+        "state": "待实测",
+        "symptom": "校园墙同一旧帖的首次开图曾偏慢。本机图片和页面检查不包含真实网络或对象存储耗时。",
+        "next": "同一设备、同一旧图分开记录无记录首次、已缓存首次及回看。记录列表返回、首张缩略图、清晰图就绪、点开与滑动情况。不要用预热数据替代冷读。"
+      },
+      {
+        "id": "JY-07",
+        "priority": "P0",
+        "state": "发布前核对",
+        "symptom": "微信构建静态通过。开发者工具上传包体、真实启动、相册、键盘和触控仍需同一提交的设备证据。",
+        "next": "记录实际包体和开关，核对首页到课表、九图重排、助手输入法及设备端冷启动。真实云容量和费用另做小流量阶梯验证。"
+      }
+    ],
+    "title": "校园、发布与评论",
+    "pages": [
+      {
+        "name": "底栏 · 校园",
+        "path": "campus/src/pages/campus.vue",
+        "route": "pages/campus"
+      },
+      {
+        "name": "底栏 · 发布",
+        "path": "campus/src/pages/publish.vue",
+        "route": "pages/publish"
+      },
+      {
+        "name": "帖子详情",
+        "path": "campus/src/pages/community/post-detail.vue",
+        "route": "pages/community/post-detail"
+      },
+      {
+        "name": "相关讨论",
+        "path": "campus/src/pages/community/context.vue",
+        "route": "pages/community/context"
+      },
+      {
+        "name": "编辑帖子",
+        "path": "campus/src/pages/community/post-edit.vue",
+        "route": "pages/community/post-edit"
+      }
+    ]
+  },
+  {
+    "id": "rules",
+    "mode": "按开关",
+    "entry": "帖子详情 → 更多，或我的 → 我的任务、回收站",
+    "step": "重开帖子管理和举报，取消一条任务。试点开启时再做归档、回收、恢复。",
+    "expect": "二级操作能正常选中。状态变化在详情和列表一致，回收后旧入口不展示已撤下内容。",
+    "code": [
+      {
+        "name": "TaskPanel.vue",
+        "path": "campus/src/pages/community/components/TaskPanel.vue"
+      },
+      {
+        "name": "moderation.vue",
+        "path": "campus/src/pages/community/moderation.vue"
+      },
+      {
+        "name": "recycle.js",
+        "path": "campus/cloudfunctions/communityApi/lib/recycle.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "task-panel-privacy.test.mjs",
+        "path": "campus/tests/task-panel-privacy.test.mjs"
+      },
+      {
+        "name": "community-lifecycle.test.mjs",
+        "path": "campus/tests/community-lifecycle.test.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-06",
+        "priority": "P0",
+        "state": "待隔离云复验",
+        "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
+        "next": "按云端准备用投稿者、其他同学、审核员逐个核对可见性。检查退回、下架、重试和消息定位。平台推送与站内红点分开验。"
+      }
+    ],
+    "title": "任务、举报与回收",
+    "pages": [
+      {
+        "name": "我的任务",
+        "path": "campus/src/pages/community/my-tasks.vue",
+        "route": "pages/community/my-tasks"
+      },
+      {
+        "name": "我的回收站",
+        "path": "campus/src/pages/community/recycle.vue",
+        "route": "pages/community/recycle"
+      },
+      {
+        "name": "举报处理",
+        "path": "campus/src/pages/community/moderation.vue",
+        "route": "pages/community/moderation"
+      }
+    ]
+  },
+  {
+    "id": "profile",
+    "mode": "本地",
+    "entry": "我的 → 完善资料、我的内容、数据与隐私",
+    "step": "编辑头像和昵称，进本人内容。只用测试身份检查取消、删除、重开和重新开通。",
+    "expect": "取消编辑保留原头像和昵称。未确认的删除不生效，另一个账号读取不到原用户资料。",
+    "code": [
+      {
+        "name": "profile.vue",
+        "path": "campus/src/pages/profile.vue"
+      },
+      {
+        "name": "data.vue",
+        "path": "campus/src/pages/profile/data.vue"
+      },
+      {
+        "name": "privacy.js",
+        "path": "campus/cloudfunctions/communityApi/lib/privacy.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "community-required-profile-page.test.mjs",
+        "path": "campus/tests/community-required-profile-page.test.mjs"
+      },
+      {
+        "name": "privacy.test.js",
+        "path": "campus/cloudfunctions/communityApi/test/privacy.test.js"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-05",
+        "priority": "P0",
+        "state": "待授权环境",
+        "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
+        "next": "隔离环境先用两套获准测试身份对本人课表，再改一人、重启、撤权，核对另一人不受影响。未完成前只展示本机课表和明确授权的试点。"
+      },
+      {
+        "id": "JY-06",
+        "priority": "P0",
+        "state": "待隔离云复验",
+        "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
+        "next": "按云端准备用投稿者、其他同学、审核员逐个核对可见性。检查退回、下架、重试和消息定位。平台推送与站内红点分开验。"
+      }
+    ],
+    "title": "个人中心与隐私",
+    "pages": [
+      {
+        "name": "底栏 · 我的",
+        "path": "campus/src/pages/profile.vue",
+        "route": "pages/profile"
+      },
+      {
+        "name": "编辑资料",
+        "path": "campus/src/pages/profile/edit.vue",
+        "route": "pages/profile/edit"
+      },
+      {
+        "name": "我的内容",
+        "path": "campus/src/pages/profile/content.vue",
+        "route": "pages/profile/content"
+      },
+      {
+        "name": "我的社区数据",
+        "path": "campus/src/pages/profile/data.vue",
+        "route": "pages/profile/data"
+      }
+    ]
+  },
+  {
+    "id": "inbox",
+    "mode": "模拟后端",
+    "entry": "我的 → 意见反馈、我的消息",
+    "step": "同学甲带截图反馈，维护者回复。由红点进原单，再用同学乙打开同一编号。",
+    "expect": "作者看得到回复并回到原单，已读提示随之更新。其他同学看不到反馈和截图。",
+    "code": [
+      {
+        "name": "messages.vue",
+        "path": "campus/src/pages/messages.vue"
+      },
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/feedback/index.vue"
+      },
+      {
+        "name": "product-feedback.js",
+        "path": "campus/cloudfunctions/communityApi/lib/product-feedback.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "product-feedback-retry.test.mjs",
+        "path": "campus/tests/product-feedback-retry.test.mjs"
+      },
+      {
+        "name": "product-feedback-integration.test.js",
+        "path": "campus/cloudfunctions/communityApi/test/product-feedback-integration.test.js"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-06",
+        "priority": "P0",
+        "state": "待隔离云复验",
+        "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
+        "next": "按云端准备用投稿者、其他同学、审核员逐个核对可见性。检查退回、下架、重试和消息定位。平台推送与站内红点分开验。"
+      }
+    ],
+    "title": "消息与意见反馈",
+    "pages": [
+      {
+        "name": "消息",
+        "path": "campus/src/pages/messages.vue",
+        "route": "pages/messages"
+      },
+      {
+        "name": "意见反馈",
+        "path": "campus/src/pages/feedback/index.vue",
+        "route": "pages/feedback/index"
+      }
+    ]
+  },
+  {
+    "id": "services",
+    "mode": "资料演示",
+    "entry": "首页 → 校园服务、学生事务、江粤周边",
+    "step": "看 907 候车图示，关图返回。另开资料演示，在江粤周边给校园书屋评价，换人查看，再由作者撤回。",
+    "expect": "图示可退出，列表定位保留。书屋评价跨刷新可见，只有原作者能撤回自己的评价。",
+    "code": [
+      {
+        "name": "ShopReviews.vue",
+        "path": "campus/src/pages/nearby/ShopReviews.vue"
+      },
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/services/index.vue"
+      },
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/student-affairs/index.vue"
+      },
+      {
+        "name": "detail.vue",
+        "path": "campus/src/pages/nearby/detail.vue"
+      }
+    ],
+    "checks": [
+      {
+        "name": "campus-services.test.mjs",
+        "path": "campus/tests/campus-services.test.mjs"
+      },
+      {
+        "name": "nearby.test.mjs",
+        "path": "campus/tests/nearby.test.mjs"
+      },
+      {
+        "name": "verify-h5-routes.cjs",
+        "path": "campus/scripts/verify-h5-routes.cjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-10",
+        "state": "本轮已复验",
+        "symptom": "公开版首轮应用测试有 5 项失败。907 的两项缺少原照片，另三项在替换资料时丢了校区范围。",
+        "next": "用三张自制候车示意图替代原照片，保留范围字段，验证校园资料和小粤。全部应用用例已通过。"
+      },
+      {
+        "id": "JY-11",
+        "state": "本轮已复验",
+        "symptom": "移除真实电话后，客服问答测试仍期待原文出现电话。",
+        "next": "公开资料不带真号码。分别覆盖无号码提示和只在模拟器内注入的测试号码。微信编译请求复验通过，未拨打真实电话。"
+      },
+      {
+        "id": "JY-13",
+        "state": "本轮已复验",
+        "symptom": "资料演示与独立店铺预览同时开启后，静态页面检查 196/196 报缺少 /__shops/api。原因是纯静态检查没有启动店铺服务。",
+        "next": "分开构建。资料演示 196/196 通过，独立店铺配套本机服务 6 组通过。详见启动和复验方式。"
+      }
+    ],
+    "title": "服务、事务与周边",
+    "pages": [
+      {
+        "name": "校园服务",
+        "path": "campus/src/pages/services/index.vue",
+        "route": "pages/services/index"
+      },
+      {
+        "name": "服务详情",
+        "path": "campus/src/pages/services/detail.vue",
+        "route": "pages/services/detail"
+      },
+      {
+        "name": "学生事务",
+        "path": "campus/src/pages/student-affairs/index.vue",
+        "route": "pages/student-affairs/index"
+      },
+      {
+        "name": "事务详情",
+        "path": "campus/src/pages/student-affairs/detail.vue",
+        "route": "pages/student-affairs/detail"
+      },
+      {
+        "name": "江粤周边",
+        "path": "campus/src/pages/nearby/index.vue",
+        "route": "pages/nearby/index"
+      },
+      {
+        "name": "周边详情",
+        "path": "campus/src/pages/nearby/detail.vue",
+        "route": "pages/nearby/detail"
+      }
+    ]
+  },
+  {
+    "id": "courses",
+    "mode": "本地",
+    "entry": "首页 → 学习资源 → 搜高数",
+    "step": "进入课程资料后回目录，再切换学校课程和关键词。",
+    "expect": "别名可检索，回退保留关键词，点击来源进入正确条目。待审核内容不出现在公开结果。",
+    "code": [
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/course-resources/index.vue"
+      },
+      {
+        "name": "course-resources.ts",
+        "path": "campus/src/data/course-resources.ts"
+      },
+      {
+        "name": "course-resource-catalog.js",
+        "path": "campus/cloudfunctions/communityApi/lib/course-resource-catalog.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "course-resource-pages.test.mjs",
+        "path": "campus/tests/course-resource-pages.test.mjs"
+      },
+      {
+        "name": "course-resources.test.mjs",
+        "path": "campus/tests/course-resources.test.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-17",
+        "state": "本轮已复验",
+        "symptom": "截图脚本点击「学习资源」内部文字被外层按钮接收。",
+        "next": "按可访问名称定位真实按钮。重跑「首页 → 学习资源 → 高数 → 原资料」通过，未修改产品的点击区域。"
+      }
+    ],
+    "title": "学习资源",
+    "pages": [
+      {
+        "name": "学习资源",
+        "path": "campus/src/pages/course-resources/index.vue",
+        "route": "pages/course-resources/index"
+      }
+    ]
+  },
+  {
+    "id": "materials",
+    "mode": "资料演示",
+    "entry": "目录 → 推荐资料 → 我的投稿，维护者 → 待审核推荐",
+    "step": "先试缺公开来源的学习资料，再试无官网地点。核对后再决定是否一同公开照片。",
+    "expect": "比赛、资源与地点使用各自字段。待审照片限投稿者和审核者，发布后可见，撤回后不可见。",
+    "code": [
+      {
+        "name": "propose.vue",
+        "path": "campus/src/pages/materials/propose.vue"
+      },
+      {
+        "name": "manage.vue",
+        "path": "campus/src/pages/materials/manage.vue"
+      },
+      {
+        "name": "material-proposals.js",
+        "path": "campus/cloudfunctions/communityApi/lib/material-proposals.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "material-proposal-pages.test.mjs",
+        "path": "campus/tests/material-proposal-pages.test.mjs"
+      },
+      {
+        "name": "material-proposals.test.js",
+        "path": "campus/cloudfunctions/communityApi/test/material-proposals.test.js"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-06",
+        "priority": "P0",
+        "state": "待隔离云复验",
+        "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
+        "next": "按云端准备用投稿者、其他同学、审核员逐个核对可见性。检查退回、下架、重试和消息定位。平台推送与站内红点分开验。"
+      }
+    ],
+    "title": "资料收录与审核",
+    "pages": [
+      {
+        "name": "资料维护",
+        "path": "campus/src/pages/materials/manage.vue",
+        "route": "pages/materials/manage"
+      },
+      {
+        "name": "私密资料纠错",
+        "path": "campus/src/pages/materials/feedback.vue",
+        "route": "pages/materials/feedback"
+      },
+      {
+        "name": "推荐资料",
+        "path": "campus/src/pages/materials/propose.vue",
+        "route": "pages/materials/propose"
+      },
+      {
+        "name": "写评论",
+        "path": "campus/src/pages/materials/discuss.vue",
+        "route": "pages/materials/discuss"
+      }
+    ]
+  },
+  {
+    "id": "shops",
+    "mode": "店铺预览",
+    "entry": "独立店铺预览服务 → 门店详情 → 写评价、我的评价、评价处理",
+    "step": "检查旧链接、照片顺序、撤评后分数、消息定位和列表翻页。",
+    "expect": "无效入口有结束状态，翻页失败保留已加载数据，撤回评价后评分与消息对应正确。",
+    "code": [
+      {
+        "name": "detail.vue",
+        "path": "campus/src/pages/shops/detail.vue"
+      },
+      {
+        "name": "manage.vue",
+        "path": "campus/src/pages/shops/manage.vue"
+      },
+      {
+        "name": "shops.js",
+        "path": "campus/cloudfunctions/communityApi/lib/shops.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "shops.test.js",
+        "path": "campus/cloudfunctions/communityApi/test/shops.test.js"
+      },
+      {
+        "name": "verify-shops-preview.cjs",
+        "path": "campus/scripts/verify-shops-preview.cjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-06",
+        "priority": "P0",
+        "state": "待隔离云复验",
+        "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
+        "next": "按云端准备用投稿者、其他同学、审核员逐个核对可见性。检查退回、下架、重试和消息定位。平台推送与站内红点分开验。"
+      },
+      {
+        "id": "JY-13",
+        "state": "本轮已复验",
+        "symptom": "资料演示与独立店铺预览同时开启后，静态页面检查 196/196 报缺少 /__shops/api。原因是纯静态检查没有启动店铺服务。",
+        "next": "分开构建。资料演示 196/196 通过，独立店铺配套本机服务 6 组通过。详见启动和复验方式。"
+      }
+    ],
+    "title": "店铺与评价",
+    "pages": [
+      {
+        "name": "校园探店",
+        "path": "campus/src/pages/shops/index.vue",
+        "route": "pages/shops/index"
+      },
+      {
+        "name": "门店详情",
+        "path": "campus/src/pages/shops/detail.vue",
+        "route": "pages/shops/detail"
+      },
+      {
+        "name": "我的评价",
+        "path": "campus/src/pages/shops/mine.vue",
+        "route": "pages/shops/mine"
+      },
+      {
+        "name": "评价处理",
+        "path": "campus/src/pages/shops/manage.vue",
+        "route": "pages/shops/manage"
+      }
+    ]
+  },
+  {
+    "id": "assistant",
+    "mode": "本地",
+    "entry": "助手 → 查询或提问 → 来源，或助手动作",
+    "step": "问 907 候车点并打开原资料。试慢加载、连续点击、通知草稿和返回。",
+    "expect": "候车点能回到原资料。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
+    "code": [
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/assistant/index.vue"
+      },
+      {
+        "name": "agent.ts",
+        "path": "campus/src/pages/assistant/agent.ts"
+      },
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/assistant-motion/index.vue"
+      },
+      {
+        "name": "campus-agent.js",
+        "path": "campus/cloudfunctions/communityApi/lib/campus-agent.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "assistant-request-scope.test.mjs",
+        "path": "campus/tests/assistant-request-scope.test.mjs"
+      },
+      {
+        "name": "assistant-cloud-reading.test.mjs",
+        "path": "campus/tests/assistant-cloud-reading.test.mjs"
+      },
+      {
+        "name": "evaluate-assistant-live.mjs",
+        "path": "campus/scripts/evaluate-assistant-live.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-01",
+        "priority": "P1",
+        "state": "已复现，待修",
+        "symptom": "三轮问答的第二轮说「西区那个呢」。模拟模型路径能选中西区。单独看同轮的 localText，纯本地检索仍可能得到未找到。当前本地多轮规则匹配带「校区」的选择，短称缺少这个字。",
+        "next": "给本地路径补「西区」「西区那个呢」「西校区」、同区多处和撤回一条候选的测试。只在上一轮候选中选取，无法唯一匹配就继续澄清。纯本地与模拟模型分别复验。"
+      },
+      {
+        "id": "JY-03",
+        "priority": "P1",
+        "state": "已调整，待真机确认",
+        "symptom": "小粤动作曾出现下缘错位和移动时变糊。深浅色页面能打开，静态截图无法证明播放过程中对齐。",
+        "next": "在实际微信包点「助手动作」，对照待机、查资料、开始回应与停下后的轮廓。录屏逐帧检查下缘、分辨率与切换延迟。"
+      },
+      {
+        "id": "JY-10",
+        "state": "本轮已复验",
+        "symptom": "公开版首轮应用测试有 5 项失败。907 的两项缺少原照片，另三项在替换资料时丢了校区范围。",
+        "next": "用三张自制候车示意图替代原照片，保留范围字段，验证校园资料和小粤。全部应用用例已通过。"
+      },
+      {
+        "id": "JY-11",
+        "state": "本轮已复验",
+        "symptom": "移除真实电话后，客服问答测试仍期待原文出现电话。",
+        "next": "公开资料不带真号码。分别覆盖无号码提示和只在模拟器内注入的测试号码。微信编译请求复验通过，未拨打真实电话。"
+      },
+      {
+        "id": "JY-12",
+        "state": "本轮已复验",
+        "symptom": "助手评测依赖工作机外部文件，旧调用未传本地命中标识。初跑 0/3，传入标识后 2/3。",
+        "next": "随库提供五条虚构资料，对齐页面参数，再补有上下文时的短追问。增加回归测试。最终模拟模型 3/3，外部请求 0。纯本地另见 JY-01。"
+      },
+      {
+        "id": "JY-16",
+        "state": "本轮已复验",
+        "symptom": "短追问规则初稿有两个多余正则分组，整库 lint 阻止通过。",
+        "next": "去除分组并重跑类型、lint、测试及微信构建。未调整检查等级。"
+      }
+    ],
+    "title": "小粤、查询与动效",
+    "pages": [
+      {
+        "name": "底栏 · 小粤",
+        "path": "campus/src/pages/assistant/index.vue",
+        "route": "pages/assistant/index"
+      },
+      {
+        "name": "校园查询",
+        "path": "campus/src/pages/assistant/query.vue",
+        "route": "pages/assistant/query"
+      },
+      {
+        "name": "小粤动作",
+        "path": "campus/src/pages/assistant-motion/index.vue",
+        "route": "pages/assistant-motion/index"
+      },
+      {
+        "name": "查校园资料",
+        "path": "campus/src/pages/search/index.vue",
+        "route": "pages/search/index"
+      }
+    ]
+  },
+  {
+    "id": "media",
+    "mode": "模拟后端",
+    "entry": "校园墙九图、投稿、评价、反馈截图",
+    "step": "检查删除后旧入口，重复提交与照片归属，再区分缩略图和清晰图的耗时。",
+    "expect": "缩略图和大图各按自身权限读取。重试不重复绑定，撤下后旧引用不能继续取得图片。",
+    "code": [
+      {
+        "name": "PostMediaGallery.vue",
+        "path": "campus/src/components/media/PostMediaGallery.vue"
+      },
+      {
+        "name": "upload.ts",
+        "path": "campus/src/services/media/upload.ts"
+      },
+      {
+        "name": "runtime.js",
+        "path": "campus/cloudfunctions/communityApi/lib/media/runtime.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "media-cloud.test.mjs",
+        "path": "campus/tests/media-cloud.test.mjs"
+      },
+      {
+        "name": "media-runtime.test.js",
+        "path": "campus/cloudfunctions/communityApi/test/media-runtime.test.js"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-04",
+        "priority": "P1",
+        "state": "待实测",
+        "symptom": "校园墙同一旧帖的首次开图曾偏慢。本机图片和页面检查不包含真实网络或对象存储耗时。",
+        "next": "同一设备、同一旧图分开记录无记录首次、已缓存首次及回看。记录列表返回、首张缩略图、清晰图就绪、点开与滑动情况。不要用预热数据替代冷读。"
+      },
+      {
+        "id": "JY-06",
+        "priority": "P0",
+        "state": "待隔离云复验",
+        "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
+        "next": "按云端准备用投稿者、其他同学、审核员逐个核对可见性。检查退回、下架、重试和消息定位。平台推送与站内红点分开验。"
+      }
+    ],
+    "title": "图片与存储",
+    "pages": []
+  },
+  {
+    "id": "shared",
+    "mode": "模拟后端",
+    "entry": "应用入口 → 存储与路由 → 云函数分发",
+    "step": "用隔离身份检查切号、过期回包、权限、重试不重复写和存储一致性。",
+    "expect": "不同身份的状态互不覆盖，较早的响应不能覆盖新会话。重复请求不产生第二条写入。",
+    "code": [
+      {
+        "name": "App.vue",
+        "path": "campus/src/App.vue"
+      },
+      {
+        "name": "runtime.ts",
+        "path": "campus/src/repositories/community/runtime.ts"
+      },
+      {
+        "name": "api.js",
+        "path": "campus/cloudfunctions/communityApi/lib/api.js"
+      }
+    ],
+    "checks": [
+      {
+        "name": "student-account.test.js",
+        "path": "campus/cloudfunctions/communityApi/test/student-account.test.js"
+      },
+      {
+        "name": "verify-student-isolation.mjs",
+        "path": "campus/scripts/verify-student-isolation.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-05",
+        "priority": "P0",
+        "state": "待授权环境",
+        "symptom": "学生登录、调课、切号、撤权已有模拟结果，无法据此判断某所学校是否提供最新学期、完整科目与逐人有效资格。",
+        "next": "隔离环境先用两套获准测试身份对本人课表，再改一人、重启、撤权，核对另一人不受影响。未完成前只展示本机课表和明确授权的试点。"
+      },
+      {
+        "id": "JY-06",
+        "priority": "P0",
+        "state": "待隔离云复验",
+        "symptom": "意见反馈的截图、推荐照片、评价图片、站内消息已做本机测试。真实存储规则、审核回调、撤回后旧地址失效和平台通知未在本公开工程验收。",
+        "next": "按云端准备用投稿者、其他同学、审核员逐个核对可见性。检查退回、下架、重试和消息定位。平台推送与站内红点分开验。"
+      },
+      {
+        "id": "JY-08",
+        "priority": "P2",
+        "state": "待定位",
+        "symptom": "pnpm test:app 出现 Vue 生命周期、原生组件解析和额外属性警告。测试仍然通过。",
+        "next": "从首个告警对应的用例入手，区分测试挂载、组件替身和实际页面行为。补齐测试上下文或修复组件，复跑同一用例与编译页。不能靠屏蔽日志关闭。"
+      }
+    ],
+    "title": "应用与云端公共层",
+    "pages": []
+  },
+  {
+    "id": "delivery",
+    "mode": "工程",
+    "entry": "仓库根目录 → campus → pnpm verify",
+    "step": "在全新目录安装锁定依赖并执行验证，在 Git 克隆中另跑 pnpm inventory --verify。",
+    "expect": "安装可复现，应用测试、云函数测试、微信编译、静态检查和编译后请求都通过。",
+    "code": [
+      {
+        "name": "package.json",
+        "path": "campus/package.json"
+      },
+      {
+        "name": "acceptance-inventory.mjs",
+        "path": "campus/scripts/acceptance-inventory.mjs"
+      },
+      {
+        "name": "verify-weixin-quality.mjs",
+        "path": "campus/scripts/verify-weixin-quality.mjs"
+      }
+    ],
+    "checks": [
+      {
+        "name": "acceptance-inventory.test.mjs",
+        "path": "campus/tests/acceptance-inventory.test.mjs"
+      },
+      {
+        "name": "verify-weixin-cloud-build.mjs",
+        "path": "campus/scripts/verify-weixin-cloud-build.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-07",
+        "priority": "P0",
+        "state": "发布前核对",
+        "symptom": "微信构建静态通过。开发者工具上传包体、真实启动、相册、键盘和触控仍需同一提交的设备证据。",
+        "next": "记录实际包体和开关，核对首页到课表、九图重排、助手输入法及设备端冷启动。真实云容量和费用另做小流量阶梯验证。"
+      },
+      {
+        "id": "JY-08",
+        "priority": "P2",
+        "state": "待定位",
+        "symptom": "pnpm test:app 出现 Vue 生命周期、原生组件解析和额外属性警告。测试仍然通过。",
+        "next": "从首个告警对应的用例入手，区分测试挂载、组件替身和实际页面行为。补齐测试上下文或修复组件，复跑同一用例与编译页。不能靠屏蔽日志关闭。"
+      },
+      {
+        "id": "JY-09",
+        "priority": "P2",
+        "state": "待维护",
+        "symptom": "构建日志出现 Sass legacy-js-api 弃用提示。当前锁定依赖可完成构建。",
+        "next": "先查是哪个编译插件在调用旧接口，在独立分支调整。复跑 H5、微信编译、样式对比和包体检查，再考虑更新锁文件。"
+      },
+      {
+        "id": "JY-14",
+        "state": "本轮已复验",
+        "symptom": "工程移入 campus/ 后，原清点脚本默认从 Git 根路径找页面，资料目录边界也可能漏掉同级工具。",
+        "next": "清点时读取仓库前缀，资料目录检查覆盖整个公开仓库。用目录用例验证同级目录与链接，克隆后用 pnpm inventory --verify 核对原始字节。"
+      },
+      {
+        "id": "JY-15",
+        "state": "本轮已复验",
+        "symptom": "生成教务样表依赖专用组件和工作区目录，外部机器难以直接复现。",
+        "next": "换用标准脚本和锁定版本的 XLS 读写库。五份虚构样表可再生，回读 16/16，通过工具说明复验。"
+      },
+      {
+        "id": "JY-16",
+        "state": "本轮已复验",
+        "symptom": "短追问规则初稿有两个多余正则分组，整库 lint 阻止通过。",
+        "next": "去除分组并重跑类型、lint、测试及微信构建。未调整检查等级。"
+      }
+    ],
+    "title": "构建、验收与交付",
+    "pages": []
+  },
+  {
+    "id": "history",
+    "mode": "工程",
+    "entry": "README → AI 导读 → 工作日志 → 复验记录",
+    "step": "选一条产品描述，沿链接检查实现和测试，再运行对应命令。",
+    "expect": "README、AI 导读、页面索引和复验记录能互相查证。每个数值说明版本、配置和测试边界。",
+    "code": [
+      {
+        "name": "README.md",
+        "path": "README.md"
+      },
+      {
+        "name": "AI_CONTEXT.md",
+        "path": "AI_CONTEXT.md"
+      },
+      {
+        "name": "WORKLOG.md",
+        "path": "docs/WORKLOG.md"
+      },
+      {
+        "name": "VALIDATION.md",
+        "path": "docs/VALIDATION.md"
+      }
+    ],
+    "checks": [
+      {
+        "name": "project-map.mjs",
+        "path": "tools/project-map.mjs"
+      },
+      {
+        "name": "check-open.mjs",
+        "path": "tools/check-open.mjs"
+      }
+    ],
+    "review": [
+      {
+        "id": "JY-14",
+        "state": "本轮已复验",
+        "symptom": "工程移入 campus/ 后，原清点脚本默认从 Git 根路径找页面，资料目录边界也可能漏掉同级工具。",
+        "next": "清点时读取仓库前缀，资料目录检查覆盖整个公开仓库。用目录用例验证同级目录与链接，克隆后用 pnpm inventory --verify 核对原始字节。"
+      },
+      {
+        "id": "JY-17",
+        "state": "本轮已复验",
+        "symptom": "截图脚本点击「学习资源」内部文字被外层按钮接收。",
+        "next": "按可访问名称定位真实按钮。重跑「首页 → 学习资源 → 高数 → 原资料」通过，未修改产品的点击区域。"
+      }
+    ],
+    "title": "文档与历史证据",
+    "pages": []
+  }
+]
+</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const catalog=JSON.parse($('catalog').textContent)
+const key='jiangyue-campus-acceptance-2.0-v1'
+const states=['未验','已通过','待修复','待环境']
+let selected=catalog[0].id
+let data={}
+try {
+  const saved=JSON.parse(localStorage.getItem(key)||'{}')
+  for (const g of catalog) if (states.includes(saved?.[g.id]?.state)) data[g.id]=saved[g.id]
+} catch { $('where').textContent='此浏览器未启用存储，请关闭前导出记录。' }
+function get(g){return data[g.id]??{state:states[0],note:''}}
+function store(g,patch){
+  data[g.id]={...get(g),...patch,updated:new Date().toISOString()}
+  try{localStorage.setItem(key,JSON.stringify(data))}
+  catch{$('where').textContent='浏览器未能保存，请关闭前导出记录。'}
+}
+function node(parent,tag,text,cls){
+  const el=document.createElement(tag)
+  if(text!==undefined)el.textContent=text
+  if(cls)el.className=cls
+  parent.append(el)
+  return el
+}
+function refs(parent,items){
+  for(const row of items){
+    const a=node(parent,'a',row.name)
+    a.href='../'+row.path
+    a.title=row.path
+    a.target='_blank'
+    a.rel='noopener'
+  }
+}
+function row(g){
+  const container=$('detail')
+  container.replaceChildren()
+  if(!g){node(container,'p','没有匹配的模块，试试其他关键词或状态。');return}
+  node(container,'span',g.mode,'brand')
+  node(container,'h2',g.title)
+  node(container,'p',g.entry,'sub')
+  node(container,'h3','操作')
+  node(container,'p',g.step)
+  node(container,'h3','预期结果')
+  node(container,'p',g.expect)
+
+  const open=g.review.filter(t=>t.priority)
+  const history=node(container,'details',undefined,'known')
+  node(history,'summary','关联问题 '+g.review.length+' 项 · 未关闭 '+open.length+' 项')
+  for(const t of g.review){
+    node(history,'h3',[t.id,t.priority,t.state].filter(Boolean).join(' · '))
+    node(history,'p',t.symptom)
+    node(history,'p',t.next,'sub')
+  }
+  const links=node(container,'article')
+  node(links,'h3','实现')
+  refs(links,g.code)
+  node(links,'h3','复查')
+  refs(links,g.checks)
+  if(g.pages.length){
+    const pages=node(links,'details')
+    node(pages,'summary','相关页面 · '+g.pages.length)
+    refs(pages,g.pages)
+  }
+  const label=node(container,'label','本机备注')
+  label.htmlFor='note'
+  const note=node(container,'textarea')
+  note.id='note';note.value=get(g).note;note.rows=2;note.maxLength=800
+  note.placeholder='设备、版本和复现步骤'
+  note.oninput=()=>store(g,{note:note.value})
+  const actions=node(container,'div')
+  actions.id='actions'
+  for(const state of states){
+    const button=node(actions,'button',state,state===get(g).state?'primary':'')
+    button.setAttribute('aria-pressed',state===get(g).state)
+    button.onclick=()=>{store(g,{state});render();Array.from($('actions')?.children??[]).find(b=>b.textContent===state)?.focus({preventScroll:true})}
+  }
+}
+function render(){
+  const query=$('q').value.toLowerCase().trim(),filter=$('filter').value
+  const visible=catalog.filter(g=>(filter==='全部'||filter===get(g).state)&&JSON.stringify({...g,review:g.review.map(t=>t.id)}).toLowerCase().includes(query))
+  if(!visible.some(g=>g.id===selected)) selected=visible[0]?.id
+  const count=state=>catalog.filter(g=>get(g).state===state).length
+  $('progress').textContent='通过 '+count('已通过')+' / '+catalog.length+'　待修复 '+count('待修复')+'　待环境 '+count('待环境')
+  $('meter').max=catalog.length;$('meter').value=count('已通过')
+  const list=$('list')
+  list.replaceChildren()
+  for(const g of visible){
+    const button=node(list,'button')
+    button.setAttribute('aria-current',String(selected===g.id))
+    node(button,'span',String(catalog.indexOf(g)+1).padStart(2,'0')+'　'+g.title)
+    const badge=node(button,'small',get(g).state)
+    badge.dataset.state=get(g).state
+    button.onclick=()=>{selected=g.id;render();list.querySelector('[aria-current=true]')?.focus({preventScroll:true})}
+  }
+  row(visible.find(g=>g.id===selected))
+}
+$('q').oninput=render
+$('filter').onchange=render
+$('save').onclick=()=>{
+  const now=new Date().toISOString()
+  const results=catalog.map(g=>({id:g.id,title:g.title,mode:g.mode,related:g.review.map(t=>t.id),...get(g)}))
+  const report=JSON.stringify({product:'江粤校园 2.0',kind:'人工验收',exportedAt:now,results},null,2)
+  const a=document.createElement('a')
+  a.download='jiangyue-review-'+now.slice(0,10)+'.json'
+  a.href=URL.createObjectURL(new Blob([report],{type:'application/json'}))
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+render()
+</script>
+</html>

@@ -1,0 +1,407 @@
+# 从学生入口查到实现
+
+[项目首页](../README.md) · [运行方法](SETUP.md) · [实测记录](VALIDATION.md) · [下载后打开交互验收表](ACCEPTANCE.html)
+
+共 18 组、49 条页面路由。下表按主职责分组，图片、权限和公共层横跨多页。每组的预期行为供复验使用，实际跑过的项目单独记录。部分路由需要上游页面传入条目编号，直接打开只能验证空状态。
+
+| 模块 | 配置 | 页面 | 从哪里进 |
+| --- | --- | ---: | --- |
+| [01 首页与快捷入口](#home) | 本地 | 1 | 首页 → 课表卡、最近要做、更多 |
+| [02 学生账号与教务](#student) | 合成教务 | 6 | 合成账号演练 → 登录 → 本人课表与学业中心 |
+| [03 课表与调停](#timetable) | 本地 | 4 | 首页 → 课表 → 某日课程 → 调整本次 |
+| [04 校历、日程与签到](#agenda) | 本地 | 3 | 首页 → 校历、每日签到，或我的 → 我的日程 |
+| [05 共同空档与教室](#time) | 本地 | 2 | 课表 → 查共同空档，或发布活动 → 邀同学填报 |
+| [06 校园、发布与评论](#wall) | 本地 | 5 | 发布 → 动态、求助、失物、任务、活动 → 校园 |
+| [07 任务、举报与回收](#rules) | 按开关 | 3 | 帖子详情 → 更多，或我的 → 我的任务、回收站 |
+| [08 个人中心与隐私](#profile) | 本地 | 4 | 我的 → 完善资料、我的内容、数据与隐私 |
+| [09 消息与意见反馈](#inbox) | 模拟后端 | 2 | 我的 → 意见反馈、我的消息 |
+| [10 服务、事务与周边](#services) | 资料演示 | 6 | 首页 → 校园服务、学生事务、江粤周边 |
+| [11 学习资源](#courses) | 本地 | 1 | 首页 → 学习资源 → 搜高数 |
+| [12 资料收录与审核](#materials) | 资料演示 | 4 | 目录 → 推荐资料 → 我的投稿，维护者 → 待审核推荐 |
+| [13 店铺与评价](#shops) | 店铺预览 | 4 | 独立店铺预览服务 → 门店详情 → 写评价、我的评价、评价处理 |
+| [14 小粤、查询与动效](#assistant) | 本地 | 4 | 助手 → 查询或提问 → 来源，或助手动作 |
+| [15 图片与存储](#media) | 模拟后端 | 0 | 校园墙九图、投稿、评价、反馈截图 |
+| [16 应用与云端公共层](#shared) | 模拟后端 | 0 | 应用入口 → 存储与路由 → 云函数分发 |
+| [17 构建、验收与交付](#delivery) | 工程 | 0 | 仓库根目录 → campus → pnpm verify |
+| [18 文档与历史证据](#history) | 工程 | 0 | README → AI 导读 → 工作日志 → 复验记录 |
+
+<a id="home"></a>
+
+## 01 首页与快捷入口
+
+**本地**　首页 → 课表卡、最近要做、更多
+
+把七个常用工具中的一项换成「我的日程」，保存重开，再完成一条日程。
+
+**预期**　重开后顺序保留，首页只出现一条最近事项。完成后收起或顺延，改期后仍能直达原事项。
+
+**实现**　[index.vue](../campus/src/pages/index.vue) · [home-preferences.ts](../campus/src/stores/home-preferences.ts)
+
+**复查**　[home-preferences.test.mjs](../campus/tests/home-preferences.test.mjs) · [personal-agenda.test.mjs](../campus/tests/personal-agenda.test.mjs)
+
+**[问题记录](REVIEW.md)**　JY-07
+
+| 页面 | 路由 |
+| --- | --- |
+| [底栏 · 江粤校园](../campus/src/pages/index.vue) | `pages/index` |
+
+<a id="student"></a>
+
+## 02 学生账号与教务
+
+**合成教务**　合成账号演练 → 登录 → 本人课表与学业中心
+
+用两套虚构身份分别查看课表、考试和成绩，再撤销其中一套资格。
+
+**预期**　本人入口只读当前身份，单独改教室不影响同班同学。撤权后不再显示旧课表或分数。
+
+**实现**　[index.vue](../campus/src/pages/account/index.vue) · [campus-account.ts](../campus/src/stores/campus-account.ts) · [student-account.js](../campus/cloudfunctions/communityApi/lib/student-account.js)
+
+**复查**　[campus-account-page.test.mjs](../campus/tests/campus-account-page.test.mjs) · [student-account.test.js](../campus/cloudfunctions/communityApi/test/student-account.test.js) · [verify-academic-synthetic.mjs](../campus/scripts/verify-academic-synthetic.mjs)
+
+**[问题记录](REVIEW.md)**　JY-05 · JY-14 · JY-15
+
+| 页面 | 路由 |
+| --- | --- |
+| [江粤校园账号](../campus/src/pages/account/index.vue) | `pages/account/index` |
+| [学生账号管理](../campus/src/pages/account/manage.vue) | `pages/account/manage` |
+| [学业中心](../campus/src/pages/academic/index.vue) | `pages/academic/index` |
+| [学生认证](../campus/src/pages/academic/identity.vue) | `pages/academic/identity` |
+| [考试安排](../campus/src/pages/academic/exams.vue) | `pages/academic/exams` |
+| [考试成绩](../campus/src/pages/academic/grades.vue) | `pages/academic/grades` |
+
+<a id="timetable"></a>
+
+## 03 课表与调停
+
+**本地**　首页 → 课表 → 某日课程 → 调整本次
+
+仅移动一节，再停一次、撤销，检查首页下一节及相邻周。
+
+**预期**　首页与周表同时更新，临时变更不改模板，不牵连同名课或另一周。预填需本人确认。
+
+**实现**　[index.vue](../campus/src/pages/timetable/index.vue) · [occurrence-edit.vue](../campus/src/pages/timetable/occurrence-edit.vue) · [timetable.ts](../campus/src/stores/timetable.ts)
+
+**复查**　[course-detail-occurrence.test.mjs](../campus/tests/course-detail-occurrence.test.mjs) · [unified-personal-timetable.test.mjs](../campus/tests/unified-personal-timetable.test.mjs)
+
+**[问题记录](REVIEW.md)**　JY-05 · JY-07 · JY-15
+
+| 页面 | 路由 |
+| --- | --- |
+| [我的课表](../campus/src/pages/timetable/index.vue) | `pages/timetable/index` |
+| [编辑课程](../campus/src/pages/timetable/course-edit.vue) | `pages/timetable/course-edit` |
+| [调整本次课程](../campus/src/pages/timetable/occurrence-edit.vue) | `pages/timetable/occurrence-edit` |
+| [我的课表](../campus/src/pages/academic/timetable.vue) | `pages/academic/timetable` |
+
+<a id="agenda"></a>
+
+## 04 校历、日程与签到
+
+**本地**　首页 → 校历、每日签到，或我的 → 我的日程
+
+从十二月点元旦进当天日程，返回原月，改期或完成事项。
+
+**预期**　跨年选日和返回位置正确。重复签到不累计，修改日程后首页能跟着更新。
+
+**实现**　[index.vue](../campus/src/pages/calendar/index.vue) · [index.vue](../campus/src/pages/agenda/index.vue) · [spark.vue](../campus/src/pages/academic/spark.vue)
+
+**复查**　[personal-agenda.test.mjs](../campus/tests/personal-agenda.test.mjs)
+
+**[问题记录](REVIEW.md)**　JY-02
+
+| 页面 | 路由 |
+| --- | --- |
+| [校历](../campus/src/pages/calendar/index.vue) | `pages/calendar/index` |
+| [我的日程](../campus/src/pages/agenda/index.vue) | `pages/agenda/index` |
+| [校园火花](../campus/src/pages/academic/spark.vue) | `pages/academic/spark` |
+
+<a id="time"></a>
+
+## 05 共同空档与教室
+
+**本地**　课表 → 查共同空档，或发布活动 → 邀同学填报
+
+先看连续时段，展开后选一小时，查教室再返回。
+
+**预期**　先列连续空档，再展开候选起点。缺少班组资料时应明确提示，不能把空白当成有空。
+
+**实现**　[index.vue](../campus/src/pages/availability/index.vue) · [slots.ts](../campus/src/pages/availability/slots.ts) · [VotePanel.vue](../campus/src/pages/availability/VotePanel.vue) · [index.vue](../campus/src/pages/rooms/index.vue)
+
+**复查**　[availability-planning.test.mjs](../campus/tests/availability-planning.test.mjs) · [compare-time.mjs](../tools/compare-time.mjs)
+
+**[问题记录](REVIEW.md)**　JY-05
+
+| 页面 | 路由 |
+| --- | --- |
+| [空教室](../campus/src/pages/rooms/index.vue) | `pages/rooms/index` |
+| [共同空档](../campus/src/pages/availability/index.vue) | `pages/availability/index` |
+
+<a id="wall"></a>
+
+## 06 校园、发布与评论
+
+**本地**　发布 → 动态、求助、失物、任务、活动 → 校园
+
+发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。
+
+**预期**　发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。
+
+**实现**　[campus.vue](../campus/src/pages/campus.vue) · [CommunityComposer.vue](../campus/src/components/CommunityComposer.vue) · [post-detail.vue](../campus/src/pages/community/post-detail.vue)
+
+**复查**　[community-media-editor.test.mjs](../campus/tests/community-media-editor.test.mjs) · [wall-student-journeys.test.mjs](../campus/tests/wall-student-journeys.test.mjs)
+
+**[问题记录](REVIEW.md)**　JY-04 · JY-07
+
+| 页面 | 路由 |
+| --- | --- |
+| [底栏 · 校园](../campus/src/pages/campus.vue) | `pages/campus` |
+| [底栏 · 发布](../campus/src/pages/publish.vue) | `pages/publish` |
+| [帖子详情](../campus/src/pages/community/post-detail.vue) | `pages/community/post-detail` |
+| [相关讨论](../campus/src/pages/community/context.vue) | `pages/community/context` |
+| [编辑帖子](../campus/src/pages/community/post-edit.vue) | `pages/community/post-edit` |
+
+<a id="rules"></a>
+
+## 07 任务、举报与回收
+
+**按开关**　帖子详情 → 更多，或我的 → 我的任务、回收站
+
+重开帖子管理和举报，取消一条任务。试点开启时再做归档、回收、恢复。
+
+**预期**　二级操作能正常选中。状态变化在详情和列表一致，回收后旧入口不展示已撤下内容。
+
+**实现**　[TaskPanel.vue](../campus/src/pages/community/components/TaskPanel.vue) · [moderation.vue](../campus/src/pages/community/moderation.vue) · [recycle.js](../campus/cloudfunctions/communityApi/lib/recycle.js)
+
+**复查**　[task-panel-privacy.test.mjs](../campus/tests/task-panel-privacy.test.mjs) · [community-lifecycle.test.mjs](../campus/tests/community-lifecycle.test.mjs)
+
+**[问题记录](REVIEW.md)**　JY-06
+
+| 页面 | 路由 |
+| --- | --- |
+| [我的任务](../campus/src/pages/community/my-tasks.vue) | `pages/community/my-tasks` |
+| [我的回收站](../campus/src/pages/community/recycle.vue) | `pages/community/recycle` |
+| [举报处理](../campus/src/pages/community/moderation.vue) | `pages/community/moderation` |
+
+<a id="profile"></a>
+
+## 08 个人中心与隐私
+
+**本地**　我的 → 完善资料、我的内容、数据与隐私
+
+编辑头像和昵称，进本人内容。只用测试身份检查取消、删除、重开和重新开通。
+
+**预期**　取消编辑保留原头像和昵称。未确认的删除不生效，另一个账号读取不到原用户资料。
+
+**实现**　[profile.vue](../campus/src/pages/profile.vue) · [data.vue](../campus/src/pages/profile/data.vue) · [privacy.js](../campus/cloudfunctions/communityApi/lib/privacy.js)
+
+**复查**　[community-required-profile-page.test.mjs](../campus/tests/community-required-profile-page.test.mjs) · [privacy.test.js](../campus/cloudfunctions/communityApi/test/privacy.test.js)
+
+**[问题记录](REVIEW.md)**　JY-05 · JY-06
+
+| 页面 | 路由 |
+| --- | --- |
+| [底栏 · 我的](../campus/src/pages/profile.vue) | `pages/profile` |
+| [编辑资料](../campus/src/pages/profile/edit.vue) | `pages/profile/edit` |
+| [我的内容](../campus/src/pages/profile/content.vue) | `pages/profile/content` |
+| [我的社区数据](../campus/src/pages/profile/data.vue) | `pages/profile/data` |
+
+<a id="inbox"></a>
+
+## 09 消息与意见反馈
+
+**模拟后端**　我的 → 意见反馈、我的消息
+
+同学甲带截图反馈，维护者回复。由红点进原单，再用同学乙打开同一编号。
+
+**预期**　作者看得到回复并回到原单，已读提示随之更新。其他同学看不到反馈和截图。
+
+**实现**　[messages.vue](../campus/src/pages/messages.vue) · [index.vue](../campus/src/pages/feedback/index.vue) · [product-feedback.js](../campus/cloudfunctions/communityApi/lib/product-feedback.js)
+
+**复查**　[product-feedback-retry.test.mjs](../campus/tests/product-feedback-retry.test.mjs) · [product-feedback-integration.test.js](../campus/cloudfunctions/communityApi/test/product-feedback-integration.test.js)
+
+**[问题记录](REVIEW.md)**　JY-06
+
+| 页面 | 路由 |
+| --- | --- |
+| [消息](../campus/src/pages/messages.vue) | `pages/messages` |
+| [意见反馈](../campus/src/pages/feedback/index.vue) | `pages/feedback/index` |
+
+<a id="services"></a>
+
+## 10 服务、事务与周边
+
+**资料演示**　首页 → 校园服务、学生事务、江粤周边
+
+看 907 候车图示，关图返回。另开资料演示，在江粤周边给校园书屋评价，换人查看，再由作者撤回。
+
+**预期**　图示可退出，列表定位保留。书屋评价跨刷新可见，只有原作者能撤回自己的评价。
+
+**实现**　[ShopReviews.vue](../campus/src/pages/nearby/ShopReviews.vue) · [index.vue](../campus/src/pages/services/index.vue) · [index.vue](../campus/src/pages/student-affairs/index.vue) · [detail.vue](../campus/src/pages/nearby/detail.vue)
+
+**复查**　[campus-services.test.mjs](../campus/tests/campus-services.test.mjs) · [nearby.test.mjs](../campus/tests/nearby.test.mjs) · [verify-h5-routes.cjs](../campus/scripts/verify-h5-routes.cjs)
+
+**[问题记录](REVIEW.md)**　JY-10 · JY-11 · JY-13
+
+| 页面 | 路由 |
+| --- | --- |
+| [校园服务](../campus/src/pages/services/index.vue) | `pages/services/index` |
+| [服务详情](../campus/src/pages/services/detail.vue) | `pages/services/detail` |
+| [学生事务](../campus/src/pages/student-affairs/index.vue) | `pages/student-affairs/index` |
+| [事务详情](../campus/src/pages/student-affairs/detail.vue) | `pages/student-affairs/detail` |
+| [江粤周边](../campus/src/pages/nearby/index.vue) | `pages/nearby/index` |
+| [周边详情](../campus/src/pages/nearby/detail.vue) | `pages/nearby/detail` |
+
+<a id="courses"></a>
+
+## 11 学习资源
+
+**本地**　首页 → 学习资源 → 搜高数
+
+进入课程资料后回目录，再切换学校课程和关键词。
+
+**预期**　别名可检索，回退保留关键词，点击来源进入正确条目。待审核内容不出现在公开结果。
+
+**实现**　[index.vue](../campus/src/pages/course-resources/index.vue) · [course-resources.ts](../campus/src/data/course-resources.ts) · [course-resource-catalog.js](../campus/cloudfunctions/communityApi/lib/course-resource-catalog.js)
+
+**复查**　[course-resource-pages.test.mjs](../campus/tests/course-resource-pages.test.mjs) · [course-resources.test.mjs](../campus/tests/course-resources.test.mjs)
+
+**[问题记录](REVIEW.md)**　JY-17
+
+| 页面 | 路由 |
+| --- | --- |
+| [学习资源](../campus/src/pages/course-resources/index.vue) | `pages/course-resources/index` |
+
+<a id="materials"></a>
+
+## 12 资料收录与审核
+
+**资料演示**　目录 → 推荐资料 → 我的投稿，维护者 → 待审核推荐
+
+先试缺公开来源的学习资料，再试无官网地点。核对后再决定是否一同公开照片。
+
+**预期**　比赛、资源与地点使用各自字段。待审照片限投稿者和审核者，发布后可见，撤回后不可见。
+
+**实现**　[propose.vue](../campus/src/pages/materials/propose.vue) · [manage.vue](../campus/src/pages/materials/manage.vue) · [material-proposals.js](../campus/cloudfunctions/communityApi/lib/material-proposals.js)
+
+**复查**　[material-proposal-pages.test.mjs](../campus/tests/material-proposal-pages.test.mjs) · [material-proposals.test.js](../campus/cloudfunctions/communityApi/test/material-proposals.test.js)
+
+**[问题记录](REVIEW.md)**　JY-06
+
+| 页面 | 路由 |
+| --- | --- |
+| [资料维护](../campus/src/pages/materials/manage.vue) | `pages/materials/manage` |
+| [私密资料纠错](../campus/src/pages/materials/feedback.vue) | `pages/materials/feedback` |
+| [推荐资料](../campus/src/pages/materials/propose.vue) | `pages/materials/propose` |
+| [写评论](../campus/src/pages/materials/discuss.vue) | `pages/materials/discuss` |
+
+<a id="shops"></a>
+
+## 13 店铺与评价
+
+**店铺预览**　独立店铺预览服务 → 门店详情 → 写评价、我的评价、评价处理
+
+检查旧链接、照片顺序、撤评后分数、消息定位和列表翻页。
+
+**预期**　无效入口有结束状态，翻页失败保留已加载数据，撤回评价后评分与消息对应正确。
+
+**实现**　[detail.vue](../campus/src/pages/shops/detail.vue) · [manage.vue](../campus/src/pages/shops/manage.vue) · [shops.js](../campus/cloudfunctions/communityApi/lib/shops.js)
+
+**复查**　[shops.test.js](../campus/cloudfunctions/communityApi/test/shops.test.js) · [verify-shops-preview.cjs](../campus/scripts/verify-shops-preview.cjs)
+
+**[问题记录](REVIEW.md)**　JY-06 · JY-13
+
+| 页面 | 路由 |
+| --- | --- |
+| [校园探店](../campus/src/pages/shops/index.vue) | `pages/shops/index` |
+| [门店详情](../campus/src/pages/shops/detail.vue) | `pages/shops/detail` |
+| [我的评价](../campus/src/pages/shops/mine.vue) | `pages/shops/mine` |
+| [评价处理](../campus/src/pages/shops/manage.vue) | `pages/shops/manage` |
+
+<a id="assistant"></a>
+
+## 14 小粤、查询与动效
+
+**本地**　助手 → 查询或提问 → 来源，或助手动作
+
+问 907 候车点并打开原资料。试慢加载、连续点击、通知草稿和返回。
+
+**预期**　候车点能回到原资料。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。
+
+**实现**　[index.vue](../campus/src/pages/assistant/index.vue) · [agent.ts](../campus/src/pages/assistant/agent.ts) · [index.vue](../campus/src/pages/assistant-motion/index.vue) · [campus-agent.js](../campus/cloudfunctions/communityApi/lib/campus-agent.js)
+
+**复查**　[assistant-request-scope.test.mjs](../campus/tests/assistant-request-scope.test.mjs) · [assistant-cloud-reading.test.mjs](../campus/tests/assistant-cloud-reading.test.mjs) · [evaluate-assistant-live.mjs](../campus/scripts/evaluate-assistant-live.mjs)
+
+**[问题记录](REVIEW.md)**　JY-01 · JY-03 · JY-10 · JY-11 · JY-12 · JY-16
+
+| 页面 | 路由 |
+| --- | --- |
+| [底栏 · 小粤](../campus/src/pages/assistant/index.vue) | `pages/assistant/index` |
+| [校园查询](../campus/src/pages/assistant/query.vue) | `pages/assistant/query` |
+| [小粤动作](../campus/src/pages/assistant-motion/index.vue) | `pages/assistant-motion/index` |
+| [查校园资料](../campus/src/pages/search/index.vue) | `pages/search/index` |
+
+<a id="media"></a>
+
+## 15 图片与存储
+
+**模拟后端**　校园墙九图、投稿、评价、反馈截图
+
+检查删除后旧入口，重复提交与照片归属，再区分缩略图和清晰图的耗时。
+
+**预期**　缩略图和大图各按自身权限读取。重试不重复绑定，撤下后旧引用不能继续取得图片。
+
+**实现**　[PostMediaGallery.vue](../campus/src/components/media/PostMediaGallery.vue) · [upload.ts](../campus/src/services/media/upload.ts) · [runtime.js](../campus/cloudfunctions/communityApi/lib/media/runtime.js)
+
+**复查**　[media-cloud.test.mjs](../campus/tests/media-cloud.test.mjs) · [media-runtime.test.js](../campus/cloudfunctions/communityApi/test/media-runtime.test.js)
+
+**[问题记录](REVIEW.md)**　JY-04 · JY-06
+
+<a id="shared"></a>
+
+## 16 应用与云端公共层
+
+**模拟后端**　应用入口 → 存储与路由 → 云函数分发
+
+用隔离身份检查切号、过期回包、权限、重试不重复写和存储一致性。
+
+**预期**　不同身份的状态互不覆盖，较早的响应不能覆盖新会话。重复请求不产生第二条写入。
+
+**实现**　[App.vue](../campus/src/App.vue) · [runtime.ts](../campus/src/repositories/community/runtime.ts) · [api.js](../campus/cloudfunctions/communityApi/lib/api.js)
+
+**复查**　[student-account.test.js](../campus/cloudfunctions/communityApi/test/student-account.test.js) · [verify-student-isolation.mjs](../campus/scripts/verify-student-isolation.mjs)
+
+**[问题记录](REVIEW.md)**　JY-05 · JY-06 · JY-08
+
+<a id="delivery"></a>
+
+## 17 构建、验收与交付
+
+**工程**　仓库根目录 → campus → pnpm verify
+
+在全新目录安装锁定依赖并执行验证，在 Git 克隆中另跑 pnpm inventory --verify。
+
+**预期**　安装可复现，应用测试、云函数测试、微信编译、静态检查和编译后请求都通过。
+
+**实现**　[package.json](../campus/package.json) · [acceptance-inventory.mjs](../campus/scripts/acceptance-inventory.mjs) · [verify-weixin-quality.mjs](../campus/scripts/verify-weixin-quality.mjs)
+
+**复查**　[acceptance-inventory.test.mjs](../campus/tests/acceptance-inventory.test.mjs) · [verify-weixin-cloud-build.mjs](../campus/scripts/verify-weixin-cloud-build.mjs)
+
+**[问题记录](REVIEW.md)**　JY-07 · JY-08 · JY-09 · JY-14 · JY-15 · JY-16
+
+<a id="history"></a>
+
+## 18 文档与历史证据
+
+**工程**　README → AI 导读 → 工作日志 → 复验记录
+
+选一条产品描述，沿链接检查实现和测试，再运行对应命令。
+
+**预期**　README、AI 导读、页面索引和复验记录能互相查证。每个数值说明版本、配置和测试边界。
+
+**实现**　[README.md](../README.md) · [AI_CONTEXT.md](../AI_CONTEXT.md) · [WORKLOG.md](../docs/WORKLOG.md) · [VALIDATION.md](../docs/VALIDATION.md)
+
+**复查**　[project-map.mjs](../tools/project-map.mjs) · [check-open.mjs](../tools/check-open.mjs)
+
+**[问题记录](REVIEW.md)**　JY-14 · JY-17
+
+页面由 [pages.json](../campus/src/pages.json) 读取，复验说明由 [acceptance.json](../tools/acceptance.json) 提供。修改后在仓库根目录运行 `node tools/project-map.mjs`。

@@ -1,75 +1,67 @@
-# 江粤校园 · 共同空档
+# 江粤校园 2.0 · Jiangyue Campus
 
-**13:10 下课，14:10 上课。中间这一小时，别让半小时刻度漏掉。**
+**学生主导的校园生活小程序，一套源码可以在微信和浏览器里运行。** [iloveqjh](https://github.com/iloveqjh) 负责产品方向、交互取舍和验收。项目把课表、日程、校园社区、资料审核和有出处的校园助手放在一起，重点解决同一个学生在几个入口之间来回操作时，信息能否始终对得上。
 
-江粤校园是由 [iloveqjh](https://github.com/iloveqjh) 主导的学生校园工具项目。这次公开一个可以独立运行的功能。给出几个人的忙碌时段和活动时长，就能找到大家共同可用的整段时间，再展开挑一个起点。
+**[AI 阅读入口](AI_CONTEXT.md)　·　[49 个页面与 18 组功能](docs/PROJECT_MAP.md)　·　[本地运行](docs/SETUP.md)　·　[工作日志](docs/WORKLOG.md)　·　[复查问题](docs/REVIEW.md)　·　[验证结果](docs/VALIDATION.md)　·　[下载 ZIP](https://github.com/iloveqjh/jiangyue-campus/archive/refs/heads/main.zip)**
 
-[下载离线示例](https://github.com/iloveqjh/jiangyue-campus/archive/refs/heads/main.zip) · [阅读算法](availability.js) · [复跑测试](availability.test.js) · [项目与主理人技术说明 / AI context](AI_CONTEXT.md)
+公开工程位于 [campus/](campus/)，包含 uni-app、Vue 3、TypeScript、Pinia 前端，CloudBase 云函数、测试、构建脚本和[合成教务工具](tools/academic/)。默认本地运行，体验时无需学校账号、微信密钥或模型余额。根目录的 [index.html](index.html) 单独演示共同空档算法。
 
-![三人共同空档示例。小满 13:10 下课，阿禾 14:10 至 14:40 有课，南星全程空闲。结果是 13:10 至 14:10 和 14:40 至 17:00。](preview.png)
+<p align="center">
+<img src="docs/screens/home.png" width="31%" alt="选好专业后，首页显示下一节大学英语的时间和模拟教室">
+<img src="docs/screens/timetable.png" width="31%" alt="同一位模拟学生的第十五周课表">
+<img src="docs/screens/assistant.png" width="31%" alt="深色模式下的小粤和四个校园问题入口">
+</p>
 
-## 一分钟试用
+<p align="center">同一次 H5 实测 · 下一节课 / 一周安排 / 校园助手小粤</p>
 
-下载并解压，保留同目录的 `availability.js`，用浏览器打开 [index.html](index.html)。无需安装依赖、注册账号或连接校园系统。页面使用虚构课表，改动只在当页生效。
+## 从三件小事看设计
 
-| 操作 | 可以观察到什么 |
-| --- | --- |
-| 保持 60 分钟，展开第二段 | 14:40、15:00、15:30、16:00 四个起点，首屏仍只需要两段 |
-| 选中 15:30，再切到 90 分钟 | 旧选择清空，第一段不再够长，第二段还有三个起点 |
-| 点「排课冲突」 | 60 分钟约不齐。改成 30 分钟，能约 16:30 至 17:00 |
-| 点「缺一份课表」 | 先指出缺谁的资料。展开「调整课表」，把南星改成「全程空闲」后重新计算 |
+### 13:10 下课，能不能约到一小时？
 
-## 在自己的项目里使用
+下一节从 14:10 开始。只按整点和半点尝试，恰好够用的这一个小时会消失。江粤先显示大家都空的连续时段，选中后再展开具体起点。缺一份课表时，界面先指出信息不足。这个决定可以直接在[离线示例](COMMON_TIME.md)体验，也可以用 [5,016 组输入](tools/compare-time.mjs)核对独立算法和[小程序实现](campus/src/pages/availability/slots.ts)。
 
-只需 [availability.js](availability.js)。浏览器可用普通 `<script>` 加载，Node.js 可用 CommonJS。
+### 这周换教室，同名的课都要跟着变吗？
 
-```js
-const { findCommonTime } = require('./availability.js')
+在[周课表](campus/src/pages/timetable/index.vue)选中实际日期，只调整这一次。回到[首页](campus/src/pages/index.vue)，下一节课和详情应当一致。撤销、跨周、补课、切换账号和重开分别有[验证入口](docs/PROJECT_MAP.md#timetable)。同一套判断还决定了小粤收到调课通知时，哪些信息能预填，哪些要留给学生确认。
 
-const result = findCommonTime(
-  { start: '13:00', end: '17:00', duration: 60 },
-  [
-    [['12:30', '13:10']],
-    [['14:10', '14:40']],
-    [],
-  ],
-)
+### 小粤说的地点，能点回原文吗？
 
-console.log(result.state)                     // 'ready'
-console.log(result.windows[0])                // 见下方
-console.log(result.windows[1].options.length) // 4
-```
+学生问「拾光服务点在哪」，两个校区都有这个地方。小粤先追问，听到「西区那个呢」才指向西区的资料。再问书角能否借充电宝，原文只写了开放时间，答案就要说明依据不足。[三轮离线演练](docs/VALIDATION.md#assistant)把问题、候选条目、引用版本和最终结果放在同一份本地记录里。
 
-```json
-{
-  "start": "13:10",
-  "end": "14:10",
-  "options": [
-    { "start": "13:10", "end": "14:10" }
-  ]
-}
-```
+## 跑起来
 
-### 数据约定
-
-- 一次查询只处理同一地区的一个自然日，使用两位小时和两位分钟。`24:00` 仅可作结束边界。活动时长为 1 到 1440 之间的整数分钟。
-- 第二个参数是参与者列表。一个人可以有多段忙碌时间，顺序不限，允许重叠。区间含开始、不含结束，因此 13:10 下课时可以从 13:10 开始。示例页面为每人提供一段可编辑课程，函数支持多段。
-- `[[]]` 表示一人确认全天空闲。`[[], null]` 表示第二人的情况未知。参与者列表为空、或任一人资料未知时返回 `{ state: 'unknown', windows: [] }`。资料齐全但没有足够长的空档时返回 `{ state: 'ready', windows: [] }`。格式错误或起止倒置会抛出异常。
-- `windows` 给出能容纳完整活动的最大连续空档。每段的 `options` 保留最早可用的起点，再按**相对查询起点**的 30 分钟刻度给出能放下整场活动的选择。它不枚举每一分钟。
-- 课表空白只说明提供的安排没有冲突。私人约会、跨校区通勤、是否愿意参加和场地可用性需要另外确认。
-
-## 验证
-
-本次在项目根目录使用 Node.js 24 验证，测试只调用内置模块。
+建议 Node.js 24、pnpm 10.34.6，并保留 npm。Windows PowerShell 可用 `pnpm.cmd` 和 `npm.cmd`。
 
 ```sh
-node --test availability.test.js
+git clone https://github.com/iloveqjh/jiangyue-campus.git
+cd jiangyue-campus/campus
+pnpm install --frozen-lockfile
+npm ci --prefix cloudfunctions/communityApi --ignore-scripts
+pnpm dev h5
 ```
 
-测试包含边界用例和 2,000 组固定种子的合成输入。计算函数只记录忙碌区间的起止变化，测试中的独立实现逐分钟检查每节课，逐项比较两者返回的连续空档和候选起止时间。发现差异时，失败信息给出可复跑的样本序号。
+打开终端给出的本机地址。先从「首页 → 设置课表」选专业，再看周表。模拟学期固定在 2026–2027 学年第一学期，学期外可以手动选周。「学习资源」试搜「高数」。「助手」点「907 候车」，再点回答下方的资料。
 
-## 范围和许可
+- **只想体验一个功能**　解压 ZIP，直接打开根目录的 `index.html`。只要保留同目录的 `availability.js` 就能离线运行。
+- **准备微信预览**　在 `campus/` 执行 `pnpm build:weixin`，产物在 `dist/build/mp-weixin/`。[微信导入与环境配置](docs/SETUP.md#weixin)
+- **准备做验收**　解压后用浏览器打开 [docs/ACCEPTANCE.html](docs/ACCEPTANCE.html)，可以筛选功能、登记状态和导出个人记录。GitHub 文件页直接显示源码。
 
-本仓库按 [MIT 许可证](LICENSE) 开放共同空档的独立实现、离线演示、合成测试和配套说明。完整微信小程序、教务接入、校园数据、云服务和历史记录均未包含。此处的界面是独立演示，和小程序使用相同的时间选择规则。
+## 继续读代码
 
-**English** · Jiangyue Campus is a student-led campus project by [iloveqjh](https://github.com/iloveqjh). This standalone, dependency-free example finds uninterrupted shared time, preserves off-grid class endings, and distinguishes unknown schedules from confirmed free time. Open `index.html` locally or run `node --test availability.test.js`. See [AI_CONTEXT.md](AI_CONTEXT.md) for the design decisions and evidence.
+| 想研究的问题 | 实现与验证 |
+| --- | --- |
+| 本地课表和官方本人课表如何分开 | [课表状态](campus/src/stores/timetable.ts) · [学业接口](campus/cloudfunctions/communityApi/lib/student-account.js) · [双人演练](campus/scripts/verify-academic-synthetic.mjs) |
+| 九张图怎样排序并按权限展示 | [发布组件](campus/src/components/CommunityComposer.vue) · [图片生命周期](campus/cloudfunctions/communityApi/lib/media/runtime.js) · [图片测试](campus/tests/community-media-editor.test.mjs) |
+| 为什么比赛要有出处，周边店铺可以没官网 | [投稿](campus/src/pages/materials/propose.vue) · [审核](campus/src/pages/materials/manage.vue) · [后端测试](campus/cloudfunctions/communityApi/test/material-proposals.test.js) |
+| 反馈截图如何随消息回到原单 | [反馈页面](campus/src/pages/feedback/index.vue) · [收件箱](campus/cloudfunctions/communityApi/lib/product-feedback.js) · [跨账号测试](campus/cloudfunctions/communityApi/test/product-feedback-integration.test.js) |
+| AI 怎么核对原文和版本 | [客户端引用校验](campus/src/pages/assistant/agent.ts) · [服务端选材](campus/cloudfunctions/communityApi/lib/campus-agent.js) · [过期引用测试](campus/tests/assistant-cloud-reading.test.mjs) |
+
+**本次公开版复验**　应用侧 1,510 项、云函数侧 727 项通过。49 条路由在两种配置、两种屏宽与两种主题下共 392 次页面检查通过。另有 5,000 个虚拟账号的本机隔离演练。测试条件、曾经失败的场景和适用范围见[复验记录](docs/VALIDATION.md)。这些数字不代表线上用户数、并发容量或真机兼容性。
+
+## 工程与维护
+
+[技术架构](docs/ARCHITECTURE.md) · [云端准备](docs/CLOUD.md) · [变更记录](CHANGELOG.md) · [参与开发](CONTRIBUTING.md) · [报告隐私或安全问题](SECURITY.md) · [来源与许可](NOTICE.md) · [MIT](LICENSE)
+
+项目使用虚构课表、模拟账号和示例内容。真实教务原件、私人记录、平台标识、密钥、生产数据与内部工程历史独立保管。体验数据仅用于验证软件行为，校务、班车和营业信息请以最新正式通知为准。
+
+**English** · Jiangyue Campus is a student-led WeChat mini program with a browser build, a CloudBase backend and reproducible academic fixtures. Designed and directed by [iloveqjh](https://github.com/iloveqjh), it connects schedules, campus publishing, moderated resources and an assistant that links responses to source records. Start with the [repository guide](AI_CONTEXT.md), the [route map](docs/PROJECT_MAP.md) or the [dependency-free scheduling demo](COMMON_TIME.md).

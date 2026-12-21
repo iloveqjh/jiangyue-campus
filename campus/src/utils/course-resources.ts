@@ -1,0 +1,110 @@
+import type { CourseResource, CourseResourceGroup, CourseResourceSnapshot, CourseResourceType } from '../types/course-resources'
+import { COURSE_RESOURCE_GROUPS, RESOURCE_TYPE_LABELS } from '../data/course-resources'
+
+const programmingTopics = new Set(['c++', 'python'])
+const examTopics = new Set(['四级', '六级', 'cet4', 'cet-4', 'cet6', 'cet-6'])
+
+export function courseResourceTopics(query: string) {
+  return [...programmingTopics].filter(topic => query.includes(topic))
+}
+
+export function isCourseResourceQuery(query: string) {
+  return /学习资源|学习资料|课程资料|课程资源|复习资料|网课|教材|课件|题库|辅导课|公开课|练习题|考前突击课|期末速成课|c\+\+|python/i.test(query)
+}
+
+export function isPublicCourseResource(item: CourseResource) {
+  return item.status !== 'demo' && Boolean(item.source && (item.url?.startsWith('https://') || item.searchKeyword))
+}
+
+function normalizeCourseName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+export function isCourseResourceGroupName(group: CourseResourceGroup, input: string): boolean {
+  const term = normalizeCourseName(input)
+  return !programmingTopics.has(term) && !examTopics.has(term)
+    && [group.canonicalName, ...group.aliases].some(name => normalizeCourseName(name) === term)
+}
+
+export function findCourseResourceGroup(
+  courseName: string,
+  groups: readonly CourseResourceGroup[] = COURSE_RESOURCE_GROUPS,
+): CourseResourceGroup | undefined {
+  const normalized = normalizeCourseName(courseName)
+  if (!normalized)
+    return undefined
+  return groups.find(group => [group.canonicalName, ...group.aliases]
+    .some(name => normalizeCourseName(name) === normalized))
+}
+
+export function courseResourceLink(group: Pick<CourseResourceGroup, 'id' | 'canonicalName'>, query = '', resourceId = '') {
+  const name = encodeURIComponent(group.canonicalName)
+  const id = group.id ? `&groupId=${encodeURIComponent(group.id)}` : ''
+  const resource = resourceId ? `&resourceId=${encodeURIComponent(resourceId)}` : ''
+  const filter = query ? `&q=${encodeURIComponent(query)}` : ''
+  return `/pages/course-resources/index?course=${name}${id}${resource}${filter}`
+}
+
+export function decodeCourseResourceParam(value: unknown, limit: number) {
+  if (typeof value !== 'string')
+    return ''
+  try {
+    return decodeURIComponent(value).trim().slice(0, limit)
+  }
+  catch {
+    return value.trim().slice(0, limit)
+  }
+}
+
+export function resolveCourseResourceLink(snapshot: Pick<CourseResourceSnapshot, 'groups' | 'tombstones'>, input: { groupId: string, courseName: string, resourceId: string, explicit: boolean }) {
+  const { groupId, courseName, resourceId, explicit } = input
+  const group = groupId ? snapshot.groups.find(item => item.id === groupId) : findCourseResourceGroup(courseName, snapshot.groups)
+  if (!group) {
+    const withdrawn = groupId ? snapshot.tombstones.groups.some(item => item.id === groupId) : snapshot.tombstones.groups.some(item => [item.canonicalName, ...item.aliases].some(name => normalizeCourseName(name) === normalizeCourseName(courseName)))
+    return { state: withdrawn ? 'withdrawn' as const : explicit || groupId || resourceId ? 'invalid' as const : 'preparing' as const }
+  }
+  if (resourceId && !group.resources.some(item => item.id === resourceId)) {
+    const withdrawn = snapshot.tombstones.resources.some(item => item.groupId === group.id && item.resourceId === resourceId)
+    return { state: withdrawn ? 'withdrawn' as const : 'invalid' as const }
+  }
+  return { state: 'available' as const, group }
+}
+
+export function filterCourseResources(
+  resources: readonly CourseResource[],
+  type: CourseResourceType | 'all',
+): CourseResource[] {
+  return resources.filter(resource => type === 'all' || resource.type === type)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+}
+
+export function searchCourseResources(group: CourseResourceGroup, query: string): CourseResource[] {
+  const terms = normalizeCourseName(query).split(' ').filter(Boolean)
+  if (!terms.length)
+    return group.resources.slice()
+  const course = normalizeCourseName(group.canonicalName)
+  const aliases = group.aliases.map(normalizeCourseName)
+  const indexed = group.resources.map(resource => ({
+    resource,
+    text: [resource.title, resource.description, resource.platform, resource.searchKeyword, resource.source, resource.publisher, resource.appliesTo, resource.reviewer, RESOURCE_TYPE_LABELS[resource.type]]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase(),
+  }))
+  // An ordinary alias selects the course even when one resource happens to mention it.
+  // Language and exam choices can still narrow the resources within the course.
+  const resourceTerms = terms.filter(term => !course.includes(term) && !isCourseResourceGroupName(group, term)
+    && (programmingTopics.has(term) || indexed.some(row => row.text.includes(term)) || !aliases.some(alias => alias.includes(term))))
+  return indexed.filter(row => resourceTerms.every(term => row.text.includes(term))).map(row => row.resource)
+}
+
+export function resourceCopyActions(resource: CourseResource): Array<{ label: string, value: string }> {
+  const actions: Array<{ label: string, value: string }> = []
+  if (resource.url?.trim())
+    actions.push({ label: '复制链接', value: resource.url.trim() })
+  if (resource.searchKeyword?.trim())
+    actions.push({ label: '复制搜索词', value: resource.searchKeyword.trim() })
+  if (resource.sourceUrl?.trim() && resource.sourceUrl !== resource.url)
+    actions.push({ label: '复制来源链接', value: resource.sourceUrl.trim() })
+  return actions
+}

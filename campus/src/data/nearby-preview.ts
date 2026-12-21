@@ -1,0 +1,53 @@
+import type { CampusMaterial } from '../types/materials'
+
+// Synthetic UI fixtures only. Enabled explicitly in a development server, never defaults or production data.
+export const NEARBY_PREVIEW_MATERIALS: CampusMaterial[] = [
+  {
+    id: 'preview_nearby_reading',
+    kind: 'nearby',
+    state: 'published',
+    applicableTo: '隔离页面检查，不适用于真实出行',
+    revision: 1,
+    createdAt: 1,
+    updatedAt: 1,
+    content: {
+      id: 'preview_nearby_reading',
+      name: '隔离预览 · 周末阅读点',
+      category: 'weekend',
+      summary: '合成示例，用于查看学校出发、适合场景和未知信息的呈现。',
+      aliases: ['预览阅读点'],
+      suitableFor: '想查看文字详情布局的开发测试人员',
+      reason: '用于核对先讲选择理由，再讲出行与费用的阅读顺序；不对应真实地点。',
+      departurePoint: '隔离学校出发点（非真实校门）',
+      locationVerified: false,
+      evidence: 'public-source',
+      source: '完全合成的隔离测试资料；名称、日期和体验均不代表事实。',
+      verifiedAt: '2026-10-08',
+      limitations: '不可作为出行推荐。去程、返校与预算故意留空，用于验证待确认提示。',
+    },
+  },
+  {
+    id: 'preview_nearby_errands',
+    kind: 'nearby',
+    state: 'published',
+    applicableTo: '隔离页面检查，不适用于真实办事',
+    revision: 1,
+    createdAt: 2,
+    updatedAt: 2,
+    content: {
+      id: 'preview_nearby_errands',
+      name: '隔离预览 · 校外办事点',
+      category: 'errands',
+      summary: '合成示例，用于检查列表与搜索是否进入同一稳定详情。',
+      suitableFor: '核对适用范围与资料依据的测试人员',
+      reason: '与第一个示例显示不同用途，避免少量条目被强行分为多个空栏目。',
+      departurePoint: '隔离学校出发点（非真实校门）',
+      locationVerified: false,
+      outbound: '隔离说明：这里没有真实路线。',
+      returnTrip: '隔离说明：这里没有真实返校班次。',
+      evidence: 'student-experience',
+      source: '合成体验标签示例，不存在实际学生评价或实地核对。',
+      verifiedAt: '2026-10-08',
+    },
+  },
+]

@@ -1,0 +1,550 @@
+import type { CourseResourceGroup } from '../../types/course-resources'
+import type { CampusMaterial } from '../../types/materials'
+import type { SearchResult } from '../../types/search'
+import type { StudentAffair } from '../../types/student-affairs'
+import type { AcademicAccess, AcademicDestination, AcademicKind } from './academic-guidance'
+import type { TripContext } from './boarding'
+import type { CampusContext } from './campus-scope'
+import type { ProductLink } from './product-guide'
+import type { ServiceContext } from './service-capability'
+import { isNoticeFactFollowUp, noticeFactEvidence, noticeFactMissing, noticeFactQuestion } from '../../../cloudfunctions/communityApi/lib/campus-notice-facts.mjs'
+import { campusBoundaryReply } from '../../../cloudfunctions/communityApi/lib/campus-request-scope.mjs'
+import { asksAboutReceivedPrivateReply, asksForOthersCourses, asksForOthersPrivateMessages, boardingDirections, credentialQuestion, rankSections, requestedAppDeliveryChannel } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
+import { spokenScoreAudience } from '../../../cloudfunctions/communityApi/lib/spoken-score.mjs'
+import { COURSE_RESOURCE_GROUPS } from '../../data/course-resources'
+import { courseResourceTopics } from '../../utils/course-resources'
+import { materialTitle } from '../../utils/nearby'
+import { createCampusSearch, normalizeSearchText } from '../../utils/search'
+import { periodLabel, weekdayLabel } from '../../utils/services'
+import { affairTimeStatus, formatAffairDate } from '../../utils/student-affairs'
+import { academicGuidance } from './academic-guidance'
+import { boardingAnswer, busArrivalText, busScheduleAnswer, matchesTransitLine, numberedLines } from './boarding'
+import { createCampusScopes } from './campus-scope'
+import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
+import { answerCourseResourceQuestion } from './learning-resources'
+import { clearlyAsksProductUI, localProductTopicFor, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
+import { serviceCapabilityAnswer } from './service-capability'
+
+export interface CampusAnswer {
+  text: string
+  sources: SearchResult[]
+  boundary?: true
+  openAcademic?: true
+  academicKind?: AcademicKind
+  academicDestination?: AcademicDestination
+  product?: ProductLink
+  tripContext?: TripContext
+  campusContext?: CampusContext
+  serviceContext?: ServiceContext
+}
+
+function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer | undefined {
+  if (asksForOthersPrivateMessages(query))
+    return { text: '学生页面的私密回复只对参与双方可见。你可以在「我的 → 我的消息」查看自己的站内消息，校园助手无法读取他人的消息或私密回复。', sources: [] }
+  if (asksForOthersCourses(query))
+    return academicGuidance(false, 'timetable', access)
+  // A student may already know an identifier. Answer the question about the
+  // requested academic record before treating that identifier as a contact query.
+  const othersExam = /(?:(?:他人|别人|同桌|室友|舍友)的?|(?:同学|[他她])的)(?:(?:本学期|这学期|明天|今天)的?)?(?:考场|座位号|考试(?:地点|时间|座位|安排|在哪|几点))/
+  const looksUpExamForPeer = /[给帮替]我?的?(?:同学|同桌|室友|舍友|别人)(?:查|看).{0,6}(?:考场|考试地点|考试安排|座位号)/
+  if (othersExam.test(query) || looksUpExamForPeer.test(query))
+    return academicGuidance(false, 'exams', access)
+  if (/(?:我自己|我|本人|自己)的?(?:这学期|本学期|今天|明天)?的?(?:考试安排|考场|座位号|考试(?:地点|座位|在哪|几点))/.test(query))
+    return academicGuidance(true, 'exams', access)
+  // A destination in a delivery question is distinct from someone's contact details.
+  const contactQuery = query.replace(/(?:推送?|发送?|寄)[到至给](?:我|本人)的?(?:微信(?!号)|手机(?!号)|邮箱)/g, '')
+  const personalContact = /(?:个人|私人|本人|自己|[我你他她]|同学|同事|室友|舍友|辅导员|老师|同桌|别人|他人)的?(?:联系方式|联系电话|手机号码?|电话|微信号?|学号|住址)/
+  const namedContact = /的(?:联系方式|联系电话|手机号码?|微信号|电话|学号|住址)/
+  const withoutOfficeContact = contactQuery.replace(/(?:学校|部门|处|办公室|中心|服务台|[办馆站店]|医院|学院|食堂|商家|书屋)的(?:联系方式|联系电话|手机号码?|微信号|电话)/g, '')
+  if (personalContact.test(contactQuery) || namedContact.test(withoutOfficeContact))
+    return { text: '个人联系方式请直接向本人索取。学校部门的公开联系方式可以按部门名称查询。', sources: [] }
+  const spoken = spokenScoreAudience(query)
+  if (spoken)
+    return academicGuidance(spoken === 'self', 'grades', access)
+  if (/(?:我自己|自己|我|本人).{0,4}(?:今[天早晚]|明[天早晚]|后天|下周).{0,4}(?:上(?:什么|哪门|的)课|有(?:没有|什么)?课)/.test(query))
+    return academicGuidance(true, 'timetable', access)
+  // Creating one's own empty timetable is a local editing operation.
+  const recordQuery = query.replace(/(?:新建|创建|自建|手建|怎么建|如何建)(?:一[个张份])?(?:(?:我自己|自己|我|个人|本机|本地)的?)?(?:空白?)?课程?表/gu, '建表')
+  if (/课程?表|排课/.test(recordQuery)) {
+    const personalRecord = /(?:[我你他她]|同学|同桌|室友|学生|别人|他人|本人|个人|自己)(?:的|这学期|上学期|本学期|明天|今天|期末|期中)*(?:课程?表|排课)|的(?:个人)?课程?表(?!办理|申请|查询流程)/
+    const recordRequest = /(?:查|看|调取|列出|发给).*(?:课程?表|排课)/
+    const publicProcedure = /流程|办理|手续|材料|申请|复核|什么时候公布|查询入口|怎么查|如何查/
+    // A possessive can name the page or a semester. Never treat a record lookup as an edit.
+    const ownPage = /我的课程?表/.test(recordQuery)
+    const semesterLabel = /(?:[春秋]季|原来|以前|上个?学期)的?课程?表/.test(recordQuery)
+    if ((ownPage || semesterLabel) && !recordRequest.test(recordQuery)
+      && !/同学|同桌|室友|舍友|他人|别人|[他她]的|教务|成绩|考试|同步|导入/.test(recordQuery)) {
+      const operation = localProductTopicFor(recordQuery)
+      if (operation?.id === 'timetable-semester')
+        return productAnswer(operation)
+      if (ownPage && operation && (['timetable-occurrence', 'common-availability'].includes(operation.id)
+        || (operation.id === 'learning-resources' && /配套/.test(recordQuery))
+        || (operation.id === 'timetable' && /加|录入|新增/.test(recordQuery)))) {
+        return productAnswer(operation)
+      }
+    }
+    if (personalRecord.test(recordQuery) || (recordRequest.test(recordQuery) && !publicProcedure.test(recordQuery))) {
+      const ownRecord = /我(?:的|这学期|本学期|上学期|期末|期中|明天|今天|成绩|分数|课表|考了|绩点)|本人|自己的/.test(recordQuery)
+      return academicGuidance(ownRecord && !/别人|他人|同学的|室友的|舍友的|[他她你]的/.test(recordQuery), 'timetable', access)
+    }
+  }
+  if (asksAboutReceivedPrivateReply(query))
+    return receivedPrivateReplyAnswer()
+}
+
+function weekendDays(query: string): (6 | 7)[] {
+  const saturday = /(?:周|星期|礼拜)六/.test(query)
+  const sunday = /(?:周|星期|礼拜)[日天]/.test(query)
+  if (/周末|双休日/.test(query) || (saturday && sunday))
+    return [6, 7]
+  return saturday ? [6] : sunday ? [7] : []
+}
+
+function weekendAnswer(item: CampusMaterial, days: (6 | 7)[]): string {
+  const place = materialTitle(item)
+  if (item.kind !== 'service')
+    return `${place}的资料未单列周末开放时段，请查看下方来源并向维护方核实。`
+  const { openingHours } = item.content
+  const openingText = schedulePassage(item)
+  const label = (day: 6 | 7) => day === 6 ? '周六' : '周日'
+  if (openingHours?.length) {
+    const hours = days.map((day) => {
+      const slots = openingHours.filter(rule => rule.weekdays.includes(day)).map(periodLabel)
+      return `${label(day)}：${slots.length ? slots.join(' · ') : '未登记开放时段，请核实。'}`
+    })
+    return [place, ...hours].join('\n')
+  }
+  if (!openingText)
+    return `${place}的资料暂无开放时段，请向服务方核实。`
+  // Keep oral schedules and exceptions intact. Workdays and public holidays do not establish weekend hours.
+  const uncovered = days.filter(day => !/周末|双休日|每天|每日|全天候/.test(openingText)
+    && !(day === 6 ? /(?:周|星期|礼拜)六/ : /(?:周|星期|礼拜)[日天]/).test(openingText))
+  const note = uncovered.length ? `资料没有单列${uncovered.map(label).join('、')}的安排，请向服务方核实。\n` : ''
+  return `${place}：${note}登记说明：\n${openingText}`
+}
+
+const transitWords = /公交|巴士|接驳[车线]|新的?线路/
+const openingWords = /开通|新增|增开|首开|首次开行|开线|通车/
+const calendarDay = 86400000
+const beijingOffset = 8 * 3600000
+
+function openingRouteNumbers(question: string) {
+  const bareNumbers = Array.from(question.matchAll(/(?:公交(?:线路?)?|巴士|接驳[车线])([a-z]?\d{1,5}[a-z]?)(?![a-z\d年月日号点时分站])/gi), match => match[1]!.toLowerCase())
+  return [...new Set([...numberedLines(question), ...bareNumbers])]
+}
+
+export function asksNewTransit(question: string): boolean {
+  return (transitWords.test(question) && (openingWords.test(question) || /新开|新的?(?:线路|公交|巴士|接驳[车线])/.test(question)))
+    || (openingWords.test(question) && openingRouteNumbers(question).length > 0)
+}
+
+interface OpeningWindow { start: number, end: number }
+
+function openingWindow(question: string, now: Date): OpeningWindow | null | undefined {
+  const text = question.replace(/((?:\d{4}年)?\d{1,2}月)(\d{1,2}[日号])(还是|或是?|[和至到、])(\d{1,2}[日号])/g, '$1$2$3$1$4')
+  const matches = [...text.matchAll(/(?:(?<year>\d{4})年)?(?<month>\d{1,2})月(?<day>\d{1,2})[日号]|(?<isoYear>\d{4})-(?<isoMonth>\d{1,2})-(?<isoDay>\d{1,2})(?!\d)|(?<week>[下本这])个?(?:周|星期|礼拜)(?<weekday>[一二三四五六日天]|[1-7](?![\d月日号]))?|(?:周|星期|礼拜)(?<bareWeekday>[一二三四五六日天]|[1-7](?![\d月日号]))|今[天日早晚儿]|明[天日早晚儿]|后天/g)]
+  if (!matches.length)
+    return undefined
+  const local = new Date(now.getTime() + beijingOffset)
+  const today = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate())
+  let window: OpeningWindow | undefined
+  for (const [index, date] of matches.entries()) {
+    const [label] = date
+    const { year, month, day, isoYear, isoMonth, isoDay, week, weekday, bareWeekday } = date.groups!
+    const after = text.slice(date.index + label.length, matches[index + 1]?.index)
+    // In “今天想确认明天…”, the first date qualifies the inquiry, not the opening.
+    const inquiryTime = /^(?:早上|上午|下午|晚上)?[，,。]?(?:我们?)?(?:打算|[想先再来要])*(?:请|帮我)?(?:核对|确认|了解|打听|咨询|[问查看])[^。？！?]*$/
+    const publicationTime = /^(?:[刚所]|已经?|新近)?(?:发布|发出|刊登|公布)[了的]?[^。？！?]{0,12}(?:公告|通知|通告)/
+    if (matches.length > 1 && ((inquiryTime.test(after) && !openingWords.test(after)) || publicationTime.test(after)))
+      continue
+    let start = today
+    let length = 1
+    if (month || isoMonth) {
+      const expectedYear = Number(year || isoYear || local.getUTCFullYear())
+      const expectedMonth = Number(month || isoMonth)
+      const expectedDay = Number(day || isoDay)
+      start = Date.UTC(expectedYear, expectedMonth - 1, expectedDay)
+      const computed = new Date(start)
+      if (computed.getUTCFullYear() !== expectedYear || computed.getUTCMonth() + 1 !== expectedMonth || computed.getUTCDate() !== expectedDay)
+        return null
+    }
+    else if (week || bareWeekday) {
+      const dayName = weekday || bareWeekday
+      const weekdayNumber = dayName ? Number(dayName) || '一二三四五六日'.indexOf(dayName) + 1 || 7 : 1
+      const offset = weekdayNumber - (local.getUTCDay() || 7)
+      start += ((week === '下' || (!week && offset < 0) ? 7 : 0) + offset) * calendarDay
+      length = dayName ? 1 : 7
+    }
+    else if (label.startsWith('明') || label === '后天') {
+      start += (label === '后天' ? 2 : 1) * calendarDay
+    }
+    const end = start + length * calendarDay
+    window = window ? { start: Math.max(window.start, start), end: Math.min(window.end, end) } : { start, end }
+  }
+  return window && window.start >= window.end ? null : window
+}
+
+function relevantNoticeDates(affair: StudentAffair, now: Date, window: OpeningWindow | undefined): boolean {
+  const status = affairTimeStatus(affair, now)
+  if (!['open', 'upcoming'].includes(status) || affair.verificationStatus !== 'verified')
+    return false
+  const clauses = [affair.title, affair.summary, affair.originalText].flatMap(text => text?.normalize('NFKC').split(/[，,。；;\n]/u) ?? [])
+  const opening = /开通|新开|新增|增开|首开|开行|通车/
+  const changes = /(?:取消|延期|推迟|暂缓|暂停|尚?未|不再).{0,18}(?:开通|新开|新增|增开|首开|开行|通车)|(?:开通|新开|新增|增开|首开|开行|通车).{0,8}(?:取消|延期|推迟|暂缓|暂停)/
+  if (clauses.some(clause => changes.test(clause)))
+    return false
+  // An explicit opening day in the verified notice takes precedence over its display window.
+  const declaredDates = clauses.filter(clause => opening.test(clause) && !/(?:发布|刊登|公布).*(?:公告|通知)/.test(clause))
+    .flatMap(clause => clause.match(/(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]/g) ?? [])
+  if (declaredDates.length) {
+    const declared = openingWindow(declaredDates.join('，'), now)
+    return !!declared && (!window || (declared.start < window.end && declared.end > window.start))
+  }
+  if (!window)
+    return true
+  const before = affairTimeStatus(affair, new Date(window.start - beijingOffset - 1))
+  const end = affairTimeStatus(affair, new Date(window.end - beijingOffset - 1))
+  // An old announcement still visible during the window is not a new opening.
+  return before === 'upcoming' && end !== 'upcoming'
+}
+
+function asksAboutPrinting(text: string): boolean {
+  return /彩印|文印|复印|打印|双面印|黑白印|打a[0-6]/.test(text) || (/a[0-6](?!\d)/.test(text) && /双面|彩色|黑白|纸张/.test(text))
+}
+
+const signupEntry = /(?:报名|参赛|申报|申请)的?(?:入口|链接|网站|网址|地址|渠道|平台|在哪|哪里)|(?:从哪[里儿]?|去哪[里儿]?|在哪[里儿]?|哪里)(?:可以|能|能去)?(?:报名|申报|申请)/
+const signupStep = /(?:报名|申报)(?:入口|链接|平台|系统|网站|网址|渠道)|(?:填[写报]|提交).{0,12}(?:报名表|申请表)|(?:通过|登录|打开|访问|进入|到|在|前往).{2,28}(?:现场报名|报名登记|报名|办理申请)/
+
+function signupEntryAnswer(affair: StudentAffair) {
+  const steps = affair.process?.filter(step => signupStep.test(step))
+  if (steps?.length)
+    return steps.join('\n')
+  const excerpt = [affair.originalText, affair.summary].flatMap(text => text?.split(/[。；\n]/) ?? []).find(text => signupStep.test(text))
+  return excerpt || '这份资料没有写明报名入口，可以打开原件或向发布方核实。'
+}
+
+// A new named procedure must not inherit an earlier document.
+// Only a complete subjectless follow-up may inherit a single current notice.
+// Use the same field for routing and evidence, including negative answers.
+function affairField(question: string): ReturnType<typeof detailQuestion> | 'deadline' {
+  const q = question.normalize('NFKC').replace(/\s+/gu, '').replace(/^(?:那(?:么|(?=[这它刚上]))|我说的?是?)?(?:刚才|刚刚|上面)?(?:[这那它][场个件份项]?(?:事[项情]?|证明|通知|比赛|活动)?的?)?[,。]?/u, '').replace(/(?:来着|(?<!什)么|[不吗呢呀啊吧?。!])+$/u, '')
+  const expense = /^(?:有没有说|说了没|有说)?(住宿?|路|交通|车旅)(?:的?费用?|钱)?(?:有没有说|有说)?(?:谁来?(?:[掏付出]钱?|承担|负责)|(?:也?是|[得要])?(?:咱们?|我们)?(?:自己|自个儿?)?(?:[掏付出]钱?|自理))$/u.exec(q)
+  if (expense)
+    return { kind: 'expense', subject: expense[1] === '路' ? '交通' : expense[1]!.startsWith('住') ? '住宿' : expense[1]! }
+  if (/^(?:到底|我?还|到底还|办下来)?(?:收不收费|要收费|(?:工本费|手续费)多少|要不要钱|(?:需不需要|需要|[得要用])?[交缴给付花]?(?:多少)?(?:工本费|手续费|钱))$/u.test(q))
+    return 'cost'
+  if (/^(?:现场|当天|决赛|比赛)?(?:我?要|定)?[去到在]哪一?个(?:报告厅|会场|教室|场馆)$/u.test(q)
+    || /^(?:决赛|比赛|活动)?是?在哪[儿里]?(?:举行|举办|办|比|比赛)$/u.test(q)
+    || /^(?:我该|要|得)?[去找在]?(?:哪一?个|几号)窗口?(?:办|办理|盖章?)?$/u.test(q)) {
+    return 'location'
+  }
+  if (/^(?:能不能|可不可以|可以|能|允许)?[叫让找]?(?:(?:同学|室友|舍友|朋友|别人)(?:跑一趟,?能?)?[帮替]我(?:去|过去)?[办领拿]|(?:委托|找)?(?:别人|他人|人)?代[办领]|(?:必须|一定要)本人(?:到场|去)?)$/u.test(q))
+    return 'proxy'
+  if (/^(?:到底|还)?(?:要|得|需要)?[带交][点些上]?(?:什么|啥|哪些)(?:材料|证件|东西)?(?:去|过去)?$/u.test(q))
+    return 'documents'
+  if (/^(?:(?:报名|申请|提交)?最[迟晚](?:到|是)?|(?:报名|申请|提交)(?:截止)?到)(?:哪天|几号|什么时候)(?:截止|为止)?$/u.test(q))
+    return 'deadline'
+}
+
+export function affairFieldFollowUp(question: string) {
+  return !!affairField(question)
+}
+
+function affairFollowUp(question: string) {
+  if (affairFieldFollowUp(question))
+    return true
+  if (isNoticeFactFollowUp(question))
+    return true
+  const text = question.replace(/^(?:[这那][场个条份项]?(?:比赛|竞赛|事项|通知|公告|申请)的?|那么?)?/, '').replace(/[吗么呢呀啊吧?？。！!]+$/, '')
+  return /^(?:(?:从哪[里儿]?|去哪[里儿]?|在哪[里儿]?|哪里)(?:办理|办|报名|申请)|报名(?:入口|链接|平台|时间|截止时间|要多少钱|费多少)|还(?:能|可以)报名|(?:什么|啥)时候截止|几号截止|(?:怎么|如何)(?:办理|报名|申请)|(?:要|需要)?(?:带|提交|准备|上传)(?:什么|哪些|啥)(?:材料|证件)?)$/.test(text)
+}
+
+function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?: ReturnType<typeof affairField>): string {
+  const text = normalizeSearchText(question)
+  const detail = field === 'deadline' ? undefined : field ?? detailQuestion(text)
+  const specPattern = /a[0-6](?!\d)|双面|彩印|彩色|黑白/g
+  const specs = [...new Set(text.match(specPattern) ?? [])]
+  const sections = item.kind === 'affair' ? [] : item.content.sections ?? []
+  if (specs.length && asksAboutPrinting(text)) {
+    const evidence = [item.content.summary, item.content.notes, ...sections.map(s => s.text)]
+      .filter((s): s is string => !!s)
+      .flatMap(s => s.split(/[。；\n]/))
+    return specs.map((spec) => {
+      const names = ['彩印', '彩色'].includes(spec) ? ['彩印', '彩色'] : [spec]
+      const related = evidence.filter(sentence => (normalizeSearchText(sentence).match(specPattern) ?? []).some(term => names.includes(term)))
+      return `${spec.toUpperCase()} · ${related.length ? related.join('。') : '这条资料没有写明，请向服务方核实。'}`
+    }).join('\n')
+  }
+  if (item.kind === 'affair') {
+    const affair = item.content
+    const state = affairTimeStatus(affair, now)
+    const start = formatAffairDate(affair.startAt)
+    const deadline = formatAffairDate(affair.deadline)
+    if (affair.verificationStatus === 'demo')
+      return '这是演示资料，无法据此确认真实的办理或比赛安排。'
+    if (state === 'ended')
+      return `这份通知的截止时间已过（${deadline}）。可以查阅原件，请另行核对新一期通知。`
+    const startHint = state === 'upcoming' ? `这份通知从 ${start} 开始。` : ''
+    const fact = noticeFactQuestion(text)
+    const answer = fact
+      ? noticeFactEvidence(affair, fact) || noticeFactMissing(fact)
+      : signupEntry.test(text)
+        ? signupEntryAnswer(affair)
+        : detail && detailAnswer(item, detail)
+    if (answer)
+      return [startHint, affair.verificationStatus === 'pending' ? '这份资料仍待核实。' : '', answer].filter(Boolean).join('\n')
+    if (state === 'upcoming' && !/截止|报名时间|报名期限/.test(text))
+      return `${startHint}适用对象和办理流程见原件。`
+    if (/报名|截止|本学期|还能|最[迟晚]/.test(text))
+      return state === 'open' || (state === 'upcoming' && deadline) ? `${startHint}这份通知登记的截止时间为 ${deadline}。请核对原件中的学期、对象和报名要求。` : '资料未给出可据以确认本期报名的完整起止时间，请查看原件。'
+    return affair.summary || affair.process?.[0] || '可在资料详情查看办理材料和流程。'
+  }
+  const transport = item.kind === 'service' && item.content.category === 'transport'
+  if (transport && asksLiveArrival(text))
+    return busArrivalText(item)
+  if (transport && /首班|始班|末班|头一?班|第一班|班次|到站|几点到|何时到/.test(text))
+    return busScheduleAnswer(item, text)
+  const asksWhen = /啥时|什么时候|几时|何时/.test(text)
+  const asksServiceHours = /几点|时间|开门|关门|营业|开放/.test(text)
+    || (item.kind === 'service' && !transport && asksWhen
+      && (/开饭|供餐|开馆|闭馆|[开关][呀啊呢吗？?。！!]*$/.test(text)
+        || (item.content.category === 'express' && /取件|取快递|拿快递|取包裹/.test(text))))
+  const days = weekendDays(text)
+  if (days.length && (asksServiceHours || /时段|开不开|开吗|开到|供餐|吃.*饭/.test(text)))
+    return weekendAnswer(item, days)
+  if (detail && !(transport && detail === 'location'))
+    return detailAnswer(item, detail)
+  if (item.kind === 'service' && asksServiceHours) {
+    const hours = item.content.openingHours
+    return schedulePassage(item) || (hours?.length ? hours.map(rule => `${weekdayLabel(rule.weekdays)}：${periodLabel(rule)}`).join('\n') : '资料暂未给出开放时段。')
+  }
+  const sectionsRanked = rankSections(text, sections)
+  const boarding = transport && boardingDirections(text, sectionsRanked)
+  if (boarding)
+    return boarding.text
+  if (sectionsRanked[0]?.score)
+    return sectionsRanked[0].section.text
+  if (item.kind === 'nearby' && /在哪|怎么走|怎么去/.test(text))
+    return item.content.outbound || (item.content.locationVerified && item.content.location) || '当前资料还没有核实前往路线。'
+  return item.content.summary || item.content.location || '请打开资料详情查看已登记的内容。'
+}
+
+// Build against the current published snapshot. A revision or withdrawal replaces answers as well as links.
+function namedLearningResources(question: string, groups: readonly CourseResourceGroup[]) {
+  return groups.flatMap(group => group.resources.flatMap((resource) => {
+    const title = normalizeSearchText(resource.title.replace(/^演示\s*[·・]\s*/, ''))
+    return resource.status !== 'demo' && title.length >= 4 && question.includes(title) ? [title] : []
+  }))
+}
+
+function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly CourseResourceGroup[], stableResourceLinks: boolean, resourcesUnavailable: boolean) {
+  const search = createCampusSearch(published, groups, stableResourceLinks)
+  const byId = new Map(published.map(item => [item.id, item]))
+  return (question: string, now = new Date(), previousSourceId?: string, previousQuestion?: string, previousTrip?: TripContext, previousService?: ServiceContext): CampusAnswer => {
+    const reference = (item: CampusMaterial) => search(materialTitle(item), now).find(r => r.sourceId === item.id && r.type !== 'course-resource')
+    const q = normalizeSearchText(question.normalize('NFKC'))
+    if (affairFollowUp(q) && previousSourceId) {
+      const item = byId.get(previousSourceId)
+      if (!item)
+        return { text: '刚才的资料已无法核对。请重新查找这项事务或比赛的当前通知。', sources: [] }
+      const source = item.kind === 'affair' && reference(item)
+      if (source)
+        return { text: sourceAnswer(item, q, now, affairField(q)), sources: [source] }
+    }
+    const named = stableResourceLinks ? namedLearningResources(q, groups) : []
+    const learning = Boolean(named.length) || /资料|复习|练习|网课|教材|笔记|学习资源/.test(q)
+    const credential = credentialQuestion(q)
+    if (asksNewTransit(q)) {
+      const window = openingWindow(q, now)
+      if (window === null)
+        return { text: '你想核对哪一天开通的公交线路？请告诉我一个日期。', sources: [] }
+      const routeNumbers = openingRouteNumbers(q)
+      const notices = published.filter((item) => {
+        if (item.kind !== 'affair' || !relevantNoticeDates(item.content, now, window))
+          return false
+        const statement = [item.content.title, item.content.summary, item.content.originalText].filter(Boolean).join('\n').normalize('NFKC')
+        const announcedRoute = /(?:增开|开通|新开|新增)[^。,;\n]{0,12}(?:公交|巴士|接驳[车线]|快线|专线|\d+(?:路|号线))|(?:公交线路|公交线|巴士线路|接驳[车线]|\d+(?:路|号线))[^。,;\n]{0,12}(?:开通|增开|新开)/
+        if (!/公交|巴士|接驳[车线]/.test(statement) || !announcedRoute.test(statement))
+          return false
+        const openingLine = /(?:增开|新增|新开通?|开通)(?:一条)?(?:公交(?:线路?)?)?\s*([a-z]?\d{1,5}[a-z]?)\s*(?:路|号线)|([a-z]?\d{1,5}[a-z]?)\s*(?:路|号线)(?:公交)?(?:将|拟|即将|正式)?(?:增开|新增|新开|开通)/gi
+        const numbered = Array.from(statement.matchAll(openingLine), match => (match[1] || match[2])!.toLowerCase())
+        return routeNumbers.every(number => numbered.includes(number))
+      })
+      const sources = notices.flatMap(item => reference(item) ?? []).slice(0, 4)
+      if (!sources.length)
+        return { text: '当前公开资料没有能确认这个时段开通新公交线路的公告，请向运营方核实。', sources: [] }
+      const notice = notices[0]!
+      const excerpt = sources.length === 1 ? notice.content.summary || materialTitle(notice) : '有多份相关公告，请选择对应线路。'
+      return { text: `${excerpt}\n具体开通日期和线路请核对下方公告原件。`, sources }
+    }
+    const lines = numberedLines(q)
+    if (lines.length > 1)
+      return { text: '你想先核对哪条线路？请告诉我准备乘坐的线路号。', sources: [] }
+    const line = lines[0]
+    const capability = !line && serviceCapabilityAnswer(q, published, reference, previousSourceId, previousService)
+    if (capability)
+      return capability
+    if (previousSourceId && /^(?:那我?|我)?(?:今[早晚天]|明[早晚天]|今天晚上|明天晚上)?[一二两三四五六七八九十\d]{1,3}点(?:半|\d{1,2}分?)?(?:左右)?(?:过去|去|到那[儿里]?)?还?(?:能吃上饭?|吃得上饭?|有饭|供餐|开饭)[吗么呀啊呢?。!]*$/u.test(q)) {
+      const item = byId.get(previousSourceId)
+      const source = item?.kind === 'service' && item.content.category === 'dining' && reference(item)
+      if (item && source)
+        return { text: sourceAnswer(item, '供餐时间', now), sources: [source] }
+    }
+    const followup = !line && contextualQuestion(q)
+    if (followup) {
+      const item = previousSourceId ? byId.get(previousSourceId) : undefined
+      const source = item && reference(item)
+      if (followup === 'arrival') {
+        if (item?.kind === 'service' && item.content.category === 'transport' && source)
+          return { text: sourceAnswer(item, q, now), sources: [source], tripContext: previousTrip?.materialId === item.id ? previousTrip : undefined }
+        return { text: '你在等哪条线路？请告诉我车次或站点名称。', sources: [] }
+      }
+      if (!item || !source)
+        return { text: '你想查哪个地点的开放时间？请告诉我地点名称，重名时也请注明校区。', sources: [] }
+      return { text: weekendAnswer(item, weekendDays(q)), sources: [source] }
+    }
+    const boarding = boardingAnswer(question, published, reference, now, previousSourceId ? byId.get(previousSourceId) : undefined, previousQuestion, previousTrip)
+    if (boarding)
+      return boarding
+    // A directory hit may mention the same gate, landmark, or destination.
+    // An explicit service number must still match the actual published route.
+    const matchingResults = (term: string) => search(term, now).filter(result => !line || matchesTransitLine(byId.get(result.sourceId), line))
+    let results = matchingResults(question)
+    if (!results.length) {
+      const terms = new Set<string>()
+      const contest = /^([\p{Script=Han}\da-z×·]{2,36})[这那][场个]?(?:比赛|竞赛|赛事|黑客松)/u.exec(q)?.[1]
+      if (contest)
+        terms.add(contest)
+      if (asksAboutPrinting(q)) {
+        for (const name of ['打印', '文印', '复印']) terms.add(name)
+      }
+      if (learning) {
+        for (const title of named) terms.add(title)
+        const topics = stableResourceLinks ? courseResourceTopics(q) : []
+        if (topics.length) {
+          for (const topic of topics) terms.add(topic)
+        }
+        else {
+          for (const group of groups) {
+            const names = [group.canonicalName, ...group.aliases, ...(stableResourceLinks ? group.resources.map(item => item.title) : [])].map(normalizeSearchText)
+            const termsInQuestion = names.filter(name => name.length >= 2 && q.includes(name))
+            if (termsInQuestion.length) {
+              if (stableResourceLinks)
+                termsInQuestion.forEach(term => terms.add(term))
+              terms.add(normalizeSearchText(group.canonicalName))
+            }
+          }
+        }
+      }
+      const subjects = q.replace(/请问|本学期|现在|请帮我|今天|支持|可以|在哪儿|在哪里|在哪|还能|有没有|怎么|如何|报名吗|[吗？?，,。]/g, ' ').split(/\s+/)
+      for (const word of subjects.filter(t => t.length >= 2)) terms.add(word)
+      for (const item of published) {
+        const names = [materialTitle(item), ...(item.content.aliases ?? [])]
+        for (const name of names) {
+          const term = normalizeSearchText(name)
+          if (term.length >= 2 && q.includes(term))
+            terms.add(term)
+        }
+      }
+      const seen = new Map<string, SearchResult>()
+      for (const term of terms) {
+        for (const result of matchingResults(term)) {
+          const previous = seen.get(result.id)
+          const samePrecision = Boolean(previous?.resourceId) === Boolean(result.resourceId)
+          if ((result.type !== 'course-resource' || learning) && result.relevance >= 2 && (!previous || (!previous.resourceId && result.resourceId) || (samePrecision && previous.relevance < result.relevance)))
+            seen.set(result.id, result)
+        }
+      }
+      results = [...seen.values()]
+    }
+    const affairMentions = new Map(results.flatMap((result) => {
+      const item = result.type === 'student-affair' && byId.get(result.sourceId)
+      if (!item || item.kind !== 'affair')
+        return []
+      const names = [result.title, ...(item.content.aliases ?? [])]
+        .map(name => normalizeSearchText(name.normalize('NFKC')))
+        .filter(name => name.length >= 2 && q.includes(name))
+      return names.length ? [[result.sourceId, names] as const] : []
+    }))
+    if (affairMentions.size) {
+      const mentionedNames = [...new Set([...affairMentions.values()].flat())]
+      // An explicitly named edition outranks a different edition that only contains the same short name.
+      results = results.filter(result => result.type !== 'student-affair' || affairMentions.get(result.sourceId)?.some((name) => {
+        const longer = mentionedNames.filter(other => other.length > name.length && other.includes(name))
+        return longer.reduce((remaining, other) => remaining.replaceAll(other, ''), q).includes(name)
+      }))
+    }
+    results.sort((a, b) => b.relevance - a.relevance)
+    if (!results.length) {
+      if (line)
+        return { text: '当前公开资料没有能确认这条线路的记录，请核对线路号或向运营方查询。', sources: [] }
+      if (credential)
+        return { text: '还没有找到能确认这种证件用法的公开说明。请补充服务点或事项名称。', sources: [] }
+      if (resourcesUnavailable && /课程|学习|网课|教材|复习|练习/.test(q) && learning)
+        return { text: '学习资源暂时无法读取，可以稍后再查。', sources: [] }
+      const asksForCampusFact = signupEntry.test(q) || noticeFactQuestion(q)
+        || /[去在从]?哪[里儿]?(?:可以|能)?(?:办|补办|领取)|(?:怎么|如何)(?:办理|补办|报名|申请)|[要得须需](?:带|交|提交|上传)(?:什么|哪些|啥)/.test(q)
+        || (learning && /有没有|是否有|有.{1,60}(?:吗|么)[？?。]?$/.test(q))
+      const suggestion = !unrelatedToLocalGuide(q) && (!asksForCampusFact || clearlyAsksProductUI(question)) && suggestedProductTopicFor(question)
+      if (suggestion)
+        return productAnswer(suggestion)
+      return { text: '当前公开资料里还没有找到能回答这个问题的记录。可以换一个地点名、课程名或事项名再查。', sources: [] }
+    }
+    const sources = results.filter(r => r.relevance === results[0]!.relevance).slice(0, 4)
+    if (sources.length > 1)
+      return { text: '找到了几份可能相关的资料，请按地点、校区或事项选一份核对。', sources }
+    const first = sources[0]!
+    if (first.type === 'course-resource') {
+      const group = groups.find(item => item.id === first.sourceId)
+      const pending = group?.resources.some(item => (!first.resourceId || first.resourceId === item.id) && item.status === 'pending')
+      return { text: `${first.resourceId ? '已找到这条学习资源，可以点开核对来源和适用章节。' : `${first.title}的辅助学习资料可从下方课程目录打开。`}${pending ? '资料仍待核实，请留意来源。' : first.resourceId ? '' : '可在目录里查看来源和适用章节。'}`, sources }
+    }
+    const item = byId.get(first.sourceId)
+    return { text: item ? sourceAnswer(item, question, now) : first.snippet, sources }
+  }
+}
+
+export function createCampusAnswerer(directory: readonly CampusMaterial[], academicAccess?: AcademicAccess, groups: readonly CourseResourceGroup[] = COURSE_RESOURCE_GROUPS, stableResourceLinks = false, resourcesUnavailable = false) {
+  const published = directory.filter(row => row.state === 'published')
+  const answer = createDirectoryAnswerer(published, groups, stableResourceLinks, resourcesUnavailable)
+  const scopes = createCampusScopes(published)
+  return (question: string, now = new Date(), previousSourceId?: string, previousQuestion?: string, previousTrip?: TripContext, previousCampus?: CampusContext, previousService?: ServiceContext): CampusAnswer => {
+    const q = normalizeSearchText(question)
+    if (!q)
+      return { text: '', sources: [] }
+    const boundary = campusBoundaryReply(question)
+    if (boundary)
+      return { text: boundary, sources: [], boundary: true }
+    const guidance = privateGuidance(q, academicAccess)
+    if (guidance)
+      return guidance
+    const channel = requestedAppDeliveryChannel(q)
+    if (channel)
+      return { text: `当前版小程序手册没有提供这项${channel}推送的设置方法，暂时无法确认可以开通。`, sources: [] }
+    // The app feedback form can save locally. The material correction inbox is a separate page.
+    if (/意见反馈/.test(q) && /[没未](?:接通|连接)|本机保存|保存到本机/.test(q) && /送[达过到]|[收接]得?到|提交|发送/.test(q))
+      return { text: '「我的 → 意见反馈」提示仅保存到本机时，内容还没有送达维护者。请在共享收件箱接通后重新提交。', sources: [] }
+    const learningAnswer = answerCourseResourceQuestion(question, groups, stableResourceLinks)
+    if (learningAnswer)
+      return learningAnswer
+    const namedResource = stableResourceLinks && namedLearningResources(q, groups).length > 0
+    const topic = credentialQuestion(q) || asksNewTransit(q) || namedResource ? undefined : localProductTopicFor(question)
+    if (topic)
+      return productAnswer(topic)
+    const scope = scopes.lookup(question, previousQuestion, previousCampus)
+    if (!scope)
+      return answer(question, now, previousSourceId, previousQuestion, previousTrip, previousService)
+    const campusContext = { campus: scope.campus, question: scope.topic }
+    if (scope.campus.includes('、'))
+      return { text: `你提到了${scope.campus}。想先核对哪个校区的资料？`, sources: [], campusContext }
+    if (!scope.question)
+      return { text: `你想查${scope.campus}的哪个地点或事项？`, sources: [], campusContext }
+    const matches = scopes.records(scope.campus)
+    if (matches.length) {
+      const result = createDirectoryAnswerer(matches, groups, stableResourceLinks, resourcesUnavailable)(scope.question, now, previousSourceId, previousQuestion, previousTrip, previousService)
+      if (result.serviceContext || (result.sources.length && result.sources.every(source => source.type !== 'course-resource')))
+        return { ...result, campusContext }
+    }
+    return { text: `当前已发布的资料里，没有能确认${scope.campus}这件事的记录。可以告诉我具体地点、事项名称，或更正校区。`, sources: [], campusContext }
+  }
+}

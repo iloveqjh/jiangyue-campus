@@ -1,0 +1,680 @@
+/* eslint-disable test/no-import-node-test -- This suite runs with node --test. */
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { register } from 'node:module'
+import test from 'node:test'
+import { setImmediate as settle } from 'node:timers/promises'
+import { createPinia, disposePinia, setActivePinia } from 'pinia'
+import { effectScope, h, proxyRefs } from 'vue'
+import { compileScript, compileTemplate, parse } from 'vue/compiler-sfc'
+import { renderToString } from 'vue/server-renderer'
+import './helpers/app-loader.mjs'
+
+register('./helpers/store-integration-loader.mjs', import.meta.url)
+// Supply the Vite build flag to the real store in both enabled and disabled runs.
+register(`data:text/javascript,${encodeURIComponent(`export async function load(url, context, nextLoad) {
+  const result = await nextLoad(url, context)
+  if (!url.endsWith('/src/stores/home-preferences.ts')) return result
+  return { ...result, source: result.source.replaceAll('import.meta.env', 'globalThis.__campusQueryEnv') }
+}`)}`)
+const compactURL = new URL('../src/components/AssistantConversation.vue', import.meta.url).href
+// Mount the real compact child alongside its shell in this suite.
+register(`data:text/javascript,${encodeURIComponent(`
+import { readFileSync } from 'node:fs'
+import { compileScript, parse } from ${JSON.stringify(import.meta.resolve('vue/compiler-sfc'))}
+import ts from ${JSON.stringify(import.meta.resolve('typescript'))}
+const compactURL = ${JSON.stringify(compactURL)}
+export function resolve(specifier, context, next) {
+  if (new URL(specifier, context.parentURL).href === compactURL) return { url: compactURL, shortCircuit: true }
+  return next(specifier, context)
+}
+export function load(url, context, next) {
+  if (url !== compactURL) return next(url, context)
+  const { descriptor } = parse(readFileSync(new URL(url), 'utf8'))
+  const content = compileScript(descriptor, { id: 'compact-assistant-integration' }).content
+  const { outputText } = ts.transpileModule(content, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } })
+  return { format: 'module', source: outputText, shortCircuit: true }
+}`)}`)
+const { createLocalMaterialsRepository } = await import('../src/repositories/materials/local.ts')
+const { createCloudMaterialsRepository } = await import('../src/repositories/materials/cloud.ts')
+const { createLocalCommunityRepository } = await import('../src/repositories/community/local.ts')
+const { CAMPUS_SERVICE_MATERIALS } = await import('../src/data/campus-services.ts')
+const bus = CAMPUS_SERVICE_MATERIALS.find(item => item.id === 'material_initial_campus-bus-907')
+const queryPath = '/pages/assistant/query'
+const assistantPath = '/pages/assistant/index'
+
+// Exercise actual template events. Platform components remain VNodes so no browser
+// or native SDK is required to confirm what the current Vue page lets a student tap.
+async function loadPage(path) {
+  const filename = new URL(`../src/${path}.vue`, import.meta.url)
+  const component = (await import(filename.href)).default
+  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename: path })
+  const script = compileScript(descriptor, { id: path })
+  const template = compileTemplate({
+    id: path,
+    source: descriptor.template.content,
+    filename: path,
+    compilerOptions: {
+      bindingMetadata: script.bindings,
+      isCustomElement: tag => ['view', 'text', 'image', 'scroll-view', 'switch'].includes(tag),
+    },
+  })
+  assert.deepEqual(template.errors, [])
+  const code = template.code.replaceAll('"vue"', JSON.stringify(import.meta.resolve('vue')))
+  const { render } = await import(`data:text/javascript,${encodeURIComponent(code)}`)
+  return { component, render }
+}
+const [homePage, floatingWidget, compactAssistant, queryPage, assistantPage, serviceDetail, quickTools] = await Promise.all([
+  'pages/index',
+  'components/FloatingAssistant',
+  'components/AssistantConversation',
+  'pages/assistant/query',
+  'pages/assistant/index',
+  'pages/services/detail',
+  'components/HomeQuickTools',
+].map(loadPage))
+
+function walk(node) {
+  if (!node || typeof node !== 'object')
+    return []
+  return [node, ...(Array.isArray(node.children) ? node.children.flatMap(walk) : [])]
+}
+function label(node) {
+  return walk(node).map(item => typeof item.children === 'string' ? item.children : '').join(' ').trim()
+}
+function fixture(t, enabled = true) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const scope = effectScope()
+  const mounted = []
+  const navigation = []
+  const storage = new Map()
+  globalThis.__campusQueryEnv = { VITE_CAMPUS_ASSISTANT_ENABLED: String(enabled) }
+  globalThis.__campusTestCommunityRepository = createLocalCommunityRepository()
+  globalThis.__campusTestMaterialsRepository = createLocalMaterialsRepository([], CAMPUS_SERVICE_MATERIALS)
+  globalThis.uni = {
+    getWindowInfo: () => ({ windowWidth: 375, windowHeight: 740 }),
+    getStorageSync: key => storage.get(key),
+    setStorageSync: (key, value) => storage.set(key, structuredClone(value)),
+    switchTab(options) {
+      assert.equal(options.url, assistantPath)
+      navigation.push(new URL(options.url, 'https://campus.test'))
+      options.success?.()
+      options.complete?.()
+    },
+    navigateTo(options) {
+      assert.notEqual(options.url, assistantPath, '助手 tab 须通过 switchTab 进入')
+      navigation.push(new URL(options.url, 'https://campus.test'))
+      options.success?.()
+      options.complete?.()
+    },
+    showToast() {},
+  }
+  t.after(() => {
+    for (const hooks of mounted)
+      hooks.onUnload?.()
+    scope.stop()
+    // Stop store-owned timers, including the deferred unread refresh, before the next fixture.
+    disposePinia(pinia)
+    delete globalThis.__campusQueryEnv
+  })
+  function mount({ component, render }, query = {}, props = {}, emit = () => {}) {
+    const hooks = {}
+    globalThis.__campusTestHooks = hooks
+    const setup = scope.run(() => component.setup(props, { expose() {}, emit }))
+    const bindings = proxyRefs(setup)
+    mounted.push(hooks)
+    hooks.onLoad?.(query)
+    async function nodes() {
+      let rendered
+      await renderToString(h({ render() {
+        rendered = walk(render(bindings, [], props, bindings, {}, {}))
+        const popup = rendered.find(node => node.type === bindings.WdPopup && node.props?.modelValue)
+        if (popup?.children?.default)
+          rendered.push(...popup.children.default().flatMap(walk))
+        return h('view')
+      } }))
+      return rendered
+    }
+    return { hooks, nodes, bindings }
+  }
+  return { mount, navigation }
+}
+async function enter(page, question, buttonTitle) {
+  const input = (await page.nodes()).find(item => item.type === 'input')
+  assert.ok(input, '校园查询输入框可见')
+  input.props['onUpdate:modelValue'](question)
+  const updated = await page.nodes()
+  if (buttonTitle) {
+    const button = updated.find(item => item.type === 'button' && label(item) === buttonTitle)
+    assert.ok(button && !button.props.disabled, '当前输入可提交')
+    await button.props.onClick()
+  }
+  else {
+    await updated.find(item => item.type === 'input').props.onConfirm({ detail: { value: question } })
+  }
+  await settle()
+}
+async function sourceLink(page, title) {
+  return (await page.nodes()).find(item => item.type === 'button' && label(item).includes(title))
+}
+
+test('查询回复的原来源重新核对有效期，云失联不恢复旧正文或答案', async (t) => {
+  const f = fixture(t)
+  const id = 'material_initial_synthetic-study'
+  const title = '合成自习室'
+  const location = '合成楼七层'
+  const row = {
+    id,
+    kind: 'service',
+    state: 'published',
+    applicableTo: '隔离校区',
+    revision: 1,
+    createdAt: 0,
+    updatedAt: 0,
+    effectiveFrom: '2040-05-02',
+    effectiveThrough: '2040-05-03',
+    content: { id, name: title, category: 'study', dataStatus: 'verified', summary: '合成自习场地', location, source: '合成清单', verifiedAt: '2040-05-01' },
+  }
+  // Only the simulated server's day determines availability, independently of the device clock.
+  let serverTime = Date.parse('2040-05-02T00:00:00+08:00')
+  let offline = false
+  globalThis.uni.getNetworkType = ({ success }) => success({ networkType: offline ? 'none' : 'wifi' })
+  const server = createLocalMaterialsRepository([], [row], () => serverTime)
+  globalThis.__campusTestMaterialsRepository = createCloudMaterialsRepository(async (action, input) => {
+    if (offline)
+      throw new Error('隔离网络已断开')
+    if (action === 'listMaterials')
+      return { ok: true, data: await server.listPublished(input.cursor) }
+    assert.equal(action, 'getMaterial')
+    return { ok: true, data: await server.get(input.materialId) }
+  })
+  const query = f.mount(queryPage)
+  await query.hooks.onShow()
+  await settle()
+  await enter(query, `${title}在哪里？`)
+  const link = await sourceLink(query, title)
+  assert.ok(link, '收到答复且可以点开该条原资料')
+  assert.ok((await query.nodes()).some(node => node.props?.class === 'answer' && label(node).includes(location)))
+  await link.props.onClick()
+  const route = f.navigation.at(-1)
+  assert.equal(route.searchParams.get('id'), id)
+  query.hooks.onHide()
+  const detail = f.mount(serviceDetail, Object.fromEntries(route.searchParams))
+  for (const [time, state, message] of [
+    ['2040-05-01T23:59:59+08:00', 'not-yet-effective', '尚未生效'],
+    ['2040-05-03T23:59:59+08:00', 'published', '有效期 2040-05-02 至 2040-05-03'],
+    ['2040-05-04T00:00:00+08:00', 'expired', '已过有效期'],
+  ]) {
+    serverTime = Date.parse(time)
+    detail.hooks.onShow()
+    await settle()
+    assert.equal(detail.bindings.state, state)
+    const nodes = await detail.nodes()
+    assert.ok(nodes.some(node => (state === 'published' ? label(node) : node.props?.title || '').includes(message)))
+    assert.equal(nodes.some(node => label(node).includes(location)), state === 'published')
+    detail.hooks.onHide()
+  }
+  query.hooks.onShow()
+  await settle()
+  assert.equal(await sourceLink(query, title), undefined)
+  assert.ok(!(await query.nodes()).some(node => label(node).includes(location)))
+  // Restore the published response first, then drop the network on both routes.
+  serverTime = Date.parse('2040-05-02T09:00:00+08:00')
+  query.hooks.onShow()
+  await settle()
+  assert.ok(await sourceLink(query, title))
+  query.hooks.onHide()
+  detail.hooks.onShow()
+  await settle()
+  assert.equal(detail.bindings.service.location, location)
+  offline = true
+  detail.hooks.onHide()
+  detail.hooks.onShow()
+  await settle()
+  assert.equal(detail.bindings.state, 'offline')
+  assert.equal(detail.bindings.service, undefined)
+  detail.hooks.onHide()
+  query.hooks.onShow()
+  await settle()
+  assert.equal(await sourceLink(query, title), undefined)
+  assert.ok(!(await query.nodes()).some(node => label(node).includes(location)))
+  assert.ok((await query.nodes()).some(node => node.props?.title === '资料暂时无法核对'))
+})
+async function checkDetailAndReturn(f, page, lifecycle = page.hooks) {
+  const count = f.navigation.length
+  const route = f.navigation.at(-1)
+  assert.equal(route.pathname, '/pages/services/detail')
+  assert.equal(route.searchParams.get('id'), bus.id)
+  lifecycle.onHide?.()
+  const detail = f.mount(serviceDetail, Object.fromEntries(route.searchParams))
+  await detail.hooks.onShow()
+  await settle()
+  assert.equal(detail.bindings.state, 'published')
+  assert.equal(detail.bindings.material.id, bus.id)
+  assert.equal(detail.bindings.service.name, bus.content.name)
+  assert.ok((await detail.nodes()).some(node => label(node).includes('三号门')))
+  detail.hooks.onHide?.()
+  await lifecycle.onShow?.()
+  await settle()
+  assert.equal(f.navigation.length, count, '从详情返回查询页不会再次跳转')
+  assert.ok(await sourceLink(page, bus.content.name), '返回后仍可选择这条资料')
+}
+
+async function magnifier(f) {
+  const home = f.mount(homePage)
+  const trigger = (await home.nodes()).find(node => node.props?.class?.split?.(' ').includes('search-button'))
+  assert.ok(trigger)
+  await trigger.props.onClick()
+  assert.equal(f.navigation.length, 1)
+  const route = f.navigation[0]
+  assert.equal(route.pathname, queryPath)
+  return Object.fromEntries(route.searchParams)
+}
+async function compactChild(f, widget) {
+  const child = (await widget.nodes()).find(node => node.type === widget.bindings.AssistantConversation)
+  assert.ok(child, '浮窗内挂载共享对话组件')
+  assert.ok(child.props.compact === '' || child.props.compact === true)
+  return f.mount(compactAssistant, {}, { compact: true, active: true }, (event) => {
+    if (event === 'close')
+      child.props.onClose()
+    if (event === 'expand')
+      child.props.onExpand()
+  })
+}
+async function floatQuestion(f, question) {
+  const home = f.mount(homePage)
+  home.hooks.onShow()
+  await settle()
+  const homeShell = (await home.nodes()).find(node => node.type === home.bindings.FloatingAssistant)
+  assert.ok(homeShell)
+  assert.equal(homeShell.props.active, true)
+  const widget = f.mount(floatingWidget)
+  const button = (await widget.nodes()).find(node => node.props?.['aria-label']?.includes('打开小粤校园助手'))
+  assert.ok(button, '有悬浮入口')
+  await button.props.onClick()
+  const page = await compactChild(f, widget)
+  await enter(page, question)
+  assert.equal(f.navigation.length, 0, '浮窗直接回答，等待打开来源或明确展开')
+  return { home, widget, page, shellKey: homeShell.key }
+}
+for (const question of ['907', '去高铁站在哪等车']) {
+  test(`首页放大镜提交「${question}」，打开同一条 907 校园资料，返回后不重跳`, async (t) => {
+    const f = fixture(t)
+    const page = f.mount(queryPage, await magnifier(f))
+    await page.hooks.onShow()
+    await settle()
+    const input = (await page.nodes()).find(node => node.type === 'input')
+    input.props['onUpdate:modelValue'](question)
+    await settle()
+    assert.equal(f.navigation.length, 1, '输入中只更新匹配资料')
+    await enter(page, question, question === '907' ? undefined : '查询')
+    if (question !== '907') {
+      assert.equal(f.navigation.length, 1, '先看回复和来源，再由学生打开原文')
+      const nodes = await page.nodes()
+      const answer = nodes.find(node => node.props?.class === 'answer')
+      assert.ok(answer, '页面已显示答复')
+      assert.match(label(walk(answer).find(node => node.props?.class === 'body')), /三号门/)
+      const link = walk(answer).find(node => node.type === 'button' && label(node).includes(bus.content.name))
+      assert.ok(link)
+      await link.props.onClick()
+    }
+    assert.equal(f.navigation.length, 2, '只进入一次详情')
+    await checkDetailAndReturn(f, page)
+  })
+  test(`首页悬浮助手原地回答「${question}」，打开 907 原文，返回后浮窗仍在`, async (t) => {
+    const f = fixture(t)
+    const { home, widget, page, shellKey } = await floatQuestion(f, question)
+    const answer = (await page.nodes()).find(node => node.props?.class === 'compact-answer')
+    assert.ok(answer)
+    assert.match(label(answer), /三号门/)
+    const link = await sourceLink(page, bus.content.name)
+    assert.ok(link)
+    await link.props.onClick()
+    assert.equal(f.navigation.length, 1, '只由来源点击进入一次详情')
+    await checkDetailAndReturn(f, page, home.hooks)
+    const homeShell = (await home.nodes()).find(node => node.type === home.bindings.FloatingAssistant)
+    assert.equal(homeShell.key, shellKey, '详情回页与原来使用同一个浮窗实例')
+    assert.equal(homeShell.props.active, true)
+    assert.equal(widget.bindings.expanded, true)
+  })
+}
+
+test('查询页返回后可删掉上一句再追问乘车方向；点清空会结束这段行程', async (t) => {
+  const f = fixture(t)
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  await enter(page, '从学校去恩平高铁站，907在哪等？', '查询')
+  const source = await sourceLink(page, bus.content.name)
+  assert.ok(source)
+  await source.props.onClick()
+  await checkDetailAndReturn(f, page)
+  const input = (await page.nodes()).find(node => node.type === 'input')
+  input.props['onUpdate:modelValue']('')
+  await enter(page, '应该上哪个方向的车？', '查询')
+  assert.match(page.bindings.answer.text, /恩平高铁站方向/)
+  const clear = (await page.nodes()).find(node => node.props?.['aria-label'] === '清空查询')
+  await clear.props.onClick()
+  await enter(page, '应该上哪个方向的车？', '查询')
+  assert.doesNotMatch(page.bindings.answer.text, /恩平高铁站方向/)
+})
+
+test('浮窗输入框和上层无点击收起，独立背景可收起，原生确认取最终文本', async (t) => {
+  const f = fixture(t)
+  const widget = f.mount(floatingWidget)
+  const open = async () => (await widget.nodes()).find(node => node.type === 'button').props.onClick()
+  await open()
+  const nodes = await widget.nodes()
+  const panel = nodes.find(node => node.props?.role === 'dialog')
+  const childNodes = await (await compactChild(f, widget)).nodes()
+  const input = childNodes.find(node => node.type === 'input')
+  assert.ok(input)
+  const anchor = walk(panel).find(node => node.type === widget.bindings.AssistantConversation)
+  const ancestors = [...nodes.filter(node => walk(node).includes(anchor)), ...childNodes.filter(node => walk(node).includes(input))]
+  assert.ok(ancestors.every(node => !node.props?.onClick), '微信 bindtap 冒泡时不能遇到收起监听')
+  const parent = nodes.find(node => Array.isArray(node.children) && node.children.includes(panel))
+  const backdrop = parent.children.find(node => node.props?.class === 'backdrop')
+  assert.ok(backdrop, '用于收起的背景是面板的同级元素')
+  await backdrop.props.onClick()
+  assert.equal((await widget.nodes()).some(node => node.props?.role === 'dialog'), false)
+  assert.equal(f.navigation.length, 0)
+
+  await open()
+  const page = await compactChild(f, widget)
+  const reopened = (await page.nodes()).find(node => node.type === 'input')
+  reopened.props['onUpdate:modelValue']('90')
+  await reopened.props.onConfirm({ detail: { value: '907' } })
+  await settle()
+  assert.ok(await sourceLink(page, bus.content.name), '助手收到原生确认事件中的最终文本')
+  assert.equal(page.bindings.conversation.current.question, '907')
+  assert.equal(f.navigation.length, 0, '助手原地回复')
+})
+
+test('完整问句恰好是已过期事务的标题，仍回答当前候车位置并打开 907 原文', async (t) => {
+  const f = fixture(t)
+  const question = '去高铁站在哪等车'
+  const expired = {
+    id: 'expired-station-notice',
+    kind: 'affair',
+    state: 'published',
+    applicableTo: '测试校区',
+    revision: 1,
+    createdAt: Date.UTC(2020, 0, 1),
+    updatedAt: Date.UTC(2020, 0, 1),
+    content: {
+      id: 'expired-station-notice',
+      title: question,
+      summary: '旧活动包车临时在北门集合。',
+      category: 'other',
+      deadline: '2020-01-02',
+      verificationStatus: 'verified',
+      source: '合成过期活动通知',
+    },
+  }
+  const base = globalThis.__campusTestMaterialsRepository
+  globalThis.__campusTestMaterialsRepository = {
+    ...base,
+    async listPublished(cursor, kind) {
+      const result = await base.listPublished(cursor, kind)
+      return !kind || kind === 'affair' ? { ...result, items: [expired, ...result.items] } : result
+    },
+    get: id => id === expired.id ? Promise.resolve({ state: 'published', material: expired }) : base.get(id),
+  }
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  const input = (await page.nodes()).find(node => node.type === 'input')
+  input.props['onUpdate:modelValue'](question)
+  assert.ok(await sourceLink(page, question), '旧通知确实已发布且可按完整标题精确命中')
+  await enter(page, question, '查询')
+  assert.equal(f.navigation.length, 1, '提交后停留在答复区')
+  const answer = (await page.nodes()).find(node => node.props?.class === 'answer')
+  assert.ok(answer)
+  const body = label(walk(answer).find(node => node.props?.class === 'body'))
+  assert.match(body, /三号门/)
+  assert.doesNotMatch(body, /北门/)
+  const sources = walk(answer).filter(node => node.type === 'button')
+  assert.ok(!sources.some(node => label(node).includes(expired.content.title)))
+  const original = sources.find(node => label(node).includes(bus.content.name))
+  assert.ok(original)
+  await original.props.onClick()
+  await checkDetailAndReturn(f, page)
+})
+
+test('两条公交服务匹配同一精确别名时，学生自己选择对应资料', async (t) => {
+  const f = fixture(t)
+  const second = {
+    ...bus,
+    id: 'material_initial_second-station',
+    content: { ...bus.content, id: 'material_initial_second-station', name: '第二候车点 · 907路' },
+  }
+  globalThis.__campusTestMaterialsRepository = createLocalMaterialsRepository([], [...CAMPUS_SERVICE_MATERIALS, second])
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  await enter(page, '907')
+  assert.equal(f.navigation.length, 1)
+  assert.ok(await sourceLink(page, bus.content.name))
+  const other = await sourceLink(page, second.content.name)
+  assert.ok(other)
+  await other.props.onClick()
+  assert.equal(f.navigation.at(-1).searchParams.get('id'), second.id)
+})
+
+for (const term of ['服务窗', '综合服务窗口']) {
+  test(`查询「${term}」可按地点区分两个同名窗口并打开对应资料`, async (t) => {
+    const f = fixture(t)
+    const title = '综合服务窗口'
+    const rows = ['北楼一层', '南楼二层'].map((location, index) => {
+      const id = `material_initial_test-window-${index}`
+      return {
+        id,
+        kind: 'service',
+        state: 'published',
+        applicableTo: '合成试点',
+        revision: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        content: { id, name: title, category: 'living', location, summary: '提供材料复核', source: '合成清单', dataStatus: 'verified', verifiedAt: '2026-12-01' },
+      }
+    })
+    globalThis.__campusTestMaterialsRepository = createLocalMaterialsRepository([], rows)
+    const page = f.mount(queryPage, await magnifier(f))
+    page.hooks.onShow()
+    await settle()
+    await enter(page, term, '查询')
+    assert.equal(f.navigation.length, 1, '模糊词或多个精确匹配均应留在结果列表')
+    for (const row of rows) {
+      const choices = (await page.nodes()).filter(node => node.type === 'button' && label(node).includes(title))
+      assert.equal(choices.length, 2)
+      const matches = choices.filter(node => label(node).includes(row.content.location))
+      assert.equal(matches.length, 1, `结果列表应有且仅有一个地点为「${row.content.location}」的窗口`)
+      await matches[0].props.onClick()
+      const route = f.navigation.at(-1)
+      assert.equal(route.pathname, '/pages/services/detail')
+      assert.equal(route.searchParams.get('id'), row.id)
+      page.hooks.onHide()
+      const detail = f.mount(serviceDetail, Object.fromEntries(route.searchParams))
+      detail.hooks.onShow()
+      await settle()
+      assert.equal(detail.bindings.service.location, row.content.location)
+      detail.hooks.onHide()
+      page.hooks.onShow()
+      await settle()
+      assert.equal(page.bindings.input, term)
+    }
+  })
+}
+
+test('校园搜索只出现在更多弹层，点击后进入资料查询并可点选实时结果', async (t) => {
+  const f = fixture(t)
+  const home = f.mount(homePage)
+  const host = (await home.nodes()).find(node => node.type === home.bindings.HomeQuickTools)
+  assert.ok(host)
+  const grid = f.mount(quickTools, {}, { tools: host.props.tools })
+  assert.equal(await sourceLink(grid, '校园搜索'), undefined)
+  const buttons = walk((await grid.nodes()).find(node => node.props?.class === 'quick-grid')).filter(node => node.type === 'button')
+  assert.equal(buttons.length, 8)
+  assert.equal(label(buttons.at(-1)), '更多')
+  await buttons.at(-1).props.onClick()
+  const entry = await sourceLink(grid, '校园搜索')
+  assert.ok(entry)
+  await entry.props.onClick()
+  assert.equal(f.navigation.length, 1)
+  assert.equal(f.navigation[0].pathname, queryPath)
+  const page = f.mount(queryPage, Object.fromEntries(f.navigation[0].searchParams))
+  await page.hooks.onShow()
+  await settle()
+  const input = (await page.nodes()).find(node => node.type === 'input')
+  input.props['onUpdate:modelValue']('907')
+  const link = await sourceLink(page, bus.content.name)
+  assert.ok(link)
+  assert.equal(f.navigation.length, 1)
+  await link.props.onClick()
+  await checkDetailAndReturn(f, page)
+})
+
+test('零项、少量和完整首页布局均仅在图标网格末尾显示一个更多，旧第八个详情可从更多进入', async (t) => {
+  const f = fixture(t)
+  const { descriptor } = parse(readFileSync(new URL('../src/components/HomeQuickTools.vue', import.meta.url), 'utf8'))
+  const styles = descriptor.styles.map(style => style.content).join('\n')
+  assert.match(styles, /\.quick-grid\s*\{[^}]*grid-template-columns:\s*repeat\(4,/)
+  assert.doesNotMatch(styles, /grid-column(?:-start)?:\s*(?:4|-1)\b/, '少量入口时不把更多强行推到行末')
+  const initial = ['table', 'resources', 'calendar', 'services', 'nearby', 'academic', 'spark']
+  const oldDetail = { kind: 'service', id: bus.id, title: bus.content.name }
+  for (const tools of [[], initial.slice(0, 2), initial.slice(0, 4), initial, [...initial, oldDetail]]) {
+    const grid = f.mount(quickTools, {}, { tools })
+    const nodes = await grid.nodes()
+    const tiles = walk(nodes.find(node => node.props?.class === 'quick-grid')).filter(node => node.type === 'button')
+    assert.equal(tiles.length, Math.min(tools.length, 7) + 1)
+    const more = tiles.at(-1)
+    assert.equal(label(more), '更多')
+    assert.ok(walk(more).some(node => node.type === grid.bindings.WdIcon), '更多使用和常用入口相同的图标层级')
+    assert.equal(nodes.filter(node => node.type === 'button' && label(node) === '更多').length, 1)
+    if (tools.length > 7) {
+      assert.equal(await sourceLink(grid, oldDetail.title), undefined)
+      await more.props.onClick()
+      const kept = await sourceLink(grid, oldDetail.title)
+      assert.ok(kept)
+      await kept.props.onClick()
+      assert.equal(f.navigation.at(-1)?.pathname, '/pages/services/detail')
+      assert.equal(f.navigation.at(-1).searchParams.get('id'), bus.id)
+    }
+  }
+})
+
+test('资料查询保持独立，浮窗展开到完整助手时保留答复和草稿', async (t) => {
+  const f = fixture(t)
+  const { widget, page } = await floatQuestion(f, '去高铁站在哪等车')
+  const followUp = '那明早第一班几点到我等的地方？'
+  await enter(page, followUp)
+  assert.ok(await sourceLink(page, bus.content.name))
+  const draft = '那返校该上哪个方向？'
+  const compactInput = (await page.nodes()).find(node => node.type === 'input')
+  compactInput.props['onUpdate:modelValue'](draft)
+  const query = f.mount(queryPage)
+  await query.hooks.onShow()
+  await settle()
+  assert.ok(!(await query.nodes()).some(node => node.props?.class === 'answer'))
+  assert.equal(query.bindings.input, '')
+  query.hooks.onHide()
+  assert.equal(page.bindings.conversation.draft, draft)
+  const expand = (await page.nodes()).find(node => node.type === 'button' && label(node) === '展开对话')
+  assert.ok(expand)
+  await expand.props.onClick()
+  assert.equal(widget.bindings.expanded, false)
+  const assistant = f.mount(assistantPage)
+  await assistant.hooks.onShow()
+  await settle()
+  assert.ok(await sourceLink(assistant, bus.content.name))
+  assert.equal(assistant.bindings.input, draft)
+  assert.equal(assistant.bindings.submitted, followUp)
+  assert.ok((await assistant.nodes()).some(node => node.children === '去高铁站在哪等车'))
+  assert.equal(f.navigation.length, 1)
+})
+
+test('助手试点关闭时，底栏助手仍提供校园查询入口', async (t) => {
+  const f = fixture(t, false)
+  const assistant = f.mount(assistantPage)
+  assistant.hooks.onShow()
+  const nodes = await assistant.nodes()
+  assert.ok(!nodes.some(node => node.type === 'input'))
+  const fallback = nodes.find(node => node.type === 'button' && label(node).includes('去校园查询'))
+  assert.ok(fallback)
+  await fallback.props.onClick()
+  assert.equal(f.navigation.at(-1).pathname, queryPath)
+})
+
+test('动作跟随这一轮真实读取和答复，切页或展开历史不补播', async (t) => {
+  const f = fixture(t)
+  const base = globalThis.__campusTestMaterialsRepository
+  let allowRead
+  let pendingDirectory
+  let failRead = false
+  globalThis.__campusTestMaterialsRepository = {
+    ...base,
+    workshop: true,
+    async listPublished(cursor) {
+      await pendingDirectory
+      if (failRead)
+        throw new Error('合成资料读取失败')
+      return base.listPublished(cursor)
+    },
+  }
+  const assistant = f.mount(assistantPage)
+  const mark = async page => (await page.nodes()).find(node => node.type === page.bindings.AssistantMark && node.props?.['answer-pose'])
+  await assistant.hooks.onShow()
+  pendingDirectory = new Promise((resolve) => {
+    allowRead = resolve
+  })
+  const reading = enter(assistant, '907 去高铁站在哪等？')
+  await settle()
+  assert.equal((await mark(assistant)).props.busy, 'check')
+  assert.equal((await mark(assistant)).props['answer-turn'], undefined)
+  allowRead()
+  await reading
+  const reply = (await mark(assistant)).props
+  assert.equal(reply.busy, undefined)
+  assert.equal(reply['answer-pose'], 'reply')
+  assert.ok(reply['answer-turn'] > 0)
+
+  const compact = f.mount(compactAssistant, {}, { compact: true, active: true })
+  assert.equal((await mark(compact)).props['answer-turn'], undefined)
+  await enter(compact, '常用工具怎么放到首页？')
+  assert.equal((await mark(compact)).props['answer-pose'], 'reply')
+  assert.ok((await mark(compact)).props['answer-turn'] > reply['answer-turn'])
+  assert.equal((await mark(assistant)).props['answer-turn'], undefined)
+
+  failRead = true
+  await enter(assistant, '无收录的合成场地在哪里？')
+  assert.equal((await mark(assistant)).props['answer-pose'], 'sorry')
+  assert.ok((await mark(assistant)).props['answer-turn'] > reply['answer-turn'])
+
+  pendingDirectory = new Promise((resolve) => {
+    allowRead = resolve
+  })
+  const leaving = enter(assistant, '请查另一条合成场地')
+  await settle()
+  assert.equal((await mark(assistant)).props.busy, 'check')
+  assistant.hooks.onHide()
+  allowRead()
+  await leaving
+  assert.equal((await mark(assistant)).props['answer-turn'], undefined)
+})
+
+test('助手试点关闭时，放大镜仍能据原文回答问题并查询关键词', async (t) => {
+  const f = fixture(t, false)
+  const home = f.mount(homePage)
+  assert.ok(!(await home.nodes()).some(node => node.type === home.bindings.FloatingAssistant))
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  await enter(page, '去高铁站在哪等车')
+  const answer = (await page.nodes()).find(node => node.props?.class === 'answer')
+  assert.match(label(answer), /三号门/)
+  assert.ok(await sourceLink(page, bus.content.name))
+  await enter(page, '907')
+  assert.equal(f.navigation.length, 2)
+  await checkDetailAndReturn(f, page)
+})

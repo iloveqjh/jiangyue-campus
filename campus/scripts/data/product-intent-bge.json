@@ -1,0 +1,18 @@
+{
+  "source": "Xenova/bge-small-zh-v1.5",
+  "revision": "75c43b069aac4d136ba6bc1122f995fedcfd2781",
+  "modelSHA256": "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc",
+  "tokenizerSHA256": "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26",
+  "corpusSHA256": "21d7816c9b2c50e74ee4a5bd6c619f2c9b258e377f1b1ca08f28b65db4cca09a",
+  "representation": "L2-normalized CLS, symmetric short questions without a prefix",
+  "similarity": "0.6 normalized class centroid + 0.4 nearest training question",
+  "minimumScore": 0.68,
+  "minimumMargin": 0.035,
+  "training": 202,
+  "development": 69,
+  "developmentPositive": 52,
+  "developmentOutside": 17,
+  "correctAccepted": 42,
+  "wrongAccepted": 0,
+  "abstained": 27
+}

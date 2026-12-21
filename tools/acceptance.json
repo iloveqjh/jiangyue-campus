@@ -1,0 +1,372 @@
+[
+  {
+    "id": "home",
+    "mode": "本地",
+    "entry": "首页 → 课表卡、最近要做、更多",
+    "step": "把七个常用工具中的一项换成「我的日程」，保存重开，再完成一条日程。",
+    "expect": "重开后顺序保留，首页只出现一条最近事项。完成后收起或顺延，改期后仍能直达原事项。",
+    "code": [
+      "src/pages/index.vue",
+      "src/stores/home-preferences.ts"
+    ],
+    "checks": [
+      "tests/home-preferences.test.mjs",
+      "tests/personal-agenda.test.mjs"
+    ],
+    "review": [
+      "JY-07"
+    ]
+  },
+  {
+    "id": "student",
+    "mode": "合成教务",
+    "entry": "合成账号演练 → 登录 → 本人课表与学业中心",
+    "step": "用两套虚构身份分别查看课表、考试和成绩，再撤销其中一套资格。",
+    "expect": "本人入口只读当前身份，单独改教室不影响同班同学。撤权后不再显示旧课表或分数。",
+    "code": [
+      "src/pages/account/index.vue",
+      "src/stores/campus-account.ts",
+      "cloudfunctions/communityApi/lib/student-account.js"
+    ],
+    "checks": [
+      "tests/campus-account-page.test.mjs",
+      "cloudfunctions/communityApi/test/student-account.test.js",
+      "scripts/verify-academic-synthetic.mjs"
+    ],
+    "review": [
+      "JY-05",
+      "JY-14",
+      "JY-15"
+    ]
+  },
+  {
+    "id": "timetable",
+    "mode": "本地",
+    "entry": "首页 → 课表 → 某日课程 → 调整本次",
+    "step": "仅移动一节，再停一次、撤销，检查首页下一节及相邻周。",
+    "expect": "首页与周表同时更新，临时变更不改模板，不牵连同名课或另一周。预填需本人确认。",
+    "code": [
+      "src/pages/timetable/index.vue",
+      "src/pages/timetable/occurrence-edit.vue",
+      "src/stores/timetable.ts"
+    ],
+    "checks": [
+      "tests/course-detail-occurrence.test.mjs",
+      "tests/unified-personal-timetable.test.mjs"
+    ],
+    "review": [
+      "JY-05",
+      "JY-07",
+      "JY-15"
+    ]
+  },
+  {
+    "id": "agenda",
+    "mode": "本地",
+    "entry": "首页 → 校历、每日签到，或我的 → 我的日程",
+    "step": "从十二月点元旦进当天日程，返回原月，改期或完成事项。",
+    "expect": "跨年选日和返回位置正确。重复签到不累计，修改日程后首页能跟着更新。",
+    "code": [
+      "src/pages/calendar/index.vue",
+      "src/pages/agenda/index.vue",
+      "src/pages/academic/spark.vue"
+    ],
+    "checks": [
+      "tests/personal-agenda.test.mjs"
+    ],
+    "review": [
+      "JY-02"
+    ]
+  },
+  {
+    "id": "time",
+    "mode": "本地",
+    "entry": "课表 → 查共同空档，或发布活动 → 邀同学填报",
+    "step": "先看连续时段，展开后选一小时，查教室再返回。",
+    "expect": "先列连续空档，再展开候选起点。缺少班组资料时应明确提示，不能把空白当成有空。",
+    "code": [
+      "src/pages/availability/index.vue",
+      "src/pages/availability/slots.ts",
+      "src/pages/availability/VotePanel.vue",
+      "src/pages/rooms/index.vue"
+    ],
+    "checks": [
+      "tests/availability-planning.test.mjs",
+      "../tools/compare-time.mjs"
+    ],
+    "review": [
+      "JY-05"
+    ]
+  },
+  {
+    "id": "wall",
+    "mode": "本地",
+    "entry": "发布 → 动态、求助、失物、任务、活动 → 校园",
+    "step": "发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。",
+    "expect": "发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。",
+    "code": [
+      "src/pages/campus.vue",
+      "src/components/CommunityComposer.vue",
+      "src/pages/community/post-detail.vue"
+    ],
+    "checks": [
+      "tests/community-media-editor.test.mjs",
+      "tests/wall-student-journeys.test.mjs"
+    ],
+    "review": [
+      "JY-04",
+      "JY-07"
+    ]
+  },
+  {
+    "id": "rules",
+    "mode": "按开关",
+    "entry": "帖子详情 → 更多，或我的 → 我的任务、回收站",
+    "step": "重开帖子管理和举报，取消一条任务。试点开启时再做归档、回收、恢复。",
+    "expect": "二级操作能正常选中。状态变化在详情和列表一致，回收后旧入口不展示已撤下内容。",
+    "code": [
+      "src/pages/community/components/TaskPanel.vue",
+      "src/pages/community/moderation.vue",
+      "cloudfunctions/communityApi/lib/recycle.js"
+    ],
+    "checks": [
+      "tests/task-panel-privacy.test.mjs",
+      "tests/community-lifecycle.test.mjs"
+    ],
+    "review": [
+      "JY-06"
+    ]
+  },
+  {
+    "id": "profile",
+    "mode": "本地",
+    "entry": "我的 → 完善资料、我的内容、数据与隐私",
+    "step": "编辑头像和昵称，进本人内容。只用测试身份检查取消、删除、重开和重新开通。",
+    "expect": "取消编辑保留原头像和昵称。未确认的删除不生效，另一个账号读取不到原用户资料。",
+    "code": [
+      "src/pages/profile.vue",
+      "src/pages/profile/data.vue",
+      "cloudfunctions/communityApi/lib/privacy.js"
+    ],
+    "checks": [
+      "tests/community-required-profile-page.test.mjs",
+      "cloudfunctions/communityApi/test/privacy.test.js"
+    ],
+    "review": [
+      "JY-05",
+      "JY-06"
+    ]
+  },
+  {
+    "id": "inbox",
+    "mode": "模拟后端",
+    "entry": "我的 → 意见反馈、我的消息",
+    "step": "同学甲带截图反馈，维护者回复。由红点进原单，再用同学乙打开同一编号。",
+    "expect": "作者看得到回复并回到原单，已读提示随之更新。其他同学看不到反馈和截图。",
+    "code": [
+      "src/pages/messages.vue",
+      "src/pages/feedback/index.vue",
+      "cloudfunctions/communityApi/lib/product-feedback.js"
+    ],
+    "checks": [
+      "tests/product-feedback-retry.test.mjs",
+      "cloudfunctions/communityApi/test/product-feedback-integration.test.js"
+    ],
+    "review": [
+      "JY-06"
+    ]
+  },
+  {
+    "id": "services",
+    "mode": "资料演示",
+    "entry": "首页 → 校园服务、学生事务、江粤周边",
+    "step": "看 907 候车图示，关图返回。另开资料演示，在江粤周边给校园书屋评价，换人查看，再由作者撤回。",
+    "expect": "图示可退出，列表定位保留。书屋评价跨刷新可见，只有原作者能撤回自己的评价。",
+    "code": [
+      "src/pages/nearby/ShopReviews.vue",
+      "src/pages/services/index.vue",
+      "src/pages/student-affairs/index.vue",
+      "src/pages/nearby/detail.vue"
+    ],
+    "checks": [
+      "tests/campus-services.test.mjs",
+      "tests/nearby.test.mjs",
+      "scripts/verify-h5-routes.cjs"
+    ],
+    "review": [
+      "JY-10",
+      "JY-11",
+      "JY-13"
+    ]
+  },
+  {
+    "id": "courses",
+    "mode": "本地",
+    "entry": "首页 → 学习资源 → 搜高数",
+    "step": "进入课程资料后回目录，再切换学校课程和关键词。",
+    "expect": "别名可检索，回退保留关键词，点击来源进入正确条目。待审核内容不出现在公开结果。",
+    "code": [
+      "src/pages/course-resources/index.vue",
+      "src/data/course-resources.ts",
+      "cloudfunctions/communityApi/lib/course-resource-catalog.js"
+    ],
+    "checks": [
+      "tests/course-resource-pages.test.mjs",
+      "tests/course-resources.test.mjs"
+    ],
+    "review": [
+      "JY-17"
+    ]
+  },
+  {
+    "id": "materials",
+    "mode": "资料演示",
+    "entry": "目录 → 推荐资料 → 我的投稿，维护者 → 待审核推荐",
+    "step": "先试缺公开来源的学习资料，再试无官网地点。核对后再决定是否一同公开照片。",
+    "expect": "比赛、资源与地点使用各自字段。待审照片限投稿者和审核者，发布后可见，撤回后不可见。",
+    "code": [
+      "src/pages/materials/propose.vue",
+      "src/pages/materials/manage.vue",
+      "cloudfunctions/communityApi/lib/material-proposals.js"
+    ],
+    "checks": [
+      "tests/material-proposal-pages.test.mjs",
+      "cloudfunctions/communityApi/test/material-proposals.test.js"
+    ],
+    "review": [
+      "JY-06"
+    ]
+  },
+  {
+    "id": "shops",
+    "mode": "店铺预览",
+    "entry": "独立店铺预览服务 → 门店详情 → 写评价、我的评价、评价处理",
+    "step": "检查旧链接、照片顺序、撤评后分数、消息定位和列表翻页。",
+    "expect": "无效入口有结束状态，翻页失败保留已加载数据，撤回评价后评分与消息对应正确。",
+    "code": [
+      "src/pages/shops/detail.vue",
+      "src/pages/shops/manage.vue",
+      "cloudfunctions/communityApi/lib/shops.js"
+    ],
+    "checks": [
+      "cloudfunctions/communityApi/test/shops.test.js",
+      "scripts/verify-shops-preview.cjs"
+    ],
+    "review": [
+      "JY-06",
+      "JY-13"
+    ]
+  },
+  {
+    "id": "assistant",
+    "mode": "本地",
+    "entry": "助手 → 查询或提问 → 来源，或助手动作",
+    "step": "问 907 候车点并打开原资料。试慢加载、连续点击、通知草稿和返回。",
+    "expect": "候车点能回到原资料。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
+    "code": [
+      "src/pages/assistant/index.vue",
+      "src/pages/assistant/agent.ts",
+      "src/pages/assistant-motion/index.vue",
+      "cloudfunctions/communityApi/lib/campus-agent.js"
+    ],
+    "checks": [
+      "tests/assistant-request-scope.test.mjs",
+      "tests/assistant-cloud-reading.test.mjs",
+      "scripts/evaluate-assistant-live.mjs"
+    ],
+    "review": [
+      "JY-01",
+      "JY-03",
+      "JY-10",
+      "JY-11",
+      "JY-12",
+      "JY-16"
+    ]
+  },
+  {
+    "id": "media",
+    "mode": "模拟后端",
+    "entry": "校园墙九图、投稿、评价、反馈截图",
+    "step": "检查删除后旧入口，重复提交与照片归属，再区分缩略图和清晰图的耗时。",
+    "expect": "缩略图和大图各按自身权限读取。重试不重复绑定，撤下后旧引用不能继续取得图片。",
+    "code": [
+      "src/components/media/PostMediaGallery.vue",
+      "src/services/media/upload.ts",
+      "cloudfunctions/communityApi/lib/media/runtime.js"
+    ],
+    "checks": [
+      "tests/media-cloud.test.mjs",
+      "cloudfunctions/communityApi/test/media-runtime.test.js"
+    ],
+    "review": [
+      "JY-04",
+      "JY-06"
+    ]
+  },
+  {
+    "id": "shared",
+    "mode": "模拟后端",
+    "entry": "应用入口 → 存储与路由 → 云函数分发",
+    "step": "用隔离身份检查切号、过期回包、权限、重试不重复写和存储一致性。",
+    "expect": "不同身份的状态互不覆盖，较早的响应不能覆盖新会话。重复请求不产生第二条写入。",
+    "code": [
+      "src/App.vue",
+      "src/repositories/community/runtime.ts",
+      "cloudfunctions/communityApi/lib/api.js"
+    ],
+    "checks": [
+      "cloudfunctions/communityApi/test/student-account.test.js",
+      "scripts/verify-student-isolation.mjs"
+    ],
+    "review": [
+      "JY-05",
+      "JY-06",
+      "JY-08"
+    ]
+  },
+  {
+    "id": "delivery",
+    "mode": "工程",
+    "entry": "仓库根目录 → campus → pnpm verify",
+    "step": "在全新目录安装锁定依赖并执行验证，在 Git 克隆中另跑 pnpm inventory --verify。",
+    "expect": "安装可复现，应用测试、云函数测试、微信编译、静态检查和编译后请求都通过。",
+    "code": [
+      "package.json",
+      "scripts/acceptance-inventory.mjs",
+      "scripts/verify-weixin-quality.mjs"
+    ],
+    "checks": [
+      "tests/acceptance-inventory.test.mjs",
+      "scripts/verify-weixin-cloud-build.mjs"
+    ],
+    "review": [
+      "JY-07",
+      "JY-08",
+      "JY-09",
+      "JY-14",
+      "JY-15",
+      "JY-16"
+    ]
+  },
+  {
+    "id": "history",
+    "mode": "工程",
+    "entry": "README → AI 导读 → 工作日志 → 复验记录",
+    "step": "选一条产品描述，沿链接检查实现和测试，再运行对应命令。",
+    "expect": "README、AI 导读、页面索引和复验记录能互相查证。每个数值说明版本、配置和测试边界。",
+    "code": [
+      "../README.md",
+      "../AI_CONTEXT.md",
+      "../docs/WORKLOG.md",
+      "../docs/VALIDATION.md"
+    ],
+    "checks": [
+      "../tools/project-map.mjs",
+      "../tools/check-open.mjs"
+    ],
+    "review": [
+      "JY-14",
+      "JY-17"
+    ]
+  }
+]

@@ -1,0 +1,658 @@
+/* eslint-disable test/no-import-node-test */
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+import test from 'node:test'
+import { createPinia, setActivePinia } from 'pinia'
+import { computed, effectScope, nextTick, ref } from 'vue'
+import './helpers/app-loader.mjs'
+
+register('./helpers/store-integration-loader.mjs', import.meta.url)
+const { agendaKey, calendarOptions, calendarReceiptState, changePersonal, readBook, receiptKey, receiptStamp, savePersonal, writePhoneCalendar } = await import('../src/pages/agenda/local.ts')
+const { useAgendaSchedule } = await import('../src/pages/agenda/useAgendaSchedule.ts')
+const { agendaStorageKey, confirmedAgendaStorageKey, readUpcomingPersonal } = await import('../src/services/agenda/local-book.ts')
+const { activityRow, agendaOwner, eventSchedule, followedRows } = await import('../src/services/agenda/sources.ts')
+const { useAcademicSession } = await import('../src/stores/academic-preview-session.ts')
+const { createLocalCommunityRepository } = await import('../src/repositories/community/local.ts')
+const { default: Agenda } = await import('../src/pages/agenda/index.vue')
+const { default: Calendar } = await import('../src/pages/calendar/index.vue')
+const { default: Timetable } = await import('../src/pages/timetable/index.vue')
+const { default: Availability } = await import('../src/pages/availability/index.vue')
+const { tiles } = await import('../src/pages/availability/slots.ts')
+const { collectReply, inviteCode, newPoll, parseInvite, pollResults, replyCode } = await import('../src/pages/availability/poll.ts')
+const future = '2097-04-13'
+const sample = { title: '归还图书', date: future, time: '14:20', place: '图书馆' }
+const post = { id: 'abc', type: 'activity', content: '读书会', location: 'A座', status: 'upcoming', eventTime: `${future} 14:00–15:00` }
+function fixture(t) {
+  const db = new Map()
+  const nav = []
+  setActivePinia(createPinia())
+  globalThis.uni = { getStorageSync: key => structuredClone(db.get(key) ?? ''), setStorageSync: (key, value) => db.set(key, structuredClone(value)), navigateTo: ({ url }) => nav.push(url), showModal: async () => ({ confirm: true }) }
+  globalThis.__campusTestCommunityRepository = createLocalCommunityRepository()
+  globalThis.__campusTestMaterialsRepository = { mode: 'local', listPublished: async () => ({ items: [] }) }
+  function page(component) {
+    const hooks = {}
+    globalThis.__campusTestHooks = hooks
+    const scope = effectScope()
+    const view = scope.run(() => component.setup({}, { expose() {} }))
+    t.after(() => {
+      hooks.onUnload?.()
+      scope.stop()
+    })
+    return { view, hooks }
+  }
+  return { db, nav, page }
+}
+
+test('personal items persist, reject stale edits and isolate accounts', (t) => {
+  const { db } = fixture(t)
+  const a = agendaKey('qa', agendaOwner('cloud', 'active', 'alice', false, undefined, null))
+  const b = agendaKey('qa', agendaOwner('cloud', 'active', 'bob', false, undefined, null))
+  assert.notEqual(a, b)
+  assert.equal(agendaOwner('cloud', 'unknown', 'old', true, undefined, null), '')
+  const original = savePersonal(a, sample).items[0]
+  const changed = savePersonal(a, { ...sample, time: '', date: '2097-04-14' }, original).items[0]
+  assert.equal(changed.time, '')
+  assert.equal(changed.id, original.id)
+  assert.deepEqual(readBook(b).items, [])
+  assert.throws(() => savePersonal(a, sample, original), /变化/)
+  assert.throws(() => savePersonal(a, { ...sample, date: '2097-02-29' }), /日期/)
+  const done = changePersonal(a, changed, false).items[0]
+  assert.equal(done.done, true)
+  assert.deepEqual(changePersonal(a, done, true).items, [])
+  db.set(a, { items: 'bad' })
+  assert.throws(() => savePersonal(a, sample), /保留/)
+  assert.deepEqual(db.get(a), { items: 'bad' })
+})
+
+test('home reads one upcoming personal item from the current existing book', (t) => {
+  const { db } = fixture(t)
+  const community = { backendEnvironment: 'qa', backendMode: 'cloud', accountState: 'active', currentUser: { id: 'alice' } }
+  const academic = { school: false, student: null }
+  const key = agendaStorageKey(community, academic, { identity: null })
+  assert.equal(key, agendaKey('qa', 'community:alice'))
+  const items = [
+    { ...sample, id: 'yesterday', date: '2097-04-12', done: false },
+    { ...sample, id: 'done', time: '', done: true },
+    { ...sample, id: 'tomorrow', date: '2097-04-14', done: false },
+    { ...sample, id: 'timed', time: '08:00', done: false },
+    { ...sample, id: 'all-day', time: '', done: false },
+    { ...sample, id: 'same-time', time: '08:00', done: false },
+  ]
+  db.set(key, { items, activities: ['community-activity'], exports: {} })
+  assert.deepEqual(readUpcomingPersonal(key, future), { id: 'all-day', title: sample.title, date: future, time: '' })
+  assert.deepEqual(readBook(key).items, items)
+  changePersonal(key, readBook(key).items[4], false)
+  assert.equal(readUpcomingPersonal(key, future).id, 'timed')
+  savePersonal(key, { ...sample, date: '2097-04-15' }, readBook(key).items[3])
+  assert.equal(readUpcomingPersonal(key, future).id, 'same-time')
+  assert.equal(readUpcomingPersonal(key, '2097-04-14').id, 'tomorrow')
+  assert.equal(readUpcomingPersonal(agendaStorageKey({ ...community, currentUser: { id: 'bob' } }, academic, { identity: null }), future), undefined)
+  assert.equal(agendaStorageKey({ ...community, accountState: 'unknown' }, academic, { identity: null }), '')
+  const known = { ...community, loaded: true, ownDataBusy: false }
+  const account = { identity: null, checking: false, submitting: false, statusIssue: '' }
+  assert.equal(confirmedAgendaStorageKey(known, academic, account), key)
+  assert.equal(confirmedAgendaStorageKey({ ...known, loaded: false }, academic, account), '')
+  assert.equal(confirmedAgendaStorageKey({ ...known, backendMode: 'local', accountState: 'deleting' }, academic, account), '')
+  assert.equal(confirmedAgendaStorageKey(known, academic, { ...account, checking: true }), '')
+})
+
+test('calendar uses Beijing Unix seconds and distinguishes denial, expiry and platform acceptance', async (t) => {
+  fixture(t)
+  const row = { ...sample, id: 'one', label: '个人事项' }
+  const options = calendarOptions(row, 10, 0)
+  assert.equal(new Date(options.startTime * 1000).toISOString().slice(11, 16), '06:20')
+  assert.equal(options.alarmOffset, 600)
+  assert.equal(calendarOptions({ ...row, time: '' }, -1, 0).alarm, false)
+  assert.equal(calendarOptions({ ...row, time: '' }, 900, 0).alarmOffset, 54000)
+  assert.throws(() => calendarOptions(row, 10, options.startTime * 1000), /已过/)
+  assert.throws(() => calendarOptions({ ...row, demo: true }, 10), /不能/)
+  assert.throws(() => writePhoneCalendar(row, 10), /手机微信/)
+  let accepted
+  globalThis.wx = { addPhoneCalendar: options => options.fail({ errMsg: 'auth deny' }) }
+  t.after(() => {
+    delete globalThis.wx
+  })
+  await assert.rejects(writePhoneCalendar(row, 10), /已保留/)
+  globalThis.wx.addPhoneCalendar = (request) => {
+    accepted = request
+    request.success()
+  }
+  await writePhoneCalendar(row, 10)
+  assert.equal(accepted.location, row.place)
+  assert.equal(accepted.alarmOffset, 600)
+})
+
+test('calendar write failure offers the matching permission settings only after a user action', async (t) => {
+  const f = fixture(t)
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ date: future })
+  hooks.onShow()
+  await view.refresh()
+  savePersonal(view.scope.value, sample)
+  await view.refresh()
+  const row = view.daysRows.value.find(item => item.title === sample.title)
+
+  const opened = []
+  let systemDenied = true
+  let miniProgramDenied = true
+  let message = 'addPhoneCalendar:fail'
+  let writes = 0
+  let miniProgramQueries = 0
+  globalThis.wx = {
+    addPhoneCalendar(request) {
+      writes++
+      request.fail({ errMsg: message })
+    },
+    getAppAuthorizeSetting: () => ({ phoneCalendarAuthorized: systemDenied ? 'denied' : 'authorized' }),
+    getSetting(request) {
+      miniProgramQueries++
+      request.success({ authSetting: { 'scope.addPhoneCalendar': !miniProgramDenied } })
+    },
+    openAppAuthorizeSetting: () => opened.push('phone'),
+    openSetting: () => opened.push('mini-program'),
+  }
+  t.after(() => {
+    delete globalThis.wx
+  })
+
+  view.selectExport(row)
+  await view.exportRow(row)
+  assert.match(view.note.value, /手机系统未允许微信使用日历/)
+  assert.equal(view.calendarPermission.value.settings, 'system')
+  assert.equal(miniProgramQueries, 0)
+  assert.deepEqual(opened, [])
+  view.openCalendarPermissionSettings()
+  assert.deepEqual(opened, ['phone'])
+
+  systemDenied = false
+  view.selectExport(row)
+  await view.exportRow(row)
+  assert.match(view.note.value, /小程序没有日历权限/)
+  assert.equal(view.calendarPermission.value.settings, 'mini-program')
+  view.openCalendarPermissionSettings()
+  assert.deepEqual(opened, ['phone', 'mini-program'])
+
+  miniProgramDenied = false
+  view.selectExport(row)
+  await view.exportRow(row)
+  assert.match(view.note.value, /系统日历是否可用/)
+  assert.equal(view.calendarPermission.value, undefined)
+
+  message = 'addPhoneCalendar:fail cancel'
+  view.selectExport(row)
+  await view.exportRow(row)
+  assert.match(view.note.value, /已取消写入/)
+  assert.equal(view.calendarPermission.value, undefined)
+  assert.equal(writes, 4)
+  assert.equal(miniProgramQueries, 2)
+  assert.equal(readBook(view.scope.value).items.length, 1)
+  assert.deepEqual(readBook(view.scope.value).exports, {})
+})
+
+test('source dates follow current version, omit pending, expired and ambiguous entries', () => {
+  assert.equal(eventSchedule('下周三下午'), undefined)
+  assert.equal(eventSchedule(`${future} 14:00–12:30`), undefined)
+  assert.equal(activityRow({ ...post, status: 'ended' }), undefined)
+  assert.equal(activityRow({ ...post, status: 'cancelled' }), undefined)
+  assert.equal(activityRow({ ...post, feedMeta: { archivedAt: '2026-01-01' } }), undefined)
+  assert.equal(activityRow({ ...post, eventTime: '2000-01-01' }), undefined)
+  const moved = activityRow({ ...post, eventTime: '2097-04-14 09:15–10:15' })
+  assert.equal(moved.id, activityRow(post).id)
+  assert.equal(moved.date, '2097-04-14')
+  const affair = { id: 'guide-a', title: '交表', deadline: future, verificationStatus: 'verified' }
+  const rows = followedRows([affair, { ...affair, id: 'guide-b', verificationStatus: 'pending' }], [{ id: 'guide-a' }, { id: 'guide-b' }])
+  assert.deepEqual(rows.map(row => [row.title, row.date, row.time]), [['交表', future, '']])
+  assert.equal(followedRows([{ ...affair, deadline: '2097-04-13T23:15:00Z' }], [{ id: 'guide-a' }])[0].date, '2097-04-14')
+})
+
+test('calendar selects date, agenda reopens personal items and clears previous student on switch', async (t) => {
+  const f = fixture(t)
+  const calendar = f.page(Calendar)
+  calendar.view.selectedDate.value = future
+  calendar.view.openAgenda()
+  assert.equal(f.nav.at(-1), `/pages/agenda/index?date=${future}`)
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ date: future })
+  hooks.onShow()
+  await view.refresh()
+  view.startEdit()
+  view.form.value = { ...sample }
+  view.save()
+  assert.equal(view.daysRows.value[0].title, sample.title)
+  hooks.onHide()
+  hooks.onShow()
+  await view.refresh()
+  view.mark(view.book.value.items[0])
+  assert.equal(view.daysRows.value[0].done, true)
+  const session = useAcademicSession()
+  session.bindDemo('a')
+  await nextTick()
+  assert.equal(view.book.value.items.length, 0)
+  view.startEdit()
+  view.form.value.title = '甲的个人事项'
+  view.save()
+  session.bindDemo('b')
+  await nextTick()
+  assert.equal(view.daysRows.value.some(row => row.title === '甲的个人事项'), false)
+  session.unbindDemo()
+  assert.equal(view.book.value.items[0].title, sample.title)
+})
+
+test('returning to an agenda draft preserves only the same account and still checks stale edits', async (t) => {
+  const f = fixture(t)
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ date: future })
+  hooks.onShow()
+  await view.refresh()
+  view.startEdit()
+  view.form.value = { ...sample }
+  view.extraFields.value = true
+  view.weekly.value = true
+  view.repeatCount.value = 2
+  hooks.onHide()
+  assert.equal(view.form.value, undefined)
+  hooks.onShow()
+  await view.refresh()
+  assert.deepEqual(view.form.value, sample)
+  assert.equal(view.extraFields.value, true)
+  view.save()
+  view.save()
+  assert.equal(view.book.value.items.length, 2)
+  const item = view.book.value.items[0]
+  view.startEdit(item)
+  view.form.value.title = '未提交的新名称'
+  hooks.onHide()
+  savePersonal(view.scope.value, { ...sample, title: '另一窗口已更新' }, item)
+  hooks.onShow()
+  await view.refresh()
+  view.save()
+  assert.match(view.note.value, /变化/)
+  assert.equal(view.form.value.title, '未提交的新名称')
+  hooks.onHide()
+  useAcademicSession().bindDemo('a')
+  hooks.onShow()
+  await view.refresh()
+  assert.equal(view.form.value, undefined)
+  assert.equal(view.editing.value, undefined)
+})
+
+test('activity is confirmed by id, joins once and disappears after losing access', async (t) => {
+  const f = fixture(t)
+  let visible = { ...post }
+  globalThis.__campusTestCommunityRepository.getPost = async () => visible
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ activityId: post.id })
+  hooks.onShow()
+  await view.refresh()
+  assert.equal(view.requested.value.title, '读书会')
+  view.toggleActivity(post.id, true)
+  view.toggleActivity(post.id, true)
+  assert.deepEqual(view.book.value.activities, [post.id])
+  assert.equal(view.daysRows.value.filter(row => row.label === '校园活动').length, 1)
+  visible = { ...post, eventTime: '2097-04-14 18:00', location: 'B座' }
+  await view.refreshSources()
+  assert.equal(view.daysRows.value.some(row => row.label === '校园活动'), false)
+  view.setDate('2097-04-14')
+  assert.equal(view.daysRows.value.find(row => row.label === '校园活动').place, 'B座')
+  visible = undefined
+  await view.refreshSources()
+  assert.equal(view.daysRows.value.some(row => row.label === '校园活动'), false)
+  assert.deepEqual(view.unavailable.value, [post.id])
+  assert.doesNotMatch(JSON.stringify(readBook(view.scope.value)), /读书会|B座/)
+})
+
+test('the requested activity appears before slower saved activities and old requests stop on hide', async (t) => {
+  const f = fixture(t)
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({})
+  hooks.onShow()
+  await view.refresh()
+  const started = []
+  const slow = Promise.withResolvers()
+  globalThis.__campusTestCommunityRepository.getPost = async (id) => {
+    started.push(id)
+    if (id === post.id)
+      return post
+    await slow.promise
+    return { ...post, id }
+  }
+  view.book.value.activities = ['old-1', 'old-2', 'old-3', 'old-4', post.id]
+  view.requestedId.value = post.id
+  const loading = view.refreshSources()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(started, [post.id, 'old-1', 'old-2', 'old-3'])
+  assert.equal(view.requested.value.title, post.content)
+  assert.equal(view.refreshing.value, true)
+  hooks.onHide()
+  slow.resolve()
+  await loading
+  assert.equal(started.includes('old-4'), false)
+  assert.equal(view.requested.value, undefined)
+  assert.deepEqual(Object.keys(view.activePosts.value), [])
+})
+
+test('week includes Monday to Sunday across New Year, preserving notes and completion after reopening', async (t) => {
+  const f = fixture(t)
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ date: '2027-01-01' })
+  hooks.onShow()
+  await view.refresh()
+  for (const day of ['2026-12-27', '2026-12-28', '2027-01-03', '2027-01-04'])
+    savePersonal(view.scope.value, { ...sample, date: day, note: ' 记得带证件。 ' })
+  view.loadBook()
+  view.setDate('2027-01-01', 'week')
+  assert.deepEqual(view.weekDays.value.slice(0, 1), ['2026-12-28'])
+  assert.equal(view.weekDays.value.at(-1), '2027-01-03')
+  const items = view.daysRows.value.filter(row => row.done !== undefined)
+  assert.deepEqual(items.map(row => row.date), ['2026-12-28', '2027-01-03'])
+  view.mark(view.book.value.items.find(row => row.id === items[1].id))
+  hooks.onHide()
+  hooks.onShow()
+  await view.refresh()
+  const completed = view.daysRows.value.find(row => row.id === items[1].id)
+  assert.equal(completed.note, '记得带证件。')
+  assert.equal(completed.done, true)
+  assert.equal(calendarOptions({ ...completed, done: false }, -1, 0).description, undefined)
+  view.stepDay(1)
+  assert.equal(view.weekDays.value[0], '2027-01-04')
+  assert.equal(view.daysRows.value.some(row => row.id === completed.id), false)
+  assert.throws(() => savePersonal(view.scope.value, { ...sample, note: '长'.repeat(301) }), /300/)
+})
+
+test('opening local lessons after a move targets the actual slot and keeps calendar receipts tied to the original lesson', async (t) => {
+  const f = fixture(t)
+  const { hooks, view } = f.page(Agenda)
+  const from = '2097-04-08'
+  const to = '2097-04-15'
+  hooks.onLoad({ date: from })
+  hooks.onShow()
+  await view.refresh()
+  const store = view.timetable
+  store.createSemester({ semesterStartDate: from, totalWeeks: 3 })
+  const id = store.addCourse({ name: '合成课程', weekday: 1, startSection: 1, endSection: 2, room: 'A', weeks: [1, 2] })
+  const original = view.daysRows.value.find(row => row.title === '合成课程')
+  const writes = []
+  globalThis.wx = {
+    addPhoneCalendar(request) {
+      writes.push(request)
+      request.success()
+    },
+  }
+  t.after(() => {
+    delete globalThis.wx
+  })
+  view.selectExport(original)
+  await view.exportRow(original)
+  assert.equal(writes.length, 1)
+  store.setLocalOccurrenceAdjustment(id, from, { kind: 'move', date: to, startSection: 4, endSection: 5, room: 'B' })
+  assert.equal(view.daysRows.value.some(row => row.title === original.title), false)
+  view.setDate(to)
+  const [other, moved] = view.daysRows.value.filter(row => row.title === original.title)
+  view.openSource(moved.url)
+  const timetable = f.page(Timetable)
+  timetable.hooks.onLoad(Object.fromEntries(new URL(f.nav.at(-1), 'https://example.invalid').searchParams))
+  assert.equal(timetable.view.detailCourse.value?.room, 'B')
+  assert.equal(timetable.view.detailLocalOccurrence.value.originalDate, from)
+  assert.equal(moved.id, original.id)
+  assert.notEqual(other.id, original.id)
+  assert.equal(calendarReceiptState(view.book.value, other), undefined)
+  assert.equal(calendarReceiptState(view.book.value, moved), 'changed')
+
+  // An older app may have recorded both the original and the adjusted projection.
+  const prior = readBook(view.scope.value)
+  prior.exports[receiptKey(`local-course:local-move:${from}:${id}:${to}`)] = receiptStamp(moved)
+  f.db.set(view.scope.value, prior)
+  view.loadBook()
+  assert.equal(calendarReceiptState(view.book.value, moved), 'current')
+  view.selectExport(moved)
+  await view.exportRow(moved)
+  assert.equal(writes.length, 1)
+  store.undoLocalOccurrenceAdjustment(id, from)
+  view.setDate(from)
+  assert.equal(calendarReceiptState(view.book.value, view.daysRows.value.find(row => row.id === original.id)), 'current')
+})
+
+test('changing days within a week reuses the schedule while personal changes still update counts', () => {
+  const title = '事项'
+  const attended = ref([{ date: '2097-04-08', time: '08:00', title, done: false }])
+  let lookups = 0
+  const page = useAgendaSchedule({ timetableSource: 'legacy' }, { coursesOnDate: () => {
+    lookups++
+    return []
+  } }, computed(() => attended.value), computed(() => true))
+  page.date.value = '2097-04-08'
+  assert.equal(page.daysRows.value[0].title, title)
+  assert.equal(page.weekSummary.value[0].count, 1)
+  page.date.value = '2097-04-09'
+  assert.equal(page.daysRows.value.length, 0)
+  assert.equal(lookups, 7)
+  attended.value[0].done = true
+  assert.equal(page.weekSummary.value[0].count, 0)
+  page.date.value = '2097-04-15'
+  assert.equal(page.weekSummary.value[0].day, '2097-04-15')
+})
+
+test('a blank timetable cannot prefill a two-day invitation, but manual availability and course changes still work', async (t) => {
+  const f = fixture(t)
+  const { hooks, view } = f.page(Availability)
+  hooks.onLoad({})
+  hooks.onShow()
+  const store = view.timetable
+  const range = { date: '2026-12-02', through: '2026-12-03', start: '08:00', end: '09:00', duration: 60 }
+  store.skipSetup()
+  await assert.rejects(view.prefill(tiles(range)), /请手填/)
+  const now = Date.now()
+  const poll = newPoll(range, 2, now)
+  const invite = parseInvite(inviteCode(poll, 0), now)
+  const results = pollResults(collectReply(poll, replyCode(invite, 1, '1111'), now))
+  assert.deepEqual(results.ranked.map(slot => slot.count), [1, 1])
+
+  store.createSemester({ semesterStartDate: '2026-11-30', totalWeeks: 2 })
+  await assert.rejects(view.prefill(tiles(range)), /请手填/)
+  const id = store.addCourse({ name: '合成课程', weekday: 3, startSection: 1, endSection: 1, weeks: [1] })
+  assert.equal((await view.prefill(tiles(range))).marks, '0011')
+  store.setLocalOccurrenceAdjustment(id, range.date, { kind: 'move', date: range.through, startSection: 1, endSection: 1 })
+  assert.equal((await view.prefill(tiles(range))).marks, '1100')
+  store.setLocalOccurrenceAdjustment(id, range.date, { kind: 'cancel' })
+  assert.equal((await view.prefill(tiles(range))).marks, '1111')
+  store.removeCourse(id)
+  await assert.rejects(view.prefill(tiles(range)), /请手填/)
+})
+
+test('published lesson follows room changes and keeps its identity across rebind, with no previous student rows', async (t) => {
+  const f = fixture(t)
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ date: '2026-11-25' })
+  hooks.onShow()
+  await view.refresh()
+  const session = useAcademicSession()
+  session.bindDemo('a')
+  const original = view.daysRows.value.find(row => row.title === '羽毛球')
+  assert.equal(original.place, '体育馆 A 场')
+  session.setDemoScheduleState('moved')
+  const moved = view.daysRows.value.find(row => row.title === '羽毛球')
+  assert.equal(moved.place, '体育馆 B 场')
+  assert.equal(moved.id, original.id)
+  session.unbindDemo()
+  session.bindDemo('a')
+  assert.equal(view.daysRows.value.find(row => row.title === '羽毛球').id, original.id)
+  session.bindDemo('b')
+  assert.equal(view.daysRows.value.some(row => row.title === '羽毛球'), false)
+})
+
+test('calendar entry creates four weekly items, changes an exported date and cancels the second occurrence', async (t) => {
+  const f = fixture(t)
+  const calendar = f.page(Calendar)
+  calendar.view.selectedDate.value = '2096-12-19'
+  calendar.view.openAgenda()
+  assert.equal(f.nav.at(-1), '/pages/agenda/index?date=2096-12-19')
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ date: '2096-12-19' })
+  hooks.onShow()
+  await view.refresh()
+  view.startEdit()
+  Object.assign(view.form.value, sample, { date: '2096-12-19' })
+  view.weekly.value = true
+  view.save()
+  view.save()
+  const [first, second, third, fourth] = readBook(view.scope.value).items
+  assert.deepEqual([first, second, third, fourth].map(row => row.date), ['2096-12-19', '2096-12-26', '2097-01-02', '2097-01-09'])
+  assert.equal(new Set([first, second, third, fourth].map(row => row.seriesId)).size, 1)
+  const exports = []
+  globalThis.wx = {
+    addPhoneCalendar(request) {
+      exports.push(request)
+      request.success()
+    },
+  }
+  t.after(() => {
+    delete globalThis.wx
+  })
+  view.setDate(third.date)
+  const row = view.daysRows.value.find(row => row.id === third.id)
+  await view.selectExport(row)
+  await view.exportRow(row)
+  await view.exportRow(row)
+  assert.equal(exports.length, 1)
+  view.startEdit(third)
+  view.form.value.date = '2097-01-03'
+  view.form.value.time = '00:15'
+  view.save()
+  assert.match(view.note.value, /手机日历/)
+  await view.remove(second)
+  hooks.onHide()
+  hooks.onShow()
+  await view.refresh()
+  view.mode.value = 'mine'
+  const result = view.daysRows.value.filter(row => row.seriesId)
+  assert.deepEqual(result.map(row => [row.id, row.date, row.time]), [[first.id, first.date, first.time], [third.id, '2097-01-03', '00:15'], [fourth.id, fourth.date, fourth.time]])
+  assert.equal(new Set(result.map(row => row.id)).size, 3)
+  assert.equal(exports.length, 1)
+  assert.equal(readBook(view.scope.value).items.length, 3)
+})
+
+test('a pending system calendar write survives leaving and reopening the agenda', async (t) => {
+  const f = fixture(t)
+  const first = f.page(Agenda)
+  first.hooks.onLoad({ date: future })
+  first.hooks.onShow()
+  await first.view.refresh()
+  savePersonal(first.view.scope.value, sample)
+  await first.view.refresh()
+  const callbacks = []
+  globalThis.wx = { addPhoneCalendar: request => callbacks.push(request) }
+  t.after(() => {
+    delete globalThis.wx
+  })
+  const row = first.view.daysRows.value.find(item => item.title === sample.title)
+  await first.view.selectExport(row)
+  const writing = first.view.exportRow(row)
+  first.hooks.onHide()
+
+  const reopened = f.page(Agenda)
+  reopened.hooks.onLoad({ date: future })
+  reopened.hooks.onShow()
+  await reopened.view.refresh()
+  const sameRow = reopened.view.daysRows.value.find(item => item.id === row.id)
+  await reopened.view.selectExport(sameRow)
+  const second = reopened.view.exportRow(sameRow)
+  const beforeCallback = callbacks.length
+  for (const callback of callbacks)
+    callback.success()
+  await Promise.all([writing, second])
+
+  assert.equal(beforeCallback, 1, 'a second page instance must not send another native request')
+  assert.equal(Object.keys(readBook(reopened.view.scope.value).exports).length, 1)
+  await reopened.view.exportRow(sameRow)
+  assert.equal(callbacks.length, 1)
+  assert.equal(Object.keys(reopened.view.book.value.exports).length, 1)
+})
+
+test('retrying after a successful phone write and a storage failure only repairs the receipt', async (t) => {
+  const f = fixture(t)
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ date: future })
+  hooks.onShow()
+  await view.refresh()
+  savePersonal(view.scope.value, sample)
+  await view.refresh()
+  const row = view.daysRows.value.find(item => item.title === sample.title)
+  let calls = 0
+  globalThis.wx = {
+    addPhoneCalendar(request) {
+      calls++
+      request.success()
+    },
+  }
+  t.after(() => {
+    delete globalThis.wx
+  })
+  const writeStorage = uni.setStorageSync
+  uni.setStorageSync = () => {
+    throw new Error('simulated storage failure')
+  }
+  await view.selectExport(row)
+  await view.exportRow(row)
+  assert.match(view.note.value, /本机回执未能保存/)
+  assert.deepEqual(readBook(view.scope.value).exports, {})
+  uni.setStorageSync = writeStorage
+  await view.selectExport(row)
+  await view.exportRow(row)
+  assert.equal(calls, 1)
+  assert.equal(Object.keys(readBook(view.scope.value).exports).length, 1)
+})
+
+test('calendar export verifies an activity at confirmation and respects a cancellation during the read', async (t) => {
+  const f = fixture(t)
+  const repository = globalThis.__campusTestCommunityRepository
+  repository.getPost = async () => post
+  const { hooks, view } = f.page(Agenda)
+  hooks.onLoad({ activityId: post.id })
+  hooks.onShow()
+  await view.refresh()
+  view.toggleActivity(post.id, true)
+  const row = view.daysRows.value.find(item => item.id === `activity:${post.id}`)
+  let calls = 0
+  globalThis.wx = {
+    addPhoneCalendar(request) {
+      calls++
+      request.success()
+    },
+  }
+  t.after(() => {
+    delete globalThis.wx
+  })
+
+  await view.selectExport(row)
+  let finishRead
+  repository.getPost = () => new Promise((resolve) => {
+    finishRead = resolve
+  })
+  const waiting = view.exportRow(row)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(typeof finishRead, 'function')
+  view.exportId.value = ''
+  finishRead(post)
+  await waiting
+  assert.equal(calls, 0)
+
+  await view.selectExport(row)
+  repository.getPost = async () => ({ ...post, status: 'cancelled' })
+  await view.exportRow(row)
+  assert.equal(calls, 0)
+  assert.match(view.note.value, /活动已失效/)
+  assert.deepEqual(readBook(view.scope.value).exports, {})
+})
+
+test('invalid weekly dates and counts do not partially persist or expand an existing edit', (t) => {
+  fixture(t)
+  const key = agendaKey('local', 'guest')
+  const one = savePersonal(key, sample).items[0]
+  assert.equal(one.seriesId, undefined)
+  assert.throws(() => savePersonal(key, { ...sample, date: '9999-12-28' }, undefined, 2), /日期范围/)
+  assert.throws(() => savePersonal(key, sample, one, 2), /次数/)
+  assert.throws(() => savePersonal(key, sample, undefined, 1.5), /次数/)
+  assert.deepEqual(readBook(key).items, [one])
+  const leap = savePersonal(key, { ...sample, date: '2024-02-22' }, undefined, 2)
+  assert.deepEqual(leap.items.slice(1).map(row => row.date), ['2024-02-22', '2024-02-29'])
+})

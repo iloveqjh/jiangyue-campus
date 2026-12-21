@@ -1,0 +1,20 @@
+# Jiangyue Campus · 江粤校园 2.0
+
+> A student-led WeChat mini program and H5 application by iloveqjh. Open source covers the client, CloudBase functions, tests and synthetic academic tools. Local examples run without a school account. The standalone index.html demonstrates shared availability.
+
+## Read first
+
+- [Project context and product decisions](https://raw.githubusercontent.com/iloveqjh/jiangyue-campus/main/AI_CONTEXT.md)
+- [Structured facts and verification scope](https://raw.githubusercontent.com/iloveqjh/jiangyue-campus/main/project.json)
+- [Human-readable overview](https://github.com/iloveqjh/jiangyue-campus/blob/main/README.md)
+
+## Code and verification
+
+- [Architecture](https://github.com/iloveqjh/jiangyue-campus/blob/main/docs/ARCHITECTURE.md)
+- [Feature map and source links](https://github.com/iloveqjh/jiangyue-campus/blob/main/docs/PROJECT_MAP.md)
+- [Machine-readable acceptance cases](https://raw.githubusercontent.com/iloveqjh/jiangyue-campus/main/tools/acceptance.json)
+- [Setup and build](https://github.com/iloveqjh/jiangyue-campus/blob/main/docs/SETUP.md)
+- [Work log](https://github.com/iloveqjh/jiangyue-campus/blob/main/docs/WORKLOG.md)
+- [Reproducible results](https://github.com/iloveqjh/jiangyue-campus/blob/main/docs/VALIDATION.md)
+- [Open issues, limitations and fixes](https://github.com/iloveqjh/jiangyue-campus/blob/main/docs/REVIEW.md)
+- [Source and third-party notices](https://github.com/iloveqjh/jiangyue-campus/blob/main/NOTICE.md)

@@ -1,0 +1,127 @@
+{
+  "function": {
+    "name": "communityApi",
+    "type": "Event",
+    "handler": "index.main",
+    "runtime": "Nodejs20.19",
+    "timeout": 30,
+    "memorySize": 256,
+    "installDependency": false
+  },
+  "clientRule": { "read": false, "write": false },
+  "collections": {
+    "campus_accounts": [],
+    "student_accounts": [],
+    "student_links": [],
+    "student_limits": [],
+    "student_reset_audits": [],
+    "student_timetables": [],
+    "users": [
+      { "name": "public_account_lookup", "keys": [["publicUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "feedback_maintainers", "keys": [["role", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "posts": [
+      { "name": "feed", "keys": [["visibility", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "category_feed", "keys": [["visibility", "1"], ["category", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "context_feed", "keys": [["visibility", "1"], ["context.type", "1"], ["context.id", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "author_feed", "keys": [["visibility", "1"], ["authorUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "task_author_feed", "keys": [["visibility", "1"], ["category", "1"], ["authorUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "owner_recycle", "keys": [["authorUserId", "1"], ["visibility", "1"], ["trash.at", "-1"], ["_id", "-1"]] }
+    ],
+    "comments": [
+      { "name": "post_comments", "keys": [["postId", "1"], ["createdAt", "1"], ["_id", "1"]] },
+      { "name": "post_comments_newest", "keys": [["postId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "legacy_private_author", "keys": [["postId", "1"], ["audience", "1"], ["authorUserId", "1"], ["createdAt", "1"], ["_id", "1"]] },
+      { "name": "legacy_private_author_newest", "keys": [["postId", "1"], ["audience", "1"], ["authorUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "legacy_private_recipient", "keys": [["postId", "1"], ["audience", "1"], ["privateRecipientUserId", "1"], ["createdAt", "1"], ["_id", "1"]] },
+      { "name": "legacy_private_recipient_newest", "keys": [["postId", "1"], ["audience", "1"], ["privateRecipientUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "post_private_cleanup", "keys": [["postId", "1"], ["audience", "1"], ["_id", "1"]] }
+    ],
+    "private_comments": [
+      { "name": "private_author", "keys": [["postId", "1"], ["authorUserId", "1"], ["createdAt", "1"], ["_id", "1"]] },
+      { "name": "private_author_newest", "keys": [["postId", "1"], ["authorUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "private_recipient", "keys": [["postId", "1"], ["privateRecipientUserId", "1"], ["createdAt", "1"], ["_id", "1"]] },
+      { "name": "private_recipient_newest", "keys": [["postId", "1"], ["privateRecipientUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "private_post_cleanup", "keys": [["postId", "1"], ["_id", "1"]] },
+      { "name": "private_reply_cleanup", "keys": [["replyToCommentId", "1"], ["_id", "1"]] }
+    ],
+    "notifications": [
+      { "name": "recipient_inbox", "keys": [["recipientUserId", "1"], ["deleted", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "recipient_unread", "keys": [["recipientUserId", "1"], ["deleted", "1"], ["readAt", "1"], ["createdAt", "1"]] }
+    ],
+    "reports": [
+      { "name": "status_queue", "keys": [["status", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "requests": [],
+    "assistant_quotas": [],
+    "media_assets": [
+      { "name": "environment_inventory", "keys": [["environment", "1"], ["_id", "1"]] }
+    ],
+    "media_budgets": [],
+    "media_reservations": [],
+    "media_review_traces": [],
+    "media_chunks": [],
+    "subscription_intents": [],
+    "subscription_outbox": [
+      { "name": "dispatch_due", "keys": [["status", "1"], ["nextAttemptAt", "1"], ["_id", "1"]] }
+    ],
+    "subscription_quotas": [],
+    "task_states": [],
+    "task_applications": [
+      { "name": "applicant_tasks", "keys": [["applicantUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "accepted_tasks", "keys": [["applicantUserId", "1"], ["status", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "task_contacts": [],
+    "materials": [
+      { "name": "published_catalog", "keys": [["state", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "published_kind", "keys": [["state", "1"], ["kind", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "managed_catalog", "keys": [["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "productFeedback": [
+      { "name": "owner_feedback", "keys": [["ownerUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "status_queue", "keys": [["status", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "all_feedback", "keys": [["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "shop_storefronts": [
+      { "name": "directory_state", "keys": [["state", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "directory_scope", "keys": [["scope", "1"], ["state", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "managed_stores", "keys": [["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "shop_material_refs": [],
+    "shop_reviews": [
+      { "name": "store_public_reviews", "keys": [["storeId", "1"], ["public", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "author_reviews", "keys": [["authorUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "review_queue", "keys": [["status", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "shop_review_ids": [],
+    "shop_review_versions": [],
+    "shop_wall_shares": [
+      { "name": "active_shares", "keys": [["active", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "shop_review_replies": [
+      { "name": "public_thread", "keys": [["reviewId", "1"], ["threadEpoch", "1"], ["status", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "shop_review_reports": [
+      { "name": "report_queue", "keys": [["status", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "reporter_history", "keys": [["reporterUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "all_reports", "keys": [["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "shop_notifications": [
+      { "name": "recipient_inbox", "keys": [["recipientUserId", "1"], ["deleted", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "recipient_unread", "keys": [["recipientUserId", "1"], ["readAt", "1"], ["deleted", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "shop_requests": [],
+    "materialAudit": [],
+    "materialFeedback": [
+      { "name": "submitter_feedback", "keys": [["submitterUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "status_feedback", "keys": [["status", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "materialDiscussions": [
+      { "name": "material_discussions_newest", "keys": [["materialId", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ],
+    "materialProposals": [
+      { "name": "submitter_proposals", "keys": [["submitterUserId", "1"], ["createdAt", "-1"], ["_id", "-1"]] },
+      { "name": "pending_proposals", "keys": [["status", "1"], ["createdAt", "-1"], ["_id", "-1"]] }
+    ]
+  }
+}
