@@ -11,7 +11,8 @@ import './helpers/app-loader.mjs'
 register('./helpers/store-integration-loader.mjs', import.meta.url)
 register(`data:text/javascript,${encodeURIComponent(`
   export function resolve(specifier, context, nextResolve) {
-    if (specifier === '../../repositories/community/runtime' && context.parentURL?.endsWith('/src/pages/community/post-detail.vue'))
+    if ((specifier === '../../repositories/community/runtime' && context.parentURL?.endsWith('/src/pages/community/post-detail.vue'))
+      || (specifier === '../repositories/community/runtime' && context.parentURL?.endsWith('/src/pages/campus.vue')))
       return { url: 'data:text/javascript,export const cloudTransport = (...args) => globalThis.__campusTestDetailMedia(...args)', shortCircuit: true }
     if (specifier !== '@dcloudio/uni-app' || !context.parentURL?.endsWith('/src/pages/campus.vue'))
       return nextResolve(specifier, context)
@@ -54,6 +55,7 @@ async function studentDevice(repository) {
     getStorageSync: key => structuredClone(storage.get(key) ?? ''),
     setStorageSync: (key, value) => storage.set(key, JSON.parse(JSON.stringify(value))),
     removeStorageSync: key => storage.delete(key),
+    stopPullDownRefresh() {},
     setTabBarBadge() {},
     removeTabBarBadge() {},
     switchTab: navigate,
@@ -714,4 +716,165 @@ test('两位同学从任务频道发布、申请，从站内消息回原帖确�
   const revisited = await panelAt(helper.routes.at(-1))
   assert.equal(revisited.detail.value.postId, post.id)
   assert.equal(revisited.labels[revisited.detail.value.status], '任务已完成')
+})
+
+const { readDisplayCapabilities } = await import('../src/services/community-media-ui.ts')
+const { invalidateDisplayCapabilities } = await import('../src/services/media/display-capability-cache.ts')
+
+function watchWallPolicy(t, read) {
+  invalidateDisplayCapabilities()
+  globalThis.wx = {}
+  const calls = []
+  globalThis.__campusTestDetailMedia = (action, input) => {
+    calls.push({ action, input })
+    return read()
+  }
+  t.after(() => {
+    invalidateDisplayCapabilities()
+    delete globalThis.wx
+    delete globalThis.__campusTestDetailMedia
+  })
+  return calls
+}
+
+const wallPolicy = { ok: true, data: { access: true, thumbnailMode: 'private-derived' } }
+
+for (const feedEnabled of [false, true]) {
+  test(`${feedEnabled ? 'V2' : '普通'}信息流冷进时列表与图片规则重叠，首图复用在途请求，列表独立完成`, async (t) => {
+    const api = createApi(memoryDb(), { moderation: { check: async () => 'pass' }, feedEnabled, feedKey: 'synthetic-wall-policy-for-journey-testing' })
+    const device = await student(api, 'synthetic-wall-cold', feedEnabled)
+    const post = await device.repository.createPost({ type: 'dynamic', content: '合成校园墙旧帖' }, 'synthetic-wall-legacy')
+    const list = Promise.withResolvers()
+    const policy = Promise.withResolvers()
+    const calls = watchWallPolicy(t, () => policy.promise)
+    const method = feedEnabled ? 'listFeedV2' : 'listPosts'
+    const read = device.repository[method]
+    let started = 0
+    device.repository[method] = async (query) => {
+      started++
+      await list.promise
+      return read(query)
+    }
+    const wall = mount(t, Campus)
+    t.after(() => {
+      list.resolve()
+      policy.resolve(wallPolicy)
+      wall.hooks.onUnload()
+    })
+    let loaded = false
+    const shown = wall.hooks.onShow().then(() => {
+      loaded = true
+    })
+    await tick()
+    assert.equal(started, 1)
+    assert.deepEqual(calls, [{ action: 'getMediaCapabilities', input: {} }])
+    list.resolve()
+    await tick()
+    assert.equal(loaded, true)
+    await shown
+    assert.equal(wall.view.queryState.value.error, '')
+    assert.equal(wall.view.visiblePosts.value[0]?.id, post.id)
+    const readOnScreen = () => readDisplayCapabilities(device.community, () => assert.fail('不应重复请求图片规则'))
+    const result = readOnScreen()
+    policy.resolve(wallPolicy)
+    assert.equal(await result, wallPolicy)
+    assert.equal(await readOnScreen(), wallPolicy)
+    invalidateDisplayCapabilities()
+    wall.hooks.onHide()
+    await wall.hooks.onShow()
+    await wall.hooks.onPullDownRefresh()
+    assert.equal(calls.length, 1)
+  })
+}
+
+test('预读失败不影响列表，首图按需重试，清空列表再切回不预读第二次', async (t) => {
+  const api = createApi(memoryDb(), { moderation: { check: async () => 'pass' } })
+  const device = await student(api, 'synthetic-policy-retry')
+  const calls = watchWallPolicy(t, async () => {
+    throw new Error('synthetic offline')
+  })
+  const wall = mount(t, Campus)
+  t.after(wall.hooks.onUnload)
+  await wall.hooks.onShow()
+  await tick()
+  assert.equal(wall.view.queryState.value.error, '')
+  assert.equal(calls.length, 1)
+  await wall.hooks.onHide()
+  device.community.pendingCampusChannel = 'help'
+  await wall.hooks.onShow()
+  assert.equal(calls.length, 1)
+  assert.equal(await readDisplayCapabilities(device.community, async () => wallPolicy), wallPolicy)
+})
+
+test('本机、非微信、处理本人数据与已退出状态不发图片预读', async (t) => {
+  const local = await studentDevice(createLocalCommunityRepository())
+  const calls = watchWallPolicy(t, async () => wallPolicy)
+  await mount(t, Campus).hooks.onShow()
+  assert.equal(local.community.backendMode, 'local')
+  const device = await student(createApi(memoryDb()), 'synthetic-wall-inactive')
+  delete globalThis.wx
+  await mount(t, Campus).hooks.onShow()
+  globalThis.wx = {}
+  device.community.ownDataBusy = true
+  await mount(t, Campus).hooks.onShow()
+  device.community.ownDataBusy = false
+  device.community.handleAccountError({ code: 'ACCOUNT_REQUIRED' })
+  await mount(t, Campus).hooks.onShow()
+  assert.deepEqual(calls, [])
+})
+
+test('切号后上个账号的迟到结果不能覆盖现用规则，时钟回拨与超时不续用旧规则', async (t) => {
+  invalidateDisplayCapabilities()
+  t.after(invalidateDisplayCapabilities)
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const context = { backendEnvironment: 'synthetic', currentUser: { id: 'one' }, accountRevision: 1 }
+  const pending = Promise.withResolvers()
+  const previous = readDisplayCapabilities(context, () => pending.promise)
+  context.accountRevision++
+  let reads = 0
+  const read = () => readDisplayCapabilities(context, async () => ({ ...wallPolicy, reads: ++reads }))
+  assert.equal((await read()).reads, 1)
+  pending.resolve({ ok: false })
+  await previous
+  assert.equal((await read()).reads, 1)
+  t.mock.timers.setTime(90000)
+  assert.equal((await read()).reads, 2)
+  t.mock.timers.tick(15_000)
+  assert.equal((await read()).reads, 3)
+  context.currentUser.id = 'two'
+  assert.equal((await read()).reads, 4)
+  context.backendEnvironment = 'second-synthetic'
+  assert.equal((await read()).reads, 5)
+})
+
+test('直接进入校园墙等待同一份账号初始化，离开时放弃延迟的预读', async (t) => {
+  const api = createApi(memoryDb())
+  const device = await student(api, 'synthetic-direct-wall')
+  const calls = watchWallPolicy(t, async () => wallPolicy)
+  let starts = 0
+  for (const hide of [true, false]) {
+    const account = Promise.withResolvers()
+    const posts = Promise.withResolvers()
+    device.use()
+    device.community.loaded = false
+    device.community.accountState = 'unknown'
+    device.repository.initialize = async () => {
+      starts++
+      await account.promise
+      return device.community.currentUser
+    }
+    device.repository.listPosts = async () => posts.promise
+    const wall = mount(t, Campus)
+    const page = wall.hooks.onShow()
+    if (hide)
+      wall.hooks.onHide()
+    assert.equal(calls.length, 0)
+    account.resolve()
+    await tick()
+    assert.equal(calls.length, hide ? 0 : 1)
+    posts.resolve({ items: [], hasMore: false })
+    await page
+    wall.hooks.onUnload()
+  }
+  assert.equal(starts, 2)
 })

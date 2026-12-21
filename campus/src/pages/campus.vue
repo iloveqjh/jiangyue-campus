@@ -9,8 +9,11 @@ import CommunityPost from '../components/CommunityPost.vue'
 import CommunityStorageRecovery from '../components/CommunityStorageRecovery.vue'
 import ShopWallShares from '../components/ShopWallShares.vue'
 import { POST_TYPES } from '../data/community'
+import { cloudTransport } from '../repositories/community/runtime'
 import { readPostStoreLinks, withPostStoreLink } from '../repositories/community/shop-references'
 import { shopFeatureAvailable } from '../repositories/shops'
+import { readDisplayCapabilities } from '../services/community-media-ui'
+import { withMediaReadTimeout } from '../services/media/cloud'
 import { useCommunityStore } from '../stores/community'
 import { useMessagesStore } from '../stores/messages'
 import { sortPosts } from '../utils/community'
@@ -96,11 +99,33 @@ async function refreshWallStoreLinks() {
   checkedStoreLinks.value = checked
 }
 
+let wallShown = false
+let warmedAccount: number | undefined
+async function warmWallPolicy() {
+  const account = store.accountRevision
+  if (warmedAccount === account || typeof wx === 'undefined' || store.backendMode !== 'cloud'
+    || !queryState.value.loading || loadedPosts.value.length || loadedPinned.value.length) {
+    return
+  }
+  try {
+    // Join the list's initialization on a direct visit. Never guess a post or photo.
+    await store.initialize()
+    if (!wallShown || account !== store.accountRevision || store.accountState !== 'active' || store.ownDataBusy)
+      return
+    warmedAccount = account
+    await readDisplayCapabilities(store, () => withMediaReadTimeout(() => cloudTransport('getMediaCapabilities', {})))
+  }
+  catch {
+    // Visible galleries retry on demand. File permissions are still checked per image.
+  }
+}
+
 function rememberDetail() {
   detailAccount = store.accountRevision
 }
 
 lifecycle.onShow(async () => {
+  wallShown = true
   void useMessagesStore().refreshOnForeground()
   shopsRefreshTick.value++
   const publishedId = store.consumePublishedPost()
@@ -116,7 +141,9 @@ lifecycle.onShow(async () => {
   if (store.feedV2Enabled) {
     const replacingFeed = !!publishedId || !!channel
     const storeLinks = !replacingFeed && feed.state.headToken ? refreshWallStoreLinks() : undefined
-    await Promise.all([feed.show(replacingFeed), storeLinks])
+    const page = feed.show(replacingFeed)
+    void warmWallPolicy()
+    await Promise.all([page, storeLinks])
     return
   }
   // The legacy query refresh replaces every loaded page with page one.
@@ -131,7 +158,9 @@ lifecycle.onShow(async () => {
   try {
     const state = queryState.value
     const account = store.accountRevision
-    await loadLegacyWall()
+    const page = loadLegacyWall()
+    void warmWallPolicy()
+    await page
     if (publishedId && account === store.accountRevision && queryState.value === state && !state.items.some(post => post.id === publishedId)) {
       const revision = state.revision
       const published = await store.loadPost(publishedId)
@@ -146,10 +175,12 @@ lifecycle.onShow(async () => {
   }
 })
 lifecycle.onHide(() => {
+  wallShown = false
   invalidateStoreLinkRead()
   feed.hide()
 })
 lifecycle.onUnload(() => {
+  wallShown = false
   invalidateStoreLinkRead()
   feed.dispose()
 })

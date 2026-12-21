@@ -1,5 +1,6 @@
 const capabilityLifetimeMs = 15_000
-let cached: { scope: string, response: Promise<unknown>, until: number } | undefined
+interface CapabilityEntry { scope: string, response: Promise<unknown>, receivedAt?: number }
+let cached: CapabilityEntry | undefined
 
 export interface MediaDisplayScope {
   backendEnvironment: string
@@ -17,16 +18,19 @@ export function readScopedDisplayCapabilities(
   reusable: (envelope: unknown) => boolean,
 ) {
   const scope = JSON.stringify([context.backendEnvironment, context.currentUser?.id, context.accountRevision])
-  if (cached?.scope === scope && cached.until > Date.now())
-    return cached.response
-  const entry = { scope, response: request(), until: Infinity }
+  if (cached?.scope === scope) {
+    const age = cached.receivedAt === undefined ? 0 : Date.now() - cached.receivedAt
+    if (age >= 0 && age < capabilityLifetimeMs)
+      return cached.response
+  }
+  const entry: CapabilityEntry = { scope, response: request() }
   function clearEntry() {
     if (cached === entry)
       cached = undefined
   }
   entry.response = entry.response.then((envelope) => {
     if (reusable(envelope))
-      entry.until = Date.now() + capabilityLifetimeMs
+      entry.receivedAt = Date.now()
     else
       clearEntry()
     return envelope
