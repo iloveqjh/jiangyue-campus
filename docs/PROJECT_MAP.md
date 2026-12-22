@@ -31,13 +31,13 @@
 
 **本地**　首页 → 课表卡、最近要做、更多
 
-把七个常用工具中的一项换成「我的日程」，保存重开，再完成一条日程。
+从未选专业的首页点「选择专业」，选好后回首页。把七个常用工具中的一项换成「我的日程」，保存重开，再完成一条日程。
 
-**预期**　重开后顺序保留，首页只出现一条最近事项。完成后收起或顺延，改期后仍能直达原事项。
+**预期**　首次打开可直接查资料，点击课表卡一步到专业列表。选好后首页与周表一致，重开后课表和工具顺序保留。首页只出现一条最近事项，完成后收起或顺延，改期后仍能直达原事项。
 
 **实现**　[index.vue](../campus/src/pages/index.vue) · [home-preferences.ts](../campus/src/stores/home-preferences.ts)
 
-**复查**　[home-preferences.test.mjs](../campus/tests/home-preferences.test.mjs) · [personal-agenda.test.mjs](../campus/tests/personal-agenda.test.mjs)
+**复查**　[verify-h5-routes.cjs](../campus/scripts/verify-h5-routes.cjs) · [home-preferences.test.mjs](../campus/tests/home-preferences.test.mjs) · [personal-agenda.test.mjs](../campus/tests/personal-agenda.test.mjs)
 
 **[问题记录](REVIEW.md)**　JY-07
 

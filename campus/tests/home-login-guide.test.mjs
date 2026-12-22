@@ -153,7 +153,7 @@ test('关闭新登录引导时，已获学校授权的云会话仍可在两页�
   assert.doesNotMatch(displayedText(identity), /个人教务暂未开放|初始密码/)
 })
 
-test('waits for the original intro, remembers the current build, and lets guests continue', async (t) => {
+test('waits for home readiness without a blocking intro, remembers the build and lets guests continue', async (t) => {
   const storage = new Map()
   const first = fixture(t, storage)
   await first.hooks.onShow()
@@ -161,7 +161,7 @@ test('waits for the original intro, remembers the current build, and lets guests
   assert.equal(first.view.loginGuideVisible.value, false)
   assert.equal(storage.has(guideKey), false)
 
-  first.view.finishFirstVisitGuide()
+  first.hooks.onReady()
   await nextTick()
   assert.equal(first.view.loginGuideVisible.value, true)
   assert.equal(storage.get(guideKey), first.view.loginGuideVersion)
@@ -173,7 +173,7 @@ test('waits for the original intro, remembers the current build, and lets guests
   assert.deepEqual(first.routes, [])
 
   const reopened = fixture(t, storage)
-  reopened.view.finishFirstVisitGuide()
+  reopened.hooks.onReady()
   await reopened.hooks.onShow()
   await settle()
   assert.equal(reopened.view.loginGuideVisible.value, false)
@@ -182,7 +182,7 @@ test('waits for the original intro, remembers the current build, and lets guests
 test('after an upgrade the login invitation opens the original account page once', async (t) => {
   const storage = new Map([[guideKey, '199:1.9.9']])
   const upgraded = fixture(t, storage)
-  upgraded.view.finishFirstVisitGuide()
+  upgraded.hooks.onReady()
   await upgraded.hooks.onShow()
   await settle()
   assert.equal(upgraded.view.loginGuideVisible.value, true)
@@ -199,7 +199,7 @@ test('启用新版微信学生账号后，曾见同版本旧登录引导的访�
   const storage = new Map([[guideKey, appVersionStamp]])
   const flags = { VITE_LOCAL_STUDENT_PILOT: 'true', VITE_CAMPUS_TIMETABLE_LOGIN_GUIDE: 'true' }
   const upgraded = fixture(t, storage, flags)
-  upgraded.view.finishFirstVisitGuide()
+  upgraded.hooks.onReady()
   await upgraded.hooks.onShow()
   await settle()
   assert.equal(upgraded.view.loginGuideVisible.value, true)
@@ -208,7 +208,7 @@ test('启用新版微信学生账号后，曾见同版本旧登录引导的访�
   upgraded.hooks.onHide()
 
   const reopened = fixture(t, storage, flags)
-  reopened.view.finishFirstVisitGuide()
+  reopened.hooks.onReady()
   await reopened.hooks.onShow()
   await settle()
   assert.equal(reopened.view.loginGuideVisible.value, false)
@@ -224,7 +224,7 @@ test('closed builds preserve the invitation for an accepted pilot in the same ve
     [{ VITE_LOCAL_STUDENT_PILOT: 'true' }, 'cloud'],
   ]) {
     const closed = fixture(t, storage, flags, mode)
-    closed.view.finishFirstVisitGuide()
+    closed.hooks.onReady()
     await closed.hooks.onShow()
     await settle()
     assert.equal(closed.view.loginGuideVisible.value, false)
@@ -235,7 +235,7 @@ test('closed builds preserve the invitation for an accepted pilot in the same ve
     [{ VITE_CAMPUS_TIMETABLE_LOGIN_GUIDE: 'true' }, 'cloud'],
   ]) {
     const opened = fixture(t, storage, flags, mode)
-    opened.view.finishFirstVisitGuide()
+    opened.hooks.onReady()
     await opened.hooks.onShow()
     await settle()
     assert.equal(opened.view.loginGuideVisible.value, true)
@@ -256,7 +256,7 @@ test('does not prompt during restoration, after a restored student login, or whi
       resolveAccount = resolve
     })
   }
-  restored.view.finishFirstVisitGuide()
+  restored.hooks.onReady()
   await restored.hooks.onShow()
   await settle()
   assert.equal(restored.account.checking, true)
@@ -273,7 +273,7 @@ test('does not prompt during restoration, after a restored student login, or whi
   globalThis.uni.request = async () => {
     throw new Error('offline fixture')
   }
-  offline.view.finishFirstVisitGuide()
+  offline.hooks.onReady()
   await offline.hooks.onShow()
   await settle()
   assert.ok(offline.account.statusIssue)

@@ -124,7 +124,6 @@ async function check(browser, root, destination, row, workshop) {
       }
       return request.fulfill({ path: file })
     })
-    await page.addInitScript(() => localStorage.setItem('jiangyue:first-visit-guide:v1', JSON.stringify({ type: 'boolean', data: true })))
     const expected = redirects.get(route) || `/${route}`
     await page.goto(`${origin}/#/${route}`)
     await page.waitForURL(url => url.hash === `#${expected}`)
@@ -150,6 +149,13 @@ async function check(browser, root, destination, row, workshop) {
     if (view.width > width || view.overflow.length)
       issues.push('horizontal overflow')
     await page.screenshot({ path: path.join(destination, screen), animations: 'disabled' })
+    if (route === 'pages/index') {
+      // This context has no prior visit, course selection or student account.
+      const start = body.locator('.daily-card').filter({ hasText: '选择专业' })
+      await start.tap({ timeout: 4000 })
+      await page.locator('uni-page:visible .class-option').first().waitFor({ timeout: 4000 })
+      record.firstVisit = 'major-selection'
+    }
     if (route === 'pages/assistant/index')
       record.assistantHeights = await checkAssistantViewport(page, body)
     if (workshop && route === 'pages/nearby/index') {

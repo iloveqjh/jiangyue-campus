@@ -6,6 +6,8 @@
 
 **读者常用入口**　[项目首页](README.md) · [机器可读索引](project.json) · [按任务定位代码](docs/PROJECT_MAP.md) · [架构](docs/ARCHITECTURE.md) · [工作日志](docs/WORKLOG.md) · [复验](docs/VALIDATION.md) · [已知问题](docs/REVIEW.md)
 
+第一次上手可以从空白本地存储打开[首页](campus/src/pages/index.vue)，直接查校园资料，或点紫色课表卡选择专业。用[浏览器走查](campus/scripts/verify-h5-routes.cjs)复核第一次点击能到专业列表，选课和重开另按[首页步骤](tools/acceptance.json)核对。
+
 ## 只有一分钟时，先读这三处
 
 | 读者的问题 | 最短证据链 | 可以判断什么 |

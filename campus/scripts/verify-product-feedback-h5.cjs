@@ -86,9 +86,6 @@ async function main() {
     }
 
     await page.goto(origin)
-    const guide = page.locator('.first-guide-action:visible').first()
-    if (await guide.count())
-      await guide.click()
     await page.locator('.uni-tabbar__item:visible').filter({ hasText: /^我的$/ }).first().click()
     await page.waitForURL('**/#/pages/profile')
     await openFeedback()

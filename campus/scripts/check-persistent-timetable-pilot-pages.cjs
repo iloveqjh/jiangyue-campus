@@ -225,21 +225,12 @@ async function openActor(browser, actor) {
     await waitFor(() => calls.slice(offset).some(call => call.action === 'getMyAcademicRecords' && call.ok), `${actor.mode} 没有读到本人模拟考试和成绩`)
   }
 
-  async function dismissFirstVisitGuide() {
-    const begin = by('开始使用')
-    if (await begin.isVisible()) {
-      await begin.click()
-      await begin.waitFor({ state: 'hidden' })
-    }
-  }
-
   return {
     calls,
     errors,
     async firstLogin() {
       await page.goto(origin)
       await page.locator('.dashboard:visible').waitFor()
-      await dismissFirstVisitGuide()
       await by('我的').click()
       await page.locator('.account-link:visible').filter({ hasText: '登录江粤校园' }).click()
       await by('首次启用学生账号').click()
@@ -266,7 +257,6 @@ async function openActor(browser, actor) {
       await readSince(offset, 'ready', revision)
       await by(actor.own).waitFor()
       await by(move ? `场地变更 · ${move}` : room).waitFor()
-      await dismissFirstVisitGuide()
       assert.equal(await by(actor.other).count(), 0)
       if (name)
         await capture(`${name}-原首页紫卡`)

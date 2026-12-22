@@ -6,7 +6,6 @@ import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
 import { computed, reactive, ref, watch, watchEffect } from 'vue'
 import CampusBrand from '../components/CampusBrand.vue'
 import CampusState from '../components/CampusState.vue'
-import FirstVisitGuide from '../components/FirstVisitGuide.vue'
 import FloatingAssistant from '../components/FloatingAssistant.vue'
 import HomeLayoutEditor from '../components/HomeLayoutEditor.vue'
 import HomeQuickTools from '../components/HomeQuickTools.vue'
@@ -37,6 +36,7 @@ const editMode = ref<'home' | 'edit' | 'preview'>('home')
 const draft = ref<HomeLayout>()
 let originalToolOrder: string | undefined
 const layout = computed(() => editMode.value === 'preview' && draft.value ? draft.value : prefs.preferences)
+const showFloating = computed(() => enabledAssistant && (layout.value.floating ?? prefs.preferences.floating))
 const visibleSections = computed(() => layout.value.sections.filter(section => !layout.value.hidden.includes(section)))
 function editHome() {
   if (editMode.value !== 'preview') {
@@ -126,14 +126,13 @@ const loginGuideKey = 'jiangyue:home-login-guide:version:v1'
 const loginGuideVersion = account.studentWechatLifecycle ? `${appVersionStamp}:student-wechat-v1` : appVersionStamp
 const homeActive = ref(false)
 const accountChecked = ref(false)
-const firstVisitFinished = ref(false)
 const loginGuideVisible = ref(false)
 let checkedGuideVersion = false
 
 watchEffect(() => {
   if (account.identity)
     loginGuideVisible.value = false
-  if (!offerTimetableLogin || checkedGuideVersion || !homeActive.value || !firstVisitFinished.value || !accountChecked.value
+  if (!offerTimetableLogin || checkedGuideVersion || !homeActive.value || !homeReady.value || !accountChecked.value
     || account.checking || account.submitting || account.statusIssue || editMode.value !== 'home') {
     return
   }
@@ -151,9 +150,6 @@ watchEffect(() => {
   }
 })
 
-function finishFirstVisitGuide() {
-  firstVisitFinished.value = true
-}
 function dismissLoginGuide() {
   loginGuideVisible.value = false
 }
@@ -265,6 +261,7 @@ const todayCourses = computed(() => timetable.settings.setupCompleted && !timeta
   ? timetable.coursesOnDate(now.value)
   : [])
 const courseState = computed(() => !personal.value && timetable.settings.setupCompleted && !timetable.storageIssue ? timetable.getNextCourse(now.value) : undefined)
+const needsCourseSetup = computed(() => !personal.value && !timetable.storageIssue && timetable.isBundledSemester && !timetable.settings.setupCompleted)
 const nextClass = computed(() => {
   if (personal.value) {
     const pending = academic.timetableSource === 'pending'
@@ -278,7 +275,7 @@ const nextClass = computed(() => {
   if (ordinaryClassesPaused.value || todaySchedule.value.winterVacation)
     return { title: todayNotice.value.title, subtitle: todayNotice.value.description, time: '', name: '', room: '', reminder: '查看课表与校历' }
   if (!timetable.settings.setupCompleted)
-    return { title: '设置我的课表', subtitle: '选择专业后，这里会显示下一节课的时间和教室。', time: '', name: '', room: '', reminder: '设置我的课表' }
+    return { title: '设置我的课表', subtitle: '在首页查看下一节课的时间和教室。', time: '', name: '', room: '', reminder: '设置我的课表' }
   const state = courseState.value!
   const view = homeCourseView(state, now.value)
   if (state.status === 'empty')
@@ -293,7 +290,15 @@ const nextClass = computed(() => {
   }
   return view
 })
-const courseAction = computed(() => personal.value ? '查看课表' : timetable.storageIssue ? '处理课表' : !timetable.settings.setupCompleted || (timetable.isBundledSemester && courseState.value?.status === 'empty') ? '设置课表' : '查看课表')
+const courseAction = computed(() => {
+  if (personal.value)
+    return '查看课表'
+  if (timetable.storageIssue)
+    return '处理课表'
+  if (needsCourseSetup.value)
+    return '选择专业'
+  return !timetable.settings.setupCompleted || (timetable.isBundledSemester && courseState.value?.status === 'empty') ? '设置课表' : '查看课表'
+})
 const featuredCourse = computed(() => {
   if (personal.value) {
     const lesson = personalNext.value
@@ -444,8 +449,7 @@ function openMessages() {
 </script>
 
 <template>
-  <view class="dashboard">
-    <FirstVisitGuide :assistant-available="enabledAssistant" @finished="finishFirstVisitGuide" />
+  <view class="dashboard" :class="{ 'setup-home': needsCourseSetup && showFloating }">
     <HomeLayoutEditor v-if="editMode === 'edit'" :layout="draft || prefs.preferences" :error="prefs.error" @save="saveLayout" @preview="showPreview" @cancel="closeEditor" />
     <template v-else>
       <view v-if="editMode === 'preview' && draft" class="preview-bar" aria-label="未保存的首页预览">
@@ -458,7 +462,7 @@ function openMessages() {
       <view class="masthead">
         <CampusBrand />
         <button class="search-button" aria-label="查校园资料" @click="open(campusQueryPage)">
-          <WdIcon name="search-line" size="19px" /><text>查校园</text>
+          <WdIcon name="search-line" size="19px" /><text>查校园资料</text>
         </button>
       </view>
       <view class="today-heading">
@@ -484,7 +488,7 @@ function openMessages() {
         <view v-if="section === 'course'">
           <button
             class="daily-card"
-            :class="{ 'is-ongoing': personal ? personalNext?.ongoing : courseState?.status === 'ongoing', 'needs-attention': !personal && !!timetable.storageIssue }"
+            :class="{ 'is-setup': needsCourseSetup, 'is-ongoing': personal ? personalNext?.ongoing : courseState?.status === 'ongoing', 'needs-attention': !personal && !!timetable.storageIssue }"
             hover-class="course-pressed"
             role="button"
             tabindex="0"
@@ -494,7 +498,7 @@ function openMessages() {
             @keyup.space.prevent="openHomeCourse"
           >
             <view class="course-orbit" aria-hidden="true" />
-            <view class="course-top">
+            <view v-if="!needsCourseSetup || courseSummary" class="course-top">
               <view class="course-label">
                 <view class="course-label-dot" aria-hidden="true" />
                 <text>{{ featuredCourse?.label || '今日课程' }}</text>
@@ -520,6 +524,7 @@ function openMessages() {
               <view v-if="featuredCourse" class="course-location">
                 <WdIcon name="location" size="27rpx" /><text class="course-room">{{ featuredCourse.previousRoom ? `场地变更 · ${featuredCourse.previousRoom} → ${featuredCourse.room}` : featuredCourse.room }}</text>
               </view>
+              <text v-if="needsCourseSetup" class="setup-local">无需登录</text>
               <view class="course-open">
                 <text>{{ courseAction }}</text><WdIcon name="arrow-right" size="25rpx" />
               </view>
@@ -598,7 +603,7 @@ function openMessages() {
           </view>
         </view>
       </template>
-      <FloatingAssistant v-if="enabledAssistant && (layout.floating ?? prefs.preferences.floating)" :key="editMode" :preview="editMode === 'preview'" :active="homeActive" />
+      <FloatingAssistant v-if="showFloating" :key="editMode" :preview="editMode === 'preview'" :active="homeActive" />
     </template>
   </view>
 </template>
@@ -639,6 +644,14 @@ function openMessages() {
 .course-fallback-copy { display: block; margin-top: 6px; color: var(--course-muted); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .course-bottom { min-height: 84rpx; border-top: 1rpx solid var(--course-line); }
 .course-open { display: flex; flex-shrink: 0; align-items: center; gap: 10rpx; min-height: 84rpx; margin-left: auto; color: var(--course-ink); font-size: 13px; font-weight: 550; }
+.is-setup { padding: 21px 20px 20px; }
+.is-setup .course-fallback { padding: 0 0 18px; }
+.is-setup .course-top { margin-bottom: 8px; }
+.is-setup .course-fallback-title { font-size: 24px; line-height: 1.35; }
+.is-setup .course-fallback-copy { color: var(--course-ink); }
+.is-setup .course-bottom { min-height: 0; border: 0; justify-content: flex-start; gap: 12px; }
+.is-setup .course-open { order: -1; min-height: 42px; margin: 0; padding: 0 16px; border-radius: 12px; background: #fff; color: #513487; font-size: 15px; font-weight: 650; }
+.setup-local { color: var(--course-muted); font-size: 13px; }
 .is-ongoing .course-label-dot { background: var(--course-ink); }
 .daily-card.needs-attention { --course-surface: var(--ny-surface); --course-ring: transparent; --course-ink: var(--ny-ink); --course-muted: var(--ny-ink-secondary); --course-line: var(--ny-line); --course-border: var(--ny-line); --course-dot: var(--ny-danger); }
 .needs-attention .course-label { color: var(--ny-danger); }
@@ -704,4 +717,13 @@ function openMessages() {
 .preview-bar { position: sticky; z-index: 6; top: 0; display: flex; align-items: center; gap: 12rpx; background: var(--ny-paper); }
 .primary-small { min-height: 74rpx; padding: 12rpx 23rpx; border-radius: 12rpx; background: var(--ny-brand-purple); color: var(--ny-on-brand); }
 .preview-bar { padding: 12rpx 0; border-bottom: 1rpx solid var(--ny-line); color: var(--ny-purple); }.preview-bar text { flex: 1; font-weight: 600; }
+@media (max-height: 700px) {
+  .setup-home .today-heading { margin: 9px 2px 7px; }
+  .setup-home .is-setup { padding: 16px 18px; }
+  .setup-home .course-fallback { padding-bottom: 12px; }
+}
+/* Keep the default floating launcher clear of the check-in button on short screens. */
+@media (max-height: 660px) {
+  .setup-home .spark-card { margin-right: 60px; }
+}
 </style>
