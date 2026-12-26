@@ -54,13 +54,13 @@ export const useTimetableStore = defineStore('timetable', () => {
   const overrides = computed(() => data.value.overrides)
   const localAdjustments = computed(() => data.value.localAdjustments ?? [])
   const backup = computed(() => data.value.backup)
-  const templateCourses = computed(() => {
-    const profile = classProfile.value
+  function templateCoursesFor(profile: ClassProfile | null) {
     const semester = activeSemester.value
     return semester
       ? semester.templates?.find(item => item.classId === profile?.classId && item.className === profile.className)?.courses ?? []
       : getTemplateCourses(profile)
-  })
+  }
+  const templateCourses = computed(() => templateCoursesFor(classProfile.value))
   const mergedCourses = computed(() => mergeCourses(templateCourses.value, overrides.value, personalCourses.value))
   const scheduledDays = computed<ScheduledDay[]>(() => weekDates(selectedWeek.value, settings.value.semesterStartDate).map((date) => {
     const schedule = scheduleForDate(date, settings.value)
@@ -441,6 +441,7 @@ export const useTimetableStore = defineStore('timetable', () => {
     activeSemesterId,
     isBundledSemester,
     semesterArchives,
+    templateCoursesFor,
     selectedWeek,
     loaded,
     storageIssue,

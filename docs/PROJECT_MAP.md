@@ -76,13 +76,13 @@
 
 **本地**　首页 → 课表 → 某日课程 → 调整本次
 
-仅移动一节，再停一次、撤销，检查首页下一节及相邻周。
+多组专业先预览，取消后再选组保存。仅移动一节，再停一次、撤销，检查首页下一节及相邻周。
 
-**预期**　首页与周表同时更新，临时变更不改模板，不牵连同名课或另一周。预填需本人确认。
+**预期**　预览不落盘，确认后首页与周表同时更新。临时变更不改模板，不牵连同名课或另一周。预填需本人确认。
 
-**实现**　[index.vue](../campus/src/pages/timetable/index.vue) · [occurrence-edit.vue](../campus/src/pages/timetable/occurrence-edit.vue) · [timetable.ts](../campus/src/stores/timetable.ts)
+**实现**　[index.vue](../campus/src/pages/timetable/index.vue) · [TimetableSetup.vue](../campus/src/pages/timetable/TimetableSetup.vue) · [occurrence-edit.vue](../campus/src/pages/timetable/occurrence-edit.vue) · [timetable.ts](../campus/src/stores/timetable.ts)
 
-**复查**　[course-detail-occurrence.test.mjs](../campus/tests/course-detail-occurrence.test.mjs) · [unified-personal-timetable.test.mjs](../campus/tests/unified-personal-timetable.test.mjs)
+**复查**　[timetable-groups.test.mjs](../campus/tests/timetable-groups.test.mjs) · [course-detail-occurrence.test.mjs](../campus/tests/course-detail-occurrence.test.mjs) · [unified-personal-timetable.test.mjs](../campus/tests/unified-personal-timetable.test.mjs)
 
 **[问题记录](REVIEW.md)**　JY-05 · JY-07 · JY-15
 

@@ -45,14 +45,16 @@
     "id": "timetable",
     "mode": "本地",
     "entry": "首页 → 课表 → 某日课程 → 调整本次",
-    "step": "仅移动一节，再停一次、撤销，检查首页下一节及相邻周。",
-    "expect": "首页与周表同时更新，临时变更不改模板，不牵连同名课或另一周。预填需本人确认。",
+    "step": "多组专业先预览，取消后再选组保存。仅移动一节，再停一次、撤销，检查首页下一节及相邻周。",
+    "expect": "预览不落盘，确认后首页与周表同时更新。临时变更不改模板，不牵连同名课或另一周。预填需本人确认。",
     "code": [
       "src/pages/timetable/index.vue",
+      "src/pages/timetable/TimetableSetup.vue",
       "src/pages/timetable/occurrence-edit.vue",
       "src/stores/timetable.ts"
     ],
     "checks": [
+      "tests/timetable-groups.test.mjs",
       "tests/course-detail-occurrence.test.mjs",
       "tests/unified-personal-timetable.test.mjs"
     ],
