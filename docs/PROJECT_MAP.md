@@ -188,13 +188,13 @@
 
 **本地**　我的 → 完善资料、我的内容、数据与隐私
 
-编辑头像和昵称，进本人内容。只用测试身份检查取消、删除、重开和重新开通。
+编辑头像和昵称，进本人内容。只在隔离的测试身份下存一份带截图的反馈。到数据与隐私核对删除范围，试取消、确认、重开和重新开通。
 
-**预期**　取消编辑保留原头像和昵称。未确认的删除不生效，另一个账号读取不到原用户资料。
+**预期**　取消编辑保留原头像和昵称。取消不删除。确认后本机普通反馈及截图清除，独立演示保留。消息和反馈均指向开通入口，另一账号看不到原用户资料。
 
 **实现**　[profile.vue](../campus/src/pages/profile.vue) · [data.vue](../campus/src/pages/profile/data.vue) · [privacy.js](../campus/cloudfunctions/communityApi/lib/privacy.js)
 
-**复查**　[community-required-profile-page.test.mjs](../campus/tests/community-required-profile-page.test.mjs) · [privacy.test.js](../campus/cloudfunctions/communityApi/test/privacy.test.js)
+**复查**　[community-required-profile-page.test.mjs](../campus/tests/community-required-profile-page.test.mjs) · [own-data-deletion.test.mjs](../campus/tests/own-data-deletion.test.mjs) · [privacy.test.js](../campus/cloudfunctions/communityApi/test/privacy.test.js)
 
 **[问题记录](REVIEW.md)**　JY-05 · JY-06
 

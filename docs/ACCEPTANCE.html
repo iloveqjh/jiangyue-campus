@@ -595,8 +595,8 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
     "id": "profile",
     "mode": "本地",
     "entry": "我的 → 完善资料、我的内容、数据与隐私",
-    "step": "编辑头像和昵称，进本人内容。只用测试身份检查取消、删除、重开和重新开通。",
-    "expect": "取消编辑保留原头像和昵称。未确认的删除不生效，另一个账号读取不到原用户资料。",
+    "step": "编辑头像和昵称，进本人内容。只在隔离的测试身份下存一份带截图的反馈。到数据与隐私核对删除范围，试取消、确认、重开和重新开通。",
+    "expect": "取消编辑保留原头像和昵称。取消不删除。确认后本机普通反馈及截图清除，独立演示保留。消息和反馈均指向开通入口，另一账号看不到原用户资料。",
     "code": [
       {
         "name": "profile.vue",
@@ -615,6 +615,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "community-required-profile-page.test.mjs",
         "path": "campus/tests/community-required-profile-page.test.mjs"
+      },
+      {
+        "name": "own-data-deletion.test.mjs",
+        "path": "campus/tests/own-data-deletion.test.mjs"
       },
       {
         "name": "privacy.test.js",

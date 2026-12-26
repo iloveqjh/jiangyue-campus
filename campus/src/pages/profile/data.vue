@@ -3,6 +3,7 @@ import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { computed, ref, watch } from 'vue'
 import CampusHeader from '../../components/CampusHeader.vue'
 import CampusState from '../../components/CampusState.vue'
+import { productFeedbackDemoEnabled } from '../../repositories/product-feedback-session'
 import { useCommunityStore } from '../../stores/community'
 
 const store = useCommunityStore()
@@ -10,6 +11,7 @@ const visible = ref(false)
 const confirming = ref(false)
 const cloud = computed(() => store.backendMode === 'cloud')
 const title = computed(() => cloud.value ? '我的云端数据' : '我的本机社区数据')
+const feedbackScope = productFeedbackDemoEnabled ? '独立演示的意见反馈、截图和草稿会保留。' : '本人的意见反馈和截图也会删除。'
 const status = computed(() => store.ownDataStatus?.status)
 const processed = computed(() => store.ownDataStatus?.processed ?? 0)
 let viewRevision = 0
@@ -78,7 +80,9 @@ async function removeOwnData() {
   try {
     const first = await uni.showModal({
       title: cloud.value ? '删除本人云端数据？' : '删除本机本人社区数据？',
-      content: cloud.value ? '将永久删除你的社区账号、本人内容及关联副本、消息、举报和资料纠错记录。不可撤销，课表与校园资料保留。请先自行保存需要的内容。' : '只清理本机当前身份的社区内容、资料与相关消息、标记和草稿，不会向云端发出删除请求。课表、校园资料及其他身份的无关数据保留。',
+      content: cloud.value
+        ? `将永久删除你的社区账号、本人内容及关联副本、消息、举报和资料纠错记录。${feedbackScope}课表与校园资料保留。请先自行保存需要的内容。`
+        : `只清理本机当前身份的社区内容、资料、相关消息、标记和草稿。${feedbackScope}不会向云端发出删除请求。课表、校园资料和他人无关数据保留。`,
       confirmText: '继续核对',
     })
     if (!first.confirm || !isCurrent())
@@ -132,8 +136,8 @@ function editProfile() {
     <CampusHeader :title="title" description="查看处理状态，自主删除属于你的社区数据。" />
     <view class="data-body">
       <text class="scope-title">{{ cloud ? '本次删除的范围' : '仅影响本机' }}</text>
-      <text v-if="cloud" class="scope-line">你的账号及自填资料、本人帖子与评论、编辑历史与关联副本、相关消息、举报、私密资料纠错及本人标识会分批清理。</text>
-      <text v-else class="scope-line">清理当前本机身份的社区资料、帖子、评论、相关消息、点赞收藏和可归属本人的草稿；不会删除云端账号或云端内容。</text>
+      <text v-if="cloud" class="scope-line">你的账号及自填资料、本人帖子与评论、编辑历史与关联副本、相关消息、举报、私密资料纠错及本人标识会分批清理。{{ feedbackScope }}</text>
+      <text v-else class="scope-line">清理当前本机身份的社区资料、帖子、评论、相关消息、点赞收藏和可归属本人的草稿。{{ feedbackScope }}不会删除云端账号或云端内容。</text>
       <text class="scope-line">个人课表、学校课程模板、校园公开资料和他人无关内容保留。无法确认归属的旧版草稿不会自动清除。</text>
       <text class="scope-line">删除不可撤销。请先自行保存需要的内容；你另行导出的文件和复制的文本需自行处理。</text>
       <text v-if="cloud" class="scope-line">如你是管理员，管理权限也会移除，重新开通不会自动恢复。</text>

@@ -105,9 +105,9 @@ const messages: Record<CommunityApiErrorCode, string> = {
   NETWORK_ERROR: '网络异常，请稍后重试。',
   INVALID_RESPONSE: '服务返回异常，请稍后重试。',
   PROFILE_SETUP_REQUIRED: '请先完善头像和昵称，再发布。',
-  ACCOUNT_REQUIRED: '尚未开通社区，或你的云端数据已删除。请在“我的”中明确开通后再使用。',
-  ACCOUNT_DELETING: '你的社区数据正在删除中。请到“我的云端数据”继续处理，完成前暂不能使用社区。',
-  DELETION_IN_PROGRESS: '内容已移除，相关副本仍在分批清理。请到“我的云端数据”继续清理，完成前不会恢复公开。',
+  ACCOUNT_REQUIRED: '社区尚未开通。请到「我的 → 数据与隐私」确认并开通。',
+  ACCOUNT_DELETING: '社区数据正在删除。请到「我的 → 数据与隐私」继续处理，完成前暂不能使用社区。',
+  DELETION_IN_PROGRESS: '内容已移除，相关副本仍在分批清理。请到「我的 → 数据与隐私」继续处理，完成前不会恢复公开。',
 }
 
 export function apiError(code: string): CommunityApiError {

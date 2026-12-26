@@ -18,6 +18,7 @@ import { createLocalPostLifecycle, nextFeedRevisions, postRevision } from './loc
 import { createLocalTasks } from './local-tasks'
 import { assertPublishable, postText } from './moderation'
 import { clearOwnCommunityCaches } from './own-data'
+import { apiError } from './runtime'
 import { readPostStoreLinks, withPostStoreLink } from './shop-references'
 
 export { COMMUNITY_STORAGE_KEY, LOCAL_ACCOUNT_STATE_KEY } from './local-media'
@@ -103,7 +104,7 @@ export function createLocalCommunityRepository(moderation: TextModerationAdapter
   function assertAccountActive() {
     const state = accountState()
     if (state.status !== 'active')
-      throw new CommunityApiError(state.status === 'deleting' ? 'ACCOUNT_DELETING' : 'ACCOUNT_REQUIRED', state.status === 'deleting' ? '本机社区数据正在删除，请继续处理。' : '本机社区数据已删除。需要明确重新开通后才能使用。')
+      throw apiError(state.status === 'deleting' ? 'ACCOUNT_DELETING' : 'ACCOUNT_REQUIRED')
     return state.generation ?? 0
   }
   function nextAccountGeneration(state: LocalAccountState) {
@@ -626,7 +627,7 @@ export function createLocalCommunityRepository(moderation: TextModerationAdapter
     async activateAccount() {
       const state = accountState()
       if (state.status === 'deleting')
-        throw new CommunityApiError('ACCOUNT_DELETING', '请先完成本机社区数据删除。')
+        throw apiError('ACCOUNT_DELETING')
       retryLoad()
       if (storageIssue.value)
         throw new Error(storageIssue.value)

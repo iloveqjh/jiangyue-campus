@@ -11,6 +11,7 @@ register('./helpers/store-integration-loader.mjs', import.meta.url)
 const { createCloudCommunityRepository } = await import('../src/repositories/community/cloud.ts')
 const { createLocalCommunityRepository, COMMUNITY_STORAGE_KEY } = await import('../src/repositories/community/local.ts')
 const { ownDataStatusDto, ownCommunityCacheKeys } = await import('../src/repositories/community/own-data.ts')
+const { createProductFeedbackRepository } = await import('../src/pages/feedback/repository.ts')
 const { postDraftKey } = await import('../src/repositories/community/post-draft.ts')
 const { replyDraftKey } = await import('../src/repositories/community/reply-draft.ts')
 const { useCommunityStore } = await import('../src/stores/community.ts')
@@ -268,7 +269,7 @@ test('missing cloud accounts are never created by bootstrap or repeated automati
   storage()
   const remote = server('absent')
   const { community, messages } = stores(remote.repository())
-  await assert.rejects(community.initialize(), { code: 'ACCOUNT_REQUIRED' })
+  await assert.rejects(community.initialize(), { code: 'ACCOUNT_REQUIRED', message: /我的 → 数据与隐私/ })
   assert.equal(community.accountState, 'absent')
   await assert.rejects(messages.refreshOnResume(), { code: 'ACCOUNT_REQUIRED' })
   await assert.rejects(community.load(), { code: 'ACCOUNT_REQUIRED' })
@@ -368,6 +369,36 @@ test('Local erasure preserves unrelated people, timetable and materials and requ
   assert.deepEqual((await resumed.listPosts()).items.map(item => item.id), ['peer-post'])
 })
 
+test('deleting local feedback explains its scope and points both the inbox and a fresh launch to the same consent screen', async (context) => {
+  const { records, controls, modals } = storage()
+  const { community, messages } = stores(createLocalCommunityRepository())
+  await community.initialize()
+  const feedback = createProductFeedbackRepository(() => community.currentUser)
+  const picture = feedback.saveLocalImage('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/ZhcAAAAASUVORK5CYII=')
+  const input = { category: 'bug', content: '合成反馈', contact: '', sourcePage: 'pages/profile', appVersion: '2.0.0', mediaAssetIds: [picture], clientRequestId: 'local-feedback' }
+  const ticket = await feedback.submit(input)
+  feedback.saveDraft({ ...input, mediaAssetIds: [], content: '合成补充' }, ticket.id)
+  const current = page()
+  context.after(current.stop)
+  await current.view.refresh()
+  controls.confirmations.push(true, true)
+  await current.view.removeOwnData()
+  assert.match(modals[0].content, /意见反馈.*截图/)
+  assert.match(modals[0].content, /不会.*云端/)
+  assert.equal(community.accountState, 'absent')
+  for (const action of [() => messages.refreshOnResume(), () => createLocalCommunityRepository().initialize()]) {
+    await assert.rejects(action(), (error) => {
+      assert.equal(error.code, 'ACCOUNT_REQUIRED')
+      assert.match(error.message, /我的 → 数据与隐私/)
+      assert.doesNotMatch(error.message, /云端/)
+      return true
+    })
+  }
+  assert.equal([...records.keys()].some(key => key.includes('product-feedback:') && (key.includes(':draft:') || key.includes(':image:'))), false)
+  assert.deepEqual(records.get('nanyue:product-feedback:v1:local').rows, [])
+  assert.deepEqual(records.get('nanyue:product-feedback:v1:local').receipts, [])
+})
+
 test('late bootstrap and message responses cannot revive a deleted session', async () => {
   storage()
   const remote = server()
@@ -407,6 +438,7 @@ test('the actual data page requires both confirmations and only opens an account
   controls.confirmations.push(true, false)
   await current.view.removeOwnData()
   assert.equal(modals.length, 2)
+  assert.match(modals[0].content, /意见反馈.*截图/)
   assert.equal(remote.calls.some(call => call.action === 'startOwnDataDeletion'), false)
   controls.confirmations.push(true, true)
   await current.view.removeOwnData()
