@@ -9,6 +9,7 @@ import { useCampusAccount } from '../../stores/campus-account'
 import { useCommunityStore } from '../../stores/community'
 import { useTimetableStore } from '../../stores/timetable'
 import { schoolClock } from '../../utils/academic-timetable'
+import { validTime } from '../../utils/activity-choice'
 import { dateKey } from '../../utils/calendar'
 import { useDayRefresh } from '../../utils/day-refresh'
 import { localDate } from '../../utils/timetable'
@@ -83,6 +84,7 @@ const {
 let showRevision = 0
 let pageRendered = false
 let personalLink: { id: string, fallbackDay: string, scope?: string } | undefined
+let requestedSlot: AgendaDraft | undefined
 // Page-local only. Keep the original item for the normal stale-edit check on save.
 let pausedEditor: { key: string, draft: AgendaDraft, item?: PersonalItem } | undefined
 
@@ -93,6 +95,10 @@ onLoad((query) => {
     requestedId.value = query.activityId
   if (typeof query?.personalId === 'string' && query.personalId)
     personalLink = { id: query.personalId, fallbackDay: date.value }
+  if (query?.from === 'availability' && !personalLink && !requestedId.value && query.date === date.value
+    && validTime(query.start) && validTime(query.end) && query.start < query.end) {
+    requestedSlot = { title: '自习', date: query.date, time: query.start, place: '', note: `原选时段 ${query.start}–${query.end}` }
+  }
 })
 
 function clearPersonalLink() {
@@ -191,10 +197,20 @@ watch(scope, () => {
 }, { flush: 'sync' })
 
 function resumeEditor() {
-  if (pausedEditor && !storeError.value && !form.value && pausedEditor.key === confirmedPersonalScope.value) {
+  if (storeError.value || form.value || !confirmedPersonalScope.value)
+    return
+  if (pausedEditor && pausedEditor.key === confirmedPersonalScope.value) {
     editing.value = pausedEditor.item
     form.value = pausedEditor.draft
     pausedEditor = undefined
+  }
+  else if (requestedSlot) {
+    const draft = requestedSlot
+    requestedSlot = undefined
+    if (Date.parse(`${draft.date}T${draft.time}:00+08:00`) <= Date.now())
+      note.value = '这个时段已开始，请返回共同空档重新选择。'
+    else
+      startEdit(undefined, draft.date, draft)
   }
 }
 
@@ -242,6 +258,7 @@ function hide() {
   clearView()
 }
 onHide(() => {
+  requestedSlot = undefined
   const key = confirmedPersonalScope.value
   if (key && form.value)
     pausedEditor = { key, draft: form.value, item: editing.value }
@@ -297,14 +314,15 @@ function toggleActions(row: AgendaRow) {
   exportId.value = ''
 }
 
-function startEdit(item?: PersonalItem, day = date.value) {
+function startEdit(item?: PersonalItem, day = date.value, initial?: AgendaDraft) {
+  requestedSlot = undefined
   pausedEditor = undefined
   clearRowControls()
   editing.value = item
-  extraFields.value = !!(item?.place || item?.note)
+  extraFields.value = !!(item?.place || item?.note || initial?.note)
   weekly.value = false
   repeatCount.value = 4
-  form.value = item ? { title: item.title, date: item.date, time: item.time, place: item.place, note: item.note || '' } : { title: '', date: day, time: '', place: '', note: '' }
+  form.value = item ? { title: item.title, date: item.date, time: item.time, place: item.place, note: item.note || '' } : initial ?? { title: '', date: day, time: '', place: '', note: '' }
   uni.pageScrollTo?.({ scrollTop: 0, duration: 0 })
 }
 

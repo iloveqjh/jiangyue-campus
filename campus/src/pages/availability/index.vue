@@ -40,6 +40,7 @@ const majorFilter = ref('')
 const picked = ref<Slot>()
 type PickSource = 'school' | 'template' | 'sample' | 'member'
 const sourceOfPick = ref<PickSource>()
+const canAddToAgenda = computed(() => !!picked.value && !draft.value && sourceOfPick.value !== 'sample' && slotStart(picked.value) > checkedAt.value)
 const expandedBlock = ref<Slot>()
 const limit = ref(8)
 const message = ref('')
@@ -131,11 +132,14 @@ function invalidateExpiredChoice() {
 function refreshCoverage() {
   clearTimeout(coverageTimer)
   invalidateExpiredChoice()
-  if (!visible || !schoolData || !schoolGroups.value || tab.value !== 'compare')
+  if (!visible || tab.value !== 'compare')
     return
-  const nextChange = [schoolData.verifiedAt, schoolData.validUntil].map(value => Date.parse(value) - checkedAt.value).find(delay => delay > 0)
-  if (nextChange !== undefined)
-    coverageTimer = setTimeout(refreshCoverage, Math.min(nextChange, 2147483647))
+  const changes = schoolData && schoolGroups.value ? [Date.parse(schoolData.verifiedAt), Date.parse(schoolData.validUntil)] : []
+  if (canAddToAgenda.value && picked.value)
+    changes.push(slotStart(picked.value))
+  const next = Math.min(...changes.filter(at => at > checkedAt.value))
+  if (Number.isFinite(next))
+    coverageTimer = setTimeout(refreshCoverage, Math.min(next - checkedAt.value, 2147483647))
 }
 
 function hide() {
@@ -154,7 +158,7 @@ watch([() => ({ ...activeRange.value }), selected, gradeFilter, majorFilter, tab
   limit.value = 8
   message.value = ''
 }, { deep: true })
-watch([schoolGroups, tab], refreshCoverage)
+watch([schoolGroups, tab, picked], refreshCoverage)
 watch(scope, clearVoteChoice)
 onLoad((query) => {
   if (validDay(query?.date))
@@ -238,6 +242,16 @@ function useTime() {
     } })
   }
   catch { message.value = '未能保存候选时段，请重试。' }
+}
+function openAgenda() {
+  invalidateExpiredChoice()
+  const slot = picked.value
+  if (!canAddToAgenda.value || !slot)
+    return
+  uni.navigateTo({
+    url: `/pages/agenda/index?date=${slot.date}&from=availability&start=${slot.start}&end=${slot.end}`,
+    fail: () => { message.value = '未能打开日程，请重试。' },
+  })
 }
 function rooms() {
   invalidateExpiredChoice()
@@ -422,11 +436,14 @@ function showResults() {
       <text class="small-note">{{ sourceOfPick === 'member' ? '按已收到的答复，请核对到场人数。' : '请成员自行确认能否参加。' }}</text>
       <text v-if="message" class="small-note" role="status">{{ message }}</text>
       <view class="dock-actions">
-        <button :class="draft ? 'secondary-action' : 'primary-action'" role="button" tabindex="0" @click="rooms">
+        <button :class="draft || canAddToAgenda ? 'secondary-action' : 'primary-action'" role="button" tabindex="0" @click="rooms">
           查这个时段的教室
         </button>
         <button v-if="draft" class="primary-action" role="button" tabindex="0" @click="useTime">
           带回活动草稿
+        </button>
+        <button v-else-if="canAddToAgenda" class="primary-action" role="button" tabindex="0" @click="openAgenda">
+          加入日程
         </button>
       </view>
     </view>

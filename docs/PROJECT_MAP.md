@@ -121,13 +121,13 @@
 
 **本地**　课表 → 查共同空档，或发布活动 → 邀同学填报
 
-先看模拟班组，退出再邀请同学填报。试改答、到点截止和重开。展开可用时段选一小时，查教室再返回。
+先看模拟班组，退出再邀请同学填报。试改答、到点截止和重开。在成员答复中选一小时，查教室再返回，加入日程先取消再保存。
 
-**预期**　示例不覆盖实际日期。过时不能新建，截止还可回看汇总。先列连续空档，再展开候选起点。缺少班组资料时应明确提示，不能把空白当成有空。
+**预期**　示例不覆盖实际日期。过时不能新建，截止还可回看汇总。先列连续空档，再展开候选起点。资料缺失不推断班组或教室有空。日程由本人确认后才保存，备注保留原时段。
 
-**实现**　[index.vue](../campus/src/pages/availability/index.vue) · [slots.ts](../campus/src/pages/availability/slots.ts) · [VotePanel.vue](../campus/src/pages/availability/VotePanel.vue) · [poll.ts](../campus/src/pages/availability/poll.ts) · [index.vue](../campus/src/pages/rooms/index.vue)
+**实现**　[index.vue](../campus/src/pages/availability/index.vue) · [slots.ts](../campus/src/pages/availability/slots.ts) · [VotePanel.vue](../campus/src/pages/availability/VotePanel.vue) · [poll.ts](../campus/src/pages/availability/poll.ts) · [index.vue](../campus/src/pages/agenda/index.vue) · [index.vue](../campus/src/pages/rooms/index.vue)
 
-**复查**　[availability-planning.test.mjs](../campus/tests/availability-planning.test.mjs) · [compare-time.mjs](../tools/compare-time.mjs)
+**复查**　[availability-planning.test.mjs](../campus/tests/availability-planning.test.mjs) · [personal-agenda.test.mjs](../campus/tests/personal-agenda.test.mjs) · [compare-time.mjs](../tools/compare-time.mjs)
 
 **[问题记录](REVIEW.md)**　JY-05
 

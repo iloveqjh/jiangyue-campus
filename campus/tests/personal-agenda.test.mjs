@@ -584,6 +584,86 @@ test('切换模拟班组和成员投票不覆盖活动草稿的时间范围', as
   assert.equal(view.draft.value, 'draft.A')
 })
 
+test('选定空档只预填日程，未确认不写入，离开再回来保留编辑而不重复新建', async (t) => {
+  const { page, nav } = fixture(t)
+  const source = page(Availability)
+  source.hooks.onLoad({ mode: 'poll' })
+  source.hooks.onShow()
+  await nextTick()
+  source.view.choose({ date: future, start: '14:10', end: '15:10' }, 'member')
+  source.view.openAgenda()
+  const target = new URL(nav.at(-1), 'https://local.example')
+  assert.equal(target.pathname, '/pages/agenda/index')
+  const query = Object.fromEntries(target.searchParams)
+  assert.deepEqual(query, { from: 'availability', date: future, start: '14:10', end: '15:10' })
+  const { hooks, view } = page(Agenda)
+  hooks.onLoad(query)
+  hooks.onShow()
+  await view.refresh()
+  assert.deepEqual({ ...view.form.value }, { date: future, time: '14:10', title: '自习', note: '原选时段 14:10–15:10', place: '' })
+  assert.equal(view.extraFields.value, true)
+  assert.equal(readBook(view.scope.value).items.length, 0)
+  view.form.value.title = '英语复习'
+  hooks.onHide()
+  hooks.onShow()
+  await view.refresh()
+  assert.equal(view.form.value.title, '英语复习')
+  view.save()
+  assert.equal(readBook(view.scope.value).items.length, 1)
+  hooks.onHide()
+  hooks.onShow()
+  await view.refresh()
+  assert.equal(view.form.value, undefined)
+  assert.equal(view.daysRows.value.find(row => row.title === '英语复习')?.time, '14:10')
+})
+
+test('模拟班组、活动草稿和已经开始的选择不进入新建日程', async (t) => {
+  const { page, nav } = fixture(t)
+  const { hooks, view } = page(Availability)
+  const now = t.mock.method(Date, 'now', () => Date.parse('2026-12-01T09:00:00+08:00'))
+  hooks.onLoad({})
+  hooks.onShow()
+  view.chooseData(true)
+  view.toggle('art')
+  await nextTick()
+  view.choose(view.groupResult.value.candidates[0], 'sample')
+  assert.ok(view.picked.value)
+  view.openAgenda()
+  view.tab.value = 'poll'
+  await nextTick()
+  const slot = { date: future, start: '09:00', end: '10:00' }
+  view.draft.value = 'draft.A'
+  view.choose(slot, 'member')
+  view.openAgenda()
+  view.draft.value = ''
+  now.mock.mockImplementation(() => Date.parse(`${future}T09:00:00+08:00`))
+  view.openAgenda()
+  assert.equal(nav.length, 0)
+})
+
+test('取消预填不留记录，过期、错误参数和已有定位不会打开新编辑', async (t) => {
+  const { page } = fixture(t)
+  const query = { from: 'availability', date: future, start: '09:00', end: '10:00' }
+  const { hooks, view } = page(Agenda)
+  hooks.onLoad(query)
+  hooks.onShow()
+  await view.refresh()
+  assert.ok(view.form.value)
+  view.closeEditor()
+  hooks.onHide()
+  hooks.onShow()
+  await view.refresh()
+  assert.equal(view.form.value, undefined)
+  assert.equal(readBook(view.scope.value).items.length, 0)
+  for (const extra of [{ date: '2026-02-30' }, { date: '2000-01-01' }, { start: '09:63' }, { end: '08:00' }, { personalId: 'other' }, { activityId: 'a' }, { from: 'unknown' }]) {
+    const target = page(Agenda)
+    target.hooks.onLoad({ ...query, ...extra })
+    target.hooks.onShow()
+    await target.view.refresh()
+    assert.equal(target.view.form.value, undefined, JSON.stringify(extra))
+  }
+})
+
 test('时段开始后不能通过旧选择带回活动草稿或继续查教室', async (t) => {
   const { page, db, nav } = fixture(t)
   const { hooks, view } = page(Availability)
