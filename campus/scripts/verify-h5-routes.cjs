@@ -88,6 +88,38 @@ async function checkAssistantViewport(page, body) {
   return heights
 }
 
+// Exercise the compiled button adapter. Its mousedown payload differs from a DOM MouseEvent.
+async function checkPhotoOrder(page, body, root) {
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), body.locator('.local-photo-add').tap()])
+  await picker.setFiles(['home', 'profile', 'community'].map(name => path.join(root, 'static/tabbar', `${name}-active.png`)))
+  const grid = body.locator('.post-photo-grid')
+  const handle = grid.locator('.post-photo-handle:not([disabled])').nth(2)
+  await handle.waitFor()
+  await grid.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  const sources = () => grid.locator('img').evaluateAll(images => images.map(image => image.src))
+  const initial = await sources()
+  if (initial.length !== 3 || !initial.every(Boolean) || new Set(initial).size !== 3)
+    throw new Error('Three distinct draft photos were expected')
+  const start = await handle.boundingBox()
+  const end = await grid.locator('.post-photo-tile').first().boundingBox()
+  for (const action of ['right', 'blur', 'left']) {
+    const button = action === 'right' ? 'right' : 'left'
+    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+    await page.mouse.down({ button })
+    // A drop near the lower edge also detects a misplaced navigation-bar offset.
+    await page.mouse.move(end.x + end.width / 2, end.y + end.height - 12, { steps: 12 })
+    if (action === 'blur') {
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+      if (await grid.locator('.dragging,.target').count())
+        throw new Error('A cancelled drag must release the selected tile')
+    }
+    await page.mouse.up({ button })
+    const order = (await sources()).map(source => initial.indexOf(source) + 1)
+    if (order.join() !== (action === 'left' ? '3,1,2' : '1,2,3'))
+      throw new Error(`Unexpected photo order after ${action} drag: ${order.join()}`)
+  }
+}
+
 async function check(browser, root, destination, row, workshop) {
   const { route, width, theme } = row
   const issues = []
@@ -155,6 +187,10 @@ async function check(browser, root, destination, row, workshop) {
       await start.tap({ timeout: 4000 })
       await page.locator('uni-page:visible .class-option').first().waitFor({ timeout: 4000 })
       record.firstVisit = 'major-selection'
+    }
+    if (route === 'pages/publish') {
+      await checkPhotoOrder(page, body, root)
+      record.photoOrder = true
     }
     if (route === 'pages/assistant/index')
       record.assistantHeights = await checkAssistantViewport(page, body)

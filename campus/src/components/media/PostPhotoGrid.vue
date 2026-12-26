@@ -79,11 +79,15 @@ function finish() {
 }
 
 // #ifdef H5
+let mouseWindowTop = 0
+
 function mouseMove(event: MouseEvent) {
-  if (gesture) {
-    gesture.position = event
-    hit(event)
-  }
+  // Uni normalizes button mousedown to page coordinates and omits the mouse
+  // button. Check the native held button and align the document's viewport Y.
+  if (!gesture || event.buttons !== 1)
+    return cancelMouse()
+  gesture.position = { clientX: event.clientX, clientY: event.clientY - mouseWindowTop }
+  hit(gesture.position)
 }
 
 function detachMouse() {
@@ -91,20 +95,32 @@ function detachMouse() {
     document.removeEventListener?.('mousemove', mouseMove)
     document.removeEventListener?.('mouseup', mouseEnd)
   }
+  if (typeof window !== 'undefined')
+    window.removeEventListener('blur', cancelMouse)
 }
 
-function mouseEnd() {
+function cancelMouse() {
   detachMouse()
-  finish()
+  cancel()
 }
 
-function mouseStart(key: string, event: MouseEvent) {
-  if (event.button !== 0)
+function mouseEnd(event: MouseEvent) {
+  detachMouse()
+  if (event.button === 0)
+    finish()
+  else
+    cancel()
+}
+
+function mouseStart(key: string, event: Point) {
+  if (gesture)
     return
   begin(key, event)
   if (gesture) {
+    mouseWindowTop = uni.getWindowInfo().windowTop ?? 0
     document.addEventListener('mousemove', mouseMove)
     document.addEventListener('mouseup', mouseEnd)
+    window.addEventListener('blur', cancelMouse)
   }
 }
 

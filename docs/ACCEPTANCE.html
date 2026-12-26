@@ -433,7 +433,7 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
     "mode": "本地",
     "entry": "发布 → 动态、求助、失物、任务、活动 → 校园",
     "step": "发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。保存寻物帖，核对详情和我的发布。尝试私密回复并收起重开。",
-    "expect": "发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。本机帖写明同学不可见，私密回复没选到人时不能发送，重开仍可继续选人。",
+    "expect": "发布顺序与九宫格、全屏浏览一致。右键拖动或窗口失焦不改顺序，回到列表不丢图，没有重复帖子。本机帖写明同学不可见，私密回复没选到人时不能发送，重开仍可继续选人。",
     "code": [
       {
         "name": "campus.vue",
@@ -444,6 +444,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
         "path": "campus/src/components/CommunityComposer.vue"
       },
       {
+        "name": "PostPhotoGrid.vue",
+        "path": "campus/src/components/media/PostPhotoGrid.vue"
+      },
+      {
         "name": "post-detail.vue",
         "path": "campus/src/pages/community/post-detail.vue"
       }
@@ -452,6 +456,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "community-media-editor.test.mjs",
         "path": "campus/tests/community-media-editor.test.mjs"
+      },
+      {
+        "name": "verify-h5-routes.cjs",
+        "path": "campus/scripts/verify-h5-routes.cjs"
       },
       {
         "name": "community-private-ui.test.mjs",
