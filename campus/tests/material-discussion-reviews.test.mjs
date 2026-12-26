@@ -1,7 +1,7 @@
 /* eslint-disable test/no-import-node-test */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { setImmediate as tick, setTimeout as wait } from 'node:timers/promises'
+import { setImmediate as tick } from 'node:timers/promises'
 import { reactive } from 'vue'
 import { compileComponent, dataModule, element, renderer } from './helpers/media-component-renderer.mjs'
 import './helpers/app-loader.mjs'
@@ -200,7 +200,17 @@ test('放大遇到删除或权限变化就关闭图片，移除本人评论后�
   assert.match(text(view.container), /暂无评论/)
 })
 
+// One load settles before the next visible card's timer is scheduled.
+function photoClock(context) {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  return async (ms = 0) => {
+    context.mock.timers.tick(ms)
+    await tick()
+  }
+}
+
 test('十条九图评论只读可见且停留的卡片，自动并发为一并最多留六张', async (context) => {
+  const advance = photoClock(context)
   const ids = Array.from({ length: 10 }, (_, i) => `card-${i}`)
   const pending = Promise.withResolvers()
   const stubPhotos = id => Array.from({ length: 9 }, (_, i) => `${id}-photo-${i}`)
@@ -213,43 +223,50 @@ test('十条九图评论只读可见且停留的卡片，自动并发为一并�
     view.viewport(id, 1)
     view.viewport(id, 0)
   }
-  await wait(220)
+  await advance(200)
   assert.deepEqual(view.previewRequests, [])
 
   view.viewport(ids[2], 1)
   view.viewport(ids[3], 1)
-  await wait(220)
+  await advance(199)
+  assert.deepEqual(view.previewRequests, [])
+  await advance(1)
+  await advance(200)
   assert.deepEqual(view.previewRequests.map(request => request.id), [ids[2]])
   view.viewport(ids[2], 0)
   pending.resolve(stubPhotos(ids[2]))
-  await wait(30)
+  await tick()
+  await advance()
   assert.deepEqual(view.previewRequests.map(request => request.id), [ids[2], ids[3]])
   assert.deepEqual(renderedPhotos(view.container), stubPhotos(ids[3]).slice(0, 2))
 
   for (const id of ids.slice(4, 7))
     view.viewport(id, 1)
-  await wait(230)
+  await advance(200)
+  await advance()
+  await advance()
   assert.deepEqual(view.previewRequests.map(request => request.id), ids.slice(2, 6))
   assert.equal(renderedPhotos(view.container).length, 6)
   view.viewport(ids[3], 0)
-  await wait(30)
+  await advance()
   assert.deepEqual(view.previewRequests.map(request => request.id), ids.slice(2, 7))
   assert.equal(renderedPhotos(view.container).length, 6)
   assert.ok(renderedPhotos(view.container).every(url => !url.startsWith(ids[3])))
   view.viewport(ids[4], 0)
   view.viewport(ids[2], 1)
-  await wait(230)
+  await advance(200)
   assert.equal(view.previewRequests.at(-1).id, ids[2])
   assert.ok(renderedPhotos(view.container).includes(`${ids[2]}-photo-0`))
   view.viewport(ids[5], 0)
   view.viewport(ids[3], 1)
-  await wait(230)
+  await advance(200)
   assert.equal(view.previewRequests.at(-1).id, ids[3])
   assert.ok(renderedPhotos(view.container).includes(`${ids[3]}-photo-0`))
   assert.equal(view.requests.length, 0)
 })
 
 test('自动读图超时后没有连发请求，手动仍能查看九张', async (context) => {
+  const advance = photoClock(context)
   const full = Array.from({ length: 9 }, (_, i) => `manual-photo-${i}`)
   const view = mount(context, true, async () => full, [row('first', 'peer', { photoCount: 9 }), row('second', 'peer', { photoCount: 9 })], async () => {
     throw new CommunityApiError('NETWORK_ERROR', '模拟超时')
@@ -257,7 +274,8 @@ test('自动读图超时后没有连发请求，手动仍能查看九张', async
   await tick()
   view.viewport('first', 1)
   view.viewport('second', 1)
-  await wait(250)
+  await advance(200)
+  await advance(1000)
   assert.deepEqual(view.previewRequests.map(request => request.id), ['first'])
   await button(view.container, '查看 9 张照片').props.onClick()
   assert.deepEqual(view.requests, [{ materialId: 'sample-place', id: 'first', account: 'self' }])
