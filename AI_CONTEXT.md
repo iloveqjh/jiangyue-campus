@@ -62,7 +62,7 @@ node scripts/evaluate-assistant-live.mjs --dry-run ../output/assistant.json
 | 可复核的事实 | 适用范围 |
 | --- | --- |
 | [49 条路由、5 个底栏入口](campus/src/pages.json) | 7 个主包页面、42 个分包页面。18 组还包含共享能力与工程维护。页面数量不代表每个功能都默认开放。 |
-| [1,558 项应用侧、730 项云函数侧测试](docs/VALIDATION.md) | 在公开源码上运行的自动化用例总数。含工具、组件、模拟接口及回归测试。 |
+| [1,560 项应用侧、730 项云函数侧测试](docs/VALIDATION.md) | 在公开源码上运行的自动化用例总数。含工具、组件、模拟接口及回归测试。 |
 | [392 次浏览器页面检查](campus/scripts/verify-h5-routes.cjs) | 49 页 × 两种本地配置 × 两种宽度 × 浅深两种主题。参数页需从真实入口补验。 |
 | [5,000 份合成身份](campus/scripts/verify-student-isolation.mjs) | 内存 SQLite、12 个并行任务。衡量绑定和读取隔离，线上并发能力仍未知。 |
 

@@ -63,6 +63,9 @@ function openRecovery(view: 'start' | 'help') {
   changeMode('login')
   recoveryView.value = view
 }
+function openDemo() {
+  uni.navigateTo({ url: '/pages/academic/identity' })
+}
 function askAboutRecovery() {
   if (canAskPrivately.value)
     uni.navigateTo({ url: '/pages/feedback/index' })
@@ -254,12 +257,19 @@ async function logout() {
       </button>
     </template>
     <template v-else>
-      <text class="title">{{ titles[mode] }}</text>
+      <text class="title">{{ account.demoAccountsEnabled && mode === 'login' ? '演示账号登录' : titles[mode] }}</text>
+      <view v-if="account.demoAccountsEnabled" class="demo-hint">
+        <text>本机演示，请用虚构学号和密码。</text>
+        <button v-if="mode === 'login'" class="ny-link switch" :disabled="account.submitting" @click="openDemo">
+          免登录看演示课表
+        </button>
+      </view>
+      <text v-else-if="account.rosterPilot" class="demo-hint">仅使用合成名单{{ rosterSide }}的资料，请勿填写真实信息。</text>
       <text v-if="mode === 'reset'" class="help intro">{{ account.studentWechatLifecycle ? '重置凭证请用原微信，换绑凭证请用新微信。重设成功后，账号将绑定当前微信。' : '输入管理员发放的重置凭证，设置新密码。' }}</text>
       <text v-else-if="mode === 'candidateReset'" class="help intro">请使用原绑定微信。已换微信可联系管理员。</text>
       <text v-else-if="onlineActivation" class="help intro">输入学籍信息并设置新密码。启用后绑定当前微信，出生日期仅用于本次核对。</text>
-      <text v-else-if="mode === 'activate'" class="help intro">
-        {{ account.rosterPilot ? `请使用合成名单${rosterSide}的学生信息和初始密码。` : account.demoAccountsEnabled ? '本机体验使用虚构名单和初始密码。' : '使用学校发放的初始密码。' }}
+      <text v-else-if="mode === 'activate' && !account.rosterPilot && !account.demoAccountsEnabled" class="help intro">
+        使用学校发放的初始密码。
       </text>
       <view v-if="needsName" class="field">
         <label for="campus-name">姓名</label>
@@ -308,6 +318,8 @@ async function logout() {
 <style scoped>
 .account-page { box-sizing: border-box; width: 100%; max-width: 480px; min-height: 100vh; margin: 0 auto; padding: 30px 22px calc(32px + env(safe-area-inset-bottom)); color: var(--ny-ink); }
 .title { display: block; margin-bottom: 24px; font-size: 24px; font-weight: 700; line-height: 1.3; }
+.demo-hint { display: block; margin: -12rpx 0 32rpx; color: var(--ny-ink-secondary); font-size: 14px; line-height: 1.6; }
+.demo-hint .switch { display: block; min-height: 42px; margin: 0; text-align: left; }
 .field { margin-bottom: 17px; }
 .field label { display: block; margin-bottom: 12rpx; font-size: 14px; font-weight: 600; }
 .help, .error { display: block; margin-top: 16rpx; color: var(--ny-ink-secondary); font-size: 25rpx; line-height: 1.6; }

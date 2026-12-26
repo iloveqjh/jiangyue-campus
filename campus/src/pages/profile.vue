@@ -210,11 +210,11 @@ function openTool(url: string) {
           <text>资料投稿试用</text><WdIcon name="arrow-right" size="24rpx" />
         </button>
         <button v-else class="account-link" hover-class="ny-pressed" @click="openTool('/pages/account/index')">
-          <text>{{ campusAccount.identity ? '我的校园账号' : campusAccount.statusIssue ? '查看登录状态' : '登录江粤校园' }}</text>
+          <text>{{ campusAccount.identity ? '我的校园账号' : campusAccount.statusIssue ? '查看登录状态' : campusAccount.demoAccountsEnabled ? '演示账号登录' : '登录江粤校园' }}</text>
           <WdIcon name="arrow-right" size="24rpx" />
         </button>
         <button class="account-link" hover-class="ny-pressed" @click="openTool('/pages/academic/identity')">
-          <text>学生认证</text><WdIcon name="arrow-right" size="24rpx" />
+          <text>{{ academic.preview ? '演示课表与身份' : '学生认证' }}</text><WdIcon name="arrow-right" size="24rpx" />
         </button>
         <button class="account-link" hover-class="ny-pressed" @click="openTool('/pages/profile/data')">
           <text>数据与隐私</text><WdIcon name="arrow-right" size="24rpx" />

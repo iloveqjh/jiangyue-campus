@@ -9,13 +9,14 @@ const { default: Account } = await import(compileComponent('../src/pages/account
   '../../stores/community': dataModule('export const useCommunityStore = () => globalThis.recoveryCommunity'),
 }))
 
-function fixture(t, studentWechatLifecycle = true) {
+function fixture(t, studentWechatLifecycle = true, options = {}) {
   const routes = []
   const submissions = []
   globalThis.uni = { navigateTo: options => routes.push(options) }
   globalThis.recoveryAccount = {
     studentWechatLifecycle,
     candidateRecoveryEnabled: false,
+    ...options,
     signIn: (...args) => submissions.push(args),
   }
   const community = reactive({ backendMode: 'local', loaded: true, accountState: 'active', currentUser: { id: 'synthetic' } })
@@ -39,6 +40,28 @@ function fixture(t, studentWechatLifecycle = true) {
   }
   return { routes, submissions, community, text, button, click }
 }
+
+test('默认本机表单在填写前说明仅用虚构资料，免登录入口不提交账号', async (t) => {
+  const { text, click, routes, submissions } = fixture(t, false, { demoAccountsEnabled: true })
+  assert.match(text(), /本机演示.*虚构.*学号/s)
+  await click('免登录看演示课表')
+  assert.deepEqual(routes, [{ url: '/pages/academic/identity' }])
+  await click('首次启用学生账号')
+  assert.match(text(), /虚构.*姓名/s)
+  await click('返回登录')
+  await click('忘记密码')
+  await click('使用重置凭证')
+  assert.match(text(), /本机演示.*虚构.*学号/s)
+  assert.deepEqual(submissions, [])
+})
+
+test('名单演练与正式登录分别说明范围，均不显示访客演示入口', (t) => {
+  const pilot = fixture(t, false, { rosterPilot: 'b' })
+  assert.match(pilot.text(), /合成名单乙端.*学号/s)
+  assert.equal(pilot.button('免登录看演示课表'), undefined)
+  const regular = fixture(t)
+  assert.doesNotMatch(regular.text(), /合成名单|虚构|免登录看演示课表/)
+})
 
 test('学生未登录时可直接从领凭证说明进入重设或首次启用，不自动提交或打开本机反馈', async (t) => {
   const { text, click, routes, submissions } = fixture(t)
