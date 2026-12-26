@@ -199,6 +199,29 @@ test('三份独立邀请整段计票，重复、旧答复、撤回、跨投票�
   assert.throws(() => parseInvite(inviteCode(p, 0), p.expires), /过期/)
   assert.throws(() => collectReply({ ...p, closed: true }, codes[0], now), /截止/)
 })
+test('按北京时间最后一个完整时段的开始时间截止，旧版邀请码与已保存的投票也适用', () => {
+  const query = { ...range, start: '13:10', end: '15:05' }
+  const lastStart = Date.parse('2026-12-02T13:40:00+08:00')
+  assert.throws(() => newPoll(query, 2, lastStart), /已过/)
+  const p = newPoll(query, 2, lastStart - 1)
+  assert.equal(p.expires, lastStart)
+  const legacy = { ...p, expires: now + 7 * 86400000 }
+  const invitation = inviteCode(legacy, 0)
+  const invite = parseInvite(invitation, lastStart - 1)
+  assert.equal(invite.expires, lastStart)
+  assert.throws(() => parseInvite(invitation, lastStart), /过期/)
+  const reply = replyCode(invite, 1, '111')
+  const received = collectReply(legacy, reply, lastStart - 1)
+  assert.throws(() => collectReply(legacy, reply, lastStart), /截止/)
+  assert.equal(pollResults(received).ranked.length, 2)
+})
+test('跨日保留后一天，远期邀请仍最多开放七天', () => {
+  const afternoon = Date.parse('2026-12-02T16:40:00+08:00')
+  const p = newPoll({ ...range, through: '2026-12-03' }, 2, afternoon)
+  assert.equal(p.expires, Date.parse('2026-12-03T14:00:00+08:00'))
+  const future = newPoll({ ...range, date: '2026-12-28', through: '2026-12-28' }, 2, afternoon)
+  assert.equal(future.expires, afternoon + 7 * 86400000)
+})
 test('重复生成沿用原答复码，旧窗口不能覆盖改答或撤回', () => {
   const p = newPoll(range, 2, now)
   const invite = parseInvite(inviteCode(p, 0), now)

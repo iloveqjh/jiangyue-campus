@@ -89,12 +89,13 @@
     "id": "time",
     "mode": "本地",
     "entry": "课表 → 查共同空档，或发布活动 → 邀同学填报",
-    "step": "先看连续时段，展开后选一小时，查教室再返回。",
-    "expect": "先列连续空档，再展开候选起点。缺少班组资料时应明确提示，不能把空白当成有空。",
+    "step": "先看模拟班组，退出再邀请同学填报。试改答、到点截止和重开。展开可用时段选一小时，查教室再返回。",
+    "expect": "示例不覆盖实际日期。过时不能新建，截止还可回看汇总。先列连续空档，再展开候选起点。缺少班组资料时应明确提示，不能把空白当成有空。",
     "code": [
       "src/pages/availability/index.vue",
       "src/pages/availability/slots.ts",
       "src/pages/availability/VotePanel.vue",
+      "src/pages/availability/poll.ts",
       "src/pages/rooms/index.vue"
     ],
     "checks": [

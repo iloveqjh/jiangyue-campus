@@ -121,11 +121,11 @@
 
 **本地**　课表 → 查共同空档，或发布活动 → 邀同学填报
 
-先看连续时段，展开后选一小时，查教室再返回。
+先看模拟班组，退出再邀请同学填报。试改答、到点截止和重开。展开可用时段选一小时，查教室再返回。
 
-**预期**　先列连续空档，再展开候选起点。缺少班组资料时应明确提示，不能把空白当成有空。
+**预期**　示例不覆盖实际日期。过时不能新建，截止还可回看汇总。先列连续空档，再展开候选起点。缺少班组资料时应明确提示，不能把空白当成有空。
 
-**实现**　[index.vue](../campus/src/pages/availability/index.vue) · [slots.ts](../campus/src/pages/availability/slots.ts) · [VotePanel.vue](../campus/src/pages/availability/VotePanel.vue) · [index.vue](../campus/src/pages/rooms/index.vue)
+**实现**　[index.vue](../campus/src/pages/availability/index.vue) · [slots.ts](../campus/src/pages/availability/slots.ts) · [VotePanel.vue](../campus/src/pages/availability/VotePanel.vue) · [poll.ts](../campus/src/pages/availability/poll.ts) · [index.vue](../campus/src/pages/rooms/index.vue)
 
 **复查**　[availability-planning.test.mjs](../campus/tests/availability-planning.test.mjs) · [compare-time.mjs](../tools/compare-time.mjs)
 

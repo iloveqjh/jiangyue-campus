@@ -1,4 +1,4 @@
-import type { Range } from './slots'
+import type { Range, Slot } from './slots'
 import { clientRequestId } from '../../repositories/community/contract'
 import { rangeIssue, tiles, windows } from './slots'
 
@@ -7,10 +7,24 @@ export interface Ballot { revision: number, marks: string }
 export interface Poll { id: string, range: Range, expires: number, passes: string[], ballots: Record<string, Ballot>, closed: boolean }
 const codePart = /^[a-z0-9-]{10,100}$/
 
+export function slotStart(slot: Pick<Slot, 'date' | 'start'>) {
+  return Date.parse(`${slot.date}T${slot.start}:00+08:00`)
+}
+
+// Older invitations only carry a seven-day deadline. The last complete
+// window can start earlier than end - duration when the grid is uneven.
+export function pollDeadline(range: Range, expires: number) {
+  const choices = windows(range)
+  return choices.length ? Math.min(expires, slotStart(choices[choices.length - 1]!)) : 0
+}
+
 export function newPoll(range: Range, count: number, now: number): Poll {
   if (rangeIssue(range) || !Number.isInteger(count) || count < 2 || count > 50)
     throw new Error('请选有效时间，并填写 2 至 50 份邀请。')
-  return { id: clientRequestId(), range: { ...range }, expires: now + 7 * 86400000, passes: Array.from({ length: count }, () => clientRequestId()), ballots: {}, closed: false }
+  const expires = pollDeadline(range, now + 7 * 86400000)
+  if (now >= expires)
+    throw new Error('可选的开始时间都已过，请修改时间范围。')
+  return { id: clientRequestId(), range: { ...range }, expires, passes: Array.from({ length: count }, () => clientRequestId()), ballots: {}, closed: false }
 }
 
 // Codes carry only the time grid and one invitation, with no personal identifiers.
@@ -23,9 +37,9 @@ export function parseInvite(code: string, now: number): Invitation {
   const parts = code.trim().split('/')
   const [kind, poll, pass, date, through, start, end, length, expiry] = parts
   const range = { date, through, start, end, duration: Number(length) }
-  const expires = Number(expiry)
-  if (parts.length !== 9 || kind !== 'JY1' || !codePart.test(poll) || !codePart.test(pass) || !Number.isSafeInteger(expires) || rangeIssue(range))
+  if (parts.length !== 9 || kind !== 'JY1' || !codePart.test(poll) || !codePart.test(pass) || !Number.isSafeInteger(Number(expiry)) || rangeIssue(range))
     throw new Error('邀请内容无效，请复制完整邀请码。')
+  const expires = pollDeadline(range, Number(expiry))
   if (now >= expires)
     throw new Error('本次邀请已过期。')
   return { poll, pass, range, expires }
@@ -50,7 +64,7 @@ export function nextBallot(latest: Ballot | undefined, viewed: Ballot | undefine
 }
 
 export function collectReply(poll: Poll, code: string, now: number): Poll {
-  if (poll.closed || now >= poll.expires)
+  if (poll.closed || now >= pollDeadline(poll.range, poll.expires))
     throw new Error('投票已经截止。')
   const parts = code.trim().split('/')
   const [kind, id, pass, seq, marks] = parts

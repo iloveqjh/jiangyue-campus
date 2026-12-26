@@ -567,6 +567,46 @@ test('changing days within a week reuses the schedule while personal changes sti
   assert.equal(page.weekSummary.value[0].day, '2097-04-15')
 })
 
+test('切换模拟班组和成员投票不覆盖活动草稿的时间范围', async (t) => {
+  const { hooks, view } = fixture(t).page(Availability)
+  hooks.onLoad({ date: future, start: '09:10', end: '11:20', draft: 'draft.A' })
+  hooks.onShow()
+  view.chooseData(true)
+  view.changeDay('date', '2026-12-09')
+  view.tab.value = 'poll'
+  await nextTick()
+  assert.deepEqual({ ...view.range }, { date: future, through: future, start: '09:10', end: '11:20', duration: 60 })
+  view.tab.value = 'compare'
+  view.toggle('art')
+  assert.equal(view.groupResult.value.commonRanges[0].date, '2026-12-09')
+  view.chooseData(false)
+  assert.equal(view.range.date, future)
+  assert.equal(view.draft.value, 'draft.A')
+})
+
+test('时段开始后不能通过旧选择带回活动草稿或继续查教室', async (t) => {
+  const { page, db, nav } = fixture(t)
+  const { hooks, view } = page(Availability)
+  const start = Date.parse(`${future}T13:30:00+08:00`)
+  const now = t.mock.method(Date, 'now', () => start - 1)
+  hooks.onLoad({ mode: 'poll', date: future, draft: 'draft.A' })
+  hooks.onShow()
+  await nextTick()
+  const slot = { date: future, start: '13:30', end: '14:30' }
+  view.choose(slot, 'member')
+  assert.deepEqual({ ...view.picked.value }, slot)
+  now.mock.mockImplementation(() => start)
+  view.useTime()
+  assert.equal(view.picked.value, undefined)
+  assert.equal(db.has('nanyue:activity-choice:draft.A'), false)
+  view.choose(slot, 'member')
+  view.rooms()
+  assert.equal(nav.length, 0)
+  view.choose({ ...slot, start: '14:00', end: '15:00' }, 'member')
+  view.rooms()
+  assert.match(nav.at(-1), /start=14:00.*draft=draft.A/)
+})
+
 test('a blank timetable cannot prefill a two-day invitation, but manual availability and course changes still work', async (t) => {
   const f = fixture(t)
   const { hooks, view } = f.page(Availability)
@@ -576,7 +616,7 @@ test('a blank timetable cannot prefill a two-day invitation, but manual availabi
   const range = { date: '2026-12-02', through: '2026-12-03', start: '08:00', end: '09:00', duration: 60 }
   store.skipSetup()
   await assert.rejects(view.prefill(tiles(range)), /请手填/)
-  const now = Date.now()
+  const now = Date.parse('2026-12-01T12:00:00+08:00')
   const poll = newPoll(range, 2, now)
   const invite = parseInvite(inviteCode(poll, 0), now)
   const results = pollResults(collectReply(poll, replyCode(invite, 1, '1111'), now))

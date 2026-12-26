@@ -13,6 +13,7 @@ import { saveActivityChoice, validDay, validDraft, validTime } from '../../utils
 import { approvedSnapshot, coverageIssue } from '../../utils/availability-public'
 import { dateKey } from '../../utils/calendar'
 import { localDate, scheduleForDate, sectionRange } from '../../utils/timetable'
+import { slotStart } from './poll'
 import RangeEditor from './RangeEditor.vue'
 import { groupSlots, prefillMarks, publicGroupSlots, rangeIssue, sampleDate, sampleGroups, templateGroups, templateSlots } from './slots'
 import VotePanel from './VotePanel.vue'
@@ -26,6 +27,8 @@ const today = dateKey(schoolClock(new Date()))
 const range = reactive<Range>({ date: today, through: today, start: '13:00', end: '17:00', duration: 60 })
 const tab = ref<'compare' | 'poll'>('compare')
 const sample = ref(false)
+const sampleRange = reactive<Range>({ ...range, date: sampleDate, through: sampleDate })
+const activeRange = computed(() => sample.value && tab.value === 'compare' ? sampleRange : range)
 const schoolData = approvedSnapshot()
 const schoolGroups = ref(!!schoolData?.groups.length)
 const checkedAt = ref(Date.now())
@@ -43,7 +46,7 @@ const message = ref('')
 const registration = ref('')
 const localGuest = ref(false)
 const pageRoot = ref<ComponentPublicInstance | HTMLElement>()
-const validation = computed(() => rangeIssue(range))
+const validation = computed(() => rangeIssue(activeRange.value))
 const roster = computed(() => schoolGroups.value ? schoolData?.groups : sample.value ? sampleGroups : undefined)
 const gradeOptions = computed(() => ['全部年级', ...new Set(roster.value?.map(g => g.grade) || [])])
 const byGrade = computed(() => roster.value?.filter(g => !gradeFilter.value || g.grade === gradeFilter.value))
@@ -51,7 +54,7 @@ const majorOptions = computed(() => ['全部专业', ...new Set(byGrade.value?.m
 const groups = computed(() => byGrade.value
   ? byGrade.value.filter(g => !majorFilter.value || g.major === majorFilter.value).map(g => ({ id: g.id, name: [g.grade, g.major, g.name].join(' · ') }))
   : templateGroups)
-const groupResult = computed(() => schoolGroups.value && schoolData ? publicGroupSlots(schoolData, range, selected.value, checkedAt.value) : sample.value ? groupSlots(range, selected.value) : templateSlots(range, selected.value))
+const groupResult = computed(() => schoolGroups.value && schoolData ? publicGroupSlots(schoolData, range, selected.value, checkedAt.value) : sample.value ? groupSlots(sampleRange, selected.value) : templateSlots(range, selected.value))
 const selectedNames = computed(() => {
   const names = new Map((roster.value || templateGroups).map(group => [group.id, group.name]))
   const labels = selected.value.slice(0, 2).map(id => names.get(id) || id)
@@ -113,8 +116,12 @@ function toggleBlock(block: Slot) {
   message.value = ''
 }
 
-function invalidateSchoolChoice() {
+function invalidateExpiredChoice() {
   checkedAt.value = Date.now()
+  if (picked.value && sourceOfPick.value === 'member' && slotStart(picked.value) <= checkedAt.value) {
+    clearPicked()
+    message.value = '已选时段已开始，请重新选择。'
+  }
   if (picked.value && sourceOfPick.value === 'school' && !isGroupCandidate(picked.value)) {
     clearPicked()
     message.value = '已选时段超出有效资料，请重新选择。'
@@ -123,7 +130,7 @@ function invalidateSchoolChoice() {
 
 function refreshCoverage() {
   clearTimeout(coverageTimer)
-  invalidateSchoolChoice()
+  invalidateExpiredChoice()
   if (!visible || !schoolData || !schoolGroups.value || tab.value !== 'compare')
     return
   const nextChange = [schoolData.verifiedAt, schoolData.validUntil].map(value => Date.parse(value) - checkedAt.value).find(delay => delay > 0)
@@ -141,7 +148,7 @@ function clearVoteChoice() {
     clearPicked()
 }
 
-watch([() => ({ ...range }), selected, gradeFilter, majorFilter, tab], () => {
+watch([() => ({ ...activeRange.value }), selected, gradeFilter, majorFilter, tab], () => {
   clearPicked()
   expandedBlock.value = undefined
   limit.value = 8
@@ -185,7 +192,6 @@ function chooseData(demo: boolean, official = false) {
   groupsOpen.value = true
   gradeFilter.value = ''
   majorFilter.value = ''
-  range.date = range.through = demo ? sampleDate : dateKey(schoolClock(new Date()))
 }
 function chooseGrade(index: string | number) {
   gradeFilter.value = Number(index) ? gradeOptions.value[Number(index)] : ''
@@ -198,14 +204,20 @@ function toggle(id: string) {
   selected.value = selected.value.includes(id) ? selected.value.filter(value => value !== id) : [...selected.value, id]
 }
 function changeDay(field: 'date' | 'through', value: string) {
-  if (field === 'date' && (range.through === range.date || value > range.through))
-    range.through = value
-  range[field] = value
+  const target = activeRange.value
+  if (field === 'date' && (target.through === target.date || value > target.through))
+    target.through = value
+  target[field] = value
 }
 function choose(slot: Slot, source: PickSource) {
   if ((source === 'member' ? 'poll' : 'compare') !== tab.value)
     return
-  invalidateSchoolChoice()
+  invalidateExpiredChoice()
+  if (source === 'member' && slotStart(slot) <= checkedAt.value) {
+    clearPicked()
+    message.value = '这个时段已开始，请重新选择。'
+    return
+  }
   if (source !== 'member' && !isGroupCandidate(slot)) {
     clearPicked()
     message.value = '这个时段无法按当前资料确认，请重新选择。'
@@ -216,7 +228,7 @@ function choose(slot: Slot, source: PickSource) {
   message.value = ''
 }
 function useTime() {
-  invalidateSchoolChoice()
+  invalidateExpiredChoice()
   if (!picked.value || !draft.value)
     return
   try {
@@ -228,7 +240,7 @@ function useTime() {
   catch { message.value = '未能保存候选时段，请重试。' }
 }
 function rooms() {
-  invalidateSchoolChoice()
+  invalidateExpiredChoice()
   if (!picked.value)
     return
   const slot = picked.value
@@ -352,7 +364,7 @@ function showResults() {
             <text class="small-note">{{ schoolGroups ? schoolData?.source : sample ? '模拟班组，仅供体验' : '本机专业模板' }}</text>
           </template>
         </view>
-        <RangeEditor :range="range" :validation="validation" @date="changeDay" @time="(field, value) => range[field] = value" @duration="range.duration = $event" />
+        <RangeEditor :range="activeRange" :validation="validation" @date="changeDay" @time="(field, value) => activeRange[field] = value" @duration="activeRange.duration = $event" />
         <text v-if="schoolCoverageIssue" class="notice">{{ schoolCoverageIssue }}。请选资料覆盖的日期，或邀同学填报。</text>
         <view v-if="selected.length && !validation" class="results">
           <view class="section-head">
@@ -372,7 +384,7 @@ function showResults() {
                   <text class="range-hint" aria-hidden="true">{{ isExpanded(block) ? '收起' : '选时间 ›' }}</text>
                 </button>
                 <view v-if="isExpanded(block)" class="range-detail">
-                  <text class="small-note">选择 {{ range.duration }} 分钟时段</text>
+                  <text class="small-note">选择 {{ activeRange.duration }} 分钟时段</text>
                   <view class="result-times">
                     <button v-for="slot in expandedOptions" :key="slot.start" class="option" role="button" tabindex="0" :class="{ 'option-selected': isPicked(slot) }" :aria-label="`${dayLabel(slot.date)} ${slot.start} 至 ${slot.end}`" :aria-pressed="isPicked(slot)" @click="choose(slot, groupSource)">
                       {{ slot.start }}–{{ slot.end }}

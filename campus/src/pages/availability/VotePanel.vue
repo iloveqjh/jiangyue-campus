@@ -3,11 +3,11 @@ import type { ComponentPublicInstance } from 'vue'
 import type { Ballot, Invitation, Poll } from './poll'
 import type { Range, Slot } from './slots'
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { collectReply, inviteCode, newPoll, nextBallot, parseInvite, pollResults, replyCode } from './poll'
-import { daysOf, tiles } from './slots'
+import { collectReply, inviteCode, newPoll, nextBallot, parseInvite, pollDeadline, pollResults, replyCode, slotStart } from './poll'
+import { tiles, windows } from './slots'
 
-type RankedSlot = ReturnType<typeof pollResults>['ranked'][number]
-type CompleteRange = Slot & { choices: RankedSlot[] }
+type RankedSlot = ReturnType<typeof pollResults>['ranked'][number] & { past: boolean }
+type CompleteRange = Slot & { past: boolean, choices: RankedSlot[] }
 
 const props = defineProps<{ range: Range, scope: string, picked?: Slot, prefill: (slots: Slot[]) => Promise<{ marks: string, hasExamData: boolean }> }>()
 const emit = defineEmits<{ choose: [slot: Slot], invalidateChoice: [] }>()
@@ -32,10 +32,14 @@ const replyCodeVisible = ref(false)
 let deadlineTimer: ReturnType<typeof setTimeout> | undefined
 let prefillRevision = 0
 let viewedBallot: Ballot | undefined
-const openPoll = computed(() => !!poll.value && !poll.value.closed && checkedAt.value < poll.value.expires)
+const deadline = computed(() => poll.value && pollDeadline(poll.value.range, poll.value.expires))
+const openPoll = computed(() => !!poll.value && !poll.value.closed && checkedAt.value < (deadline.value ?? 0))
 const openInvite = computed(() => !!invite.value && checkedAt.value < invite.value.expires)
 const results = computed(() => poll.value && pollResults(poll.value))
-const supported = computed(() => results.value?.ranked.filter(slot => slot.count > 0) || [])
+const supported = computed(() => results.value?.ranked
+  .filter(slot => slot.count > 0)
+  .map(slot => ({ ...slot, past: slotStart(slot) <= checkedAt.value }))
+  .sort((a, b) => Number(a.past) - Number(b.past)) || [])
 const inviteCount = computed(() => poll.value?.passes.length ?? 0)
 const completeRanges = computed(() => {
   const ranges: CompleteRange[] = []
@@ -46,12 +50,12 @@ const completeRanges = computed(() => {
     if (slot.count !== inviteCount.value)
       continue
     const last = ranges[ranges.length - 1]
-    if (last && last.date === slot.date && slot.start <= last.end) {
+    if (last && last.past === slot.past && last.date === slot.date && slot.start <= last.end) {
       last.end = slot.end > last.end ? slot.end : last.end
       last.choices.push(slot)
     }
     else {
-      ranges.push({ date: slot.date, start: slot.start, end: slot.end, choices: [slot] })
+      ranges.push({ date: slot.date, start: slot.start, end: slot.end, past: slot.past, choices: [slot] })
     }
   }
   return ranges
@@ -60,8 +64,10 @@ const partialSlots = computed(() => results.value?.pending
   ? supported.value
   : supported.value.filter(slot => slot.count < inviteCount.value))
 const selectedInvite = computed(() => poll.value ? inviteCode(poll.value, invitationNumber.value) : '')
-const memberTiles = computed(() => invite.value ? tiles(invite.value.range).map((slot, index) => ({ ...slot, index })).filter(s => s.date === day.value) : [])
-const memberDays = computed(() => invite.value ? daysOf(invite.value.range) : [])
+const memberTiles = computed(() => invite.value ? tiles(invite.value.range).map((slot, index) => ({ ...slot, index, past: slotStart(slot) <= checkedAt.value })).filter(s => s.date === day.value) : [])
+const memberDays = computed(() => invite.value
+  ? [...new Set(windows(invite.value.range).filter(s => slotStart(s) > checkedAt.value).map(s => s.date))]
+  : [])
 const resultLimit = ref(8)
 const completeRangeLimit = ref(8)
 const exactLimit = ref(8)
@@ -80,7 +86,14 @@ function memberKey(i: Invitation) {
 function refreshDeadline() {
   clearTimeout(deadlineTimer)
   checkedAt.value = Date.now()
-  const future = [poll.value?.expires, invite.value?.expires]
+  if (props.picked && slotStart(props.picked) <= checkedAt.value)
+    emit('invalidateChoice')
+  const future = [
+    deadline.value,
+    invite.value?.expires,
+    ...(results.value?.ranked.map(slotStart) || []),
+    ...(invite.value ? tiles(invite.value.range).map(slotStart) : []),
+  ]
     .filter((value): value is number => typeof value === 'number' && value > checkedAt.value)
   if (future.length)
     deadlineTimer = setTimeout(refreshDeadline, Math.min(Math.min(...future) - checkedAt.value, 2147483647))
@@ -91,8 +104,12 @@ function cancelPrefill() {
   prefilling.value = false
 }
 
-watch([() => poll.value?.expires, () => invite.value?.expires], refreshDeadline)
-watch(poll, () => {
+watch([poll, invite], refreshDeadline)
+watch(memberDays, (days) => {
+  if (days.length && !days.includes(day.value))
+    day.value = days[0]!
+})
+watch([poll, newPollOpen], () => {
   emit('invalidateChoice')
   completeRangeLimit.value = 8
   exactLimit.value = 8
@@ -157,6 +174,8 @@ watch(() => props.scope, () => {
 
 function changeMode(next: 'owner' | 'member') {
   cancelPrefill()
+  if (next !== mode.value)
+    emit('invalidateChoice')
   mode.value = next
   info.value = ''
   if (next === 'member' && !invite.value) {
@@ -432,24 +451,24 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
             <text class="reply-count">{{ results.replied }} / {{ inviteCount }} 已答</text>
           </view>
           <text v-if="results.pending" class="note">还有 {{ results.pending }} 人未答复。</text>
-          <text v-if="results.replied < Math.min(3, inviteCount)" class="note">收到 {{ Math.min(3, inviteCount) }} 份答复后展示时段汇总。</text>
+          <text v-if="results.replied < Math.min(3, inviteCount)" class="note">{{ openPoll ? `收到 ${Math.min(3, inviteCount)} 份答复后展示时段汇总。` : '答复不足，无法展示时段汇总。' }}</text>
           <text v-else-if="!supported.length" class="note">已收到的答复里，暂时没人确认能全程参加。</text>
           <template v-else>
             <template v-if="completeRanges.length">
               <text class="result-heading">全员可到</text>
               <view class="result-list">
                 <view v-for="block in completeRanges.slice(0, completeRangeLimit)" :key="rangeKey(block)" class="complete-range">
-                  <button class="row range-summary" :class="{ selected: block.choices.some(isPicked) }" role="button" tabindex="0" :aria-expanded="expandedRange === rangeKey(block)" @click="toggleRange(rangeKey(block))">
+                  <button class="row range-summary" :class="{ selected: block.choices.some(isPicked) }" role="button" :disabled="block.past" :tabindex="block.past ? -1 : 0" :aria-expanded="expandedRange === rangeKey(block)" @click="toggleRange(rangeKey(block))">
                     <view class="row-time">
                       <text class="note">{{ block.date }}</text>
                       <text class="clock">{{ block.start }}–{{ block.end }}</text>
                     </view>
                     <view class="range-meta">
                       <text>{{ inviteCount }} 人可到</text>
-                      <text class="note">{{ expandedRange === rangeKey(block) ? '收起时段' : '展开时段' }}</text>
+                      <text class="note">{{ block.past ? '开始时间已过' : expandedRange === rangeKey(block) ? '收起时段' : '展开时段' }}</text>
                     </view>
                   </button>
-                  <view v-if="expandedRange === rangeKey(block)" class="exact-options">
+                  <view v-if="!block.past && expandedRange === rangeKey(block)" class="exact-options">
                     <button v-for="s in block.choices.slice(0, exactLimit)" :key="s.index" :class="{ selected: isPicked(s) }" role="button" tabindex="0" :aria-label="`${s.date} ${s.start}–${s.end}`" :aria-pressed="isPicked(s)" @click="emit('choose', s)">
                       {{ s.start }}–{{ s.end }}
                     </button>
@@ -470,12 +489,12 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
               </button>
               <template v-if="partialOpen">
                 <view class="result-list">
-                  <button v-for="s in partialSlots.slice(0, resultLimit)" :key="s.index" class="row" :class="{ selected: isPicked(s) }" role="button" tabindex="0" :aria-pressed="isPicked(s)" @click="emit('choose', s)">
+                  <button v-for="s in partialSlots.slice(0, resultLimit)" :key="s.index" class="row" :class="{ selected: isPicked(s) }" role="button" :disabled="s.past" :tabindex="s.past ? -1 : 0" :aria-pressed="isPicked(s)" @click="emit('choose', s)">
                     <view class="row-time">
                       <text class="note">{{ s.date }}</text>
                       <text class="clock">{{ s.start }}–{{ s.end }}</text>
                     </view>
-                    <text class="row-count">{{ s.count }} 人可全程参加</text>
+                    <text class="row-count">{{ s.count }} 人{{ s.past ? ' · 已过' : '可全程参加' }}</text>
                   </button>
                 </view>
                 <button v-if="resultLimit < partialSlots.length" class="subtle" role="button" tabindex="0" @click="resultLimit += 8">
@@ -521,8 +540,9 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
           </button>
         </view>
         <view class="member-times">
-          <button v-for="t in memberTiles" :key="t.index" role="button" tabindex="0" :class="{ selected: marks[t.index] === '1' }" :aria-pressed="marks[t.index] === '1'" @click="toggle(t.index)">
-            <text v-if="marks[t.index] === '1'" aria-hidden="true">✓ </text>
+          <button v-for="t in memberTiles" :key="t.index" role="button" :disabled="t.past" :tabindex="t.past ? -1 : 0" :class="{ selected: !t.past && marks[t.index] === '1' }" :aria-pressed="!t.past && marks[t.index] === '1'" @click="toggle(t.index)">
+            <text v-if="t.past">已过 </text>
+            <text v-else-if="marks[t.index] === '1'" aria-hidden="true">✓ </text>
             {{ t.start }}–{{ t.end }}
           </button>
         </view>
