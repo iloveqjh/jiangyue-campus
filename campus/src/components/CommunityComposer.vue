@@ -93,6 +93,20 @@ const mediaEditor = ref<InstanceType<typeof CommunityMediaEditor>>()
 const retainedMediaIds = ref(existing?.media?.map(item => item.id) ?? [])
 const mediaEditorRevision = ref(0)
 const preparingMedia = ref(false)
+const localOnly = computed(() => store.backendMode === 'local')
+const submitLabel = computed(() => {
+  if (store.submitting)
+    return localOnly.value ? '保存中…' : '正在提交…'
+  if (preparingMedia.value)
+    return '正在检查内容…'
+  if (profileSetupRequired.value)
+    return localOnly.value ? '完善资料后保存到本机' : '完善资料后发布'
+  if (editConflict.value)
+    return '核对当前内容后再保存'
+  if (props.postId)
+    return '保存修改'
+  return localOnly.value ? '保存到本机' : '发布到校园'
+})
 const mediaScope = computed(() => JSON.stringify([store.backendMode, store.backendEnvironment, store.currentUser.id, store.accountRevision, props.postId, activeDraftChannel.value]))
 let planning: { draft: string, scope: string } | undefined
 const candidateRoom = ref('')
@@ -542,13 +556,13 @@ async function save() {
     else
       delete input.mediaAssetIds
     const fingerprint = postDraftFingerprint(input)
+    const local = localOnly.value
     if (mayContainContact(postText(normalizePostInput(input)))) {
-      const local = store.backendMode === 'local'
       const publishPublicly = await new Promise<boolean>((resolve) => {
         uni.showModal({
           title: local ? '检查本机试用内容' : '检查公开内容',
           content: local ? '检测到可能的联系方式。本机试用仅这台设备可见，建议使用虚构内容。' : '检测到可能的联系方式，发布后所有同学都能看到。建议先移除，等回复或任务确认后定向分享。',
-          confirmText: local ? '仍然发布' : '仍然公开',
+          confirmText: local ? '仍然保存' : '仍然公开',
           success: result => resolve(result.confirm),
           fail: () => resolve(false),
         })
@@ -561,7 +575,7 @@ async function save() {
       if (!isCurrent())
         return
       editor?.committed()
-      uni.showToast({ title: '已保存', icon: 'success' })
+      uni.showToast({ title: local ? '仅保存到本机' : '已保存', icon: 'success' })
       uni.navigateBack()
     }
     else {
@@ -603,18 +617,18 @@ async function save() {
           uni.removeStorageSync(submittedStorageKey)
       }
       catch {
-        draftStorageIssue.value = '发布成功，但旧草稿未能清除，请勿重复提交。'
+        draftStorageIssue.value = `${local ? '已保存到本机' : '发布成功'}，但旧草稿未能清除，请勿重复提交。`
       }
       if (unchanged) {
         resetDraftForm(activeDraftChannel.value)
         emit('published')
       }
-      uni.showToast({ title: '发布成功', icon: 'success' })
+      uni.showToast({ title: local ? '仅保存到本机' : '发布成功', icon: 'success' })
       if (unchanged) {
         const account = store.accountRevision
         const showPublishedLocation = () => {
           if (store.accountRevision === account)
-            uni.showToast({ title: '已发布，可到「我的发布」查看', icon: 'none' })
+            uni.showToast({ title: local ? '已存本机，可到「我的发布」查看' : '已发布，可到「我的发布」查看', icon: 'none' })
         }
         // Keep the channel underneath the new detail, so Back returns to the wall.
         uni.switchTab({
@@ -783,7 +797,7 @@ function chooseContext(context: CampusContext) {
 
         <view class="writing-section">
           <view class="section-heading">
-            <text class="section-caption">正文</text>
+            <text class="section-caption">{{ localOnly ? '正文 · 仅本机可见' : '正文' }}</text>
             <text class="count">{{ form.content.length }} / 1000</text>
           </view>
           <view class="writing-area">
@@ -890,10 +904,10 @@ function chooseContext(context: CampusContext) {
         </view>
 
         <view class="publish-footer">
-          <text class="identity">{{ profileSetupRequired ? '发布前需完善头像和昵称' : store.backendMode === 'cloud' ? `以「${store.currentUser.nickname}」公开发布` : `本机试用 · ${store.currentUser.nickname}` }}</text>
-          <text class="publish-note">{{ store.backendMode === 'cloud' ? '专业和班级由本人填写。请勿公开取件码、证件或详细住址。' : '本机内容仅在这台设备上可见。' }}</text>
+          <text class="identity">{{ profileSetupRequired ? '请先完善头像和昵称' : localOnly ? `本机试用 · ${store.currentUser.nickname}` : `以「${store.currentUser.nickname}」公开发布` }}</text>
+          <text class="publish-note">{{ store.backendMode === 'cloud' ? '专业和班级由本人填写。请勿公开取件码、证件或详细住址。' : '同学看不到这条内容，请使用虚构资料。' }}</text>
           <button class="ny-button ny-button-accent submit" :disabled="preparingMedia || store.submitting || (!profileSetupRequired && (!form.content.trim() || editConflict || !!publishedPhotoDraftPostId || (!postId && draftStorageBlocked)))" @click="save">
-            {{ store.submitting ? '正在提交…' : preparingMedia ? '正在检查发布内容…' : profileSetupRequired ? '完善资料后发布' : editConflict ? '核对当前内容后再保存' : postId ? '保存修改' : '发布到校园' }}
+            {{ submitLabel }}
           </button>
         </view>
       </view>

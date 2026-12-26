@@ -36,6 +36,18 @@ const detailVerified = ref(false)
 const ready = ref(false)
 const loading = ref(false)
 const busy = ref(false)
+const submitLabel = computed(() => {
+  if (busy.value)
+    return localOnly ? '保存中…' : '提交中…'
+  if (localOnly)
+    return detailId.value ? '保存补充到本机' : '保存到本机'
+  return detailId.value ? '提交补充' : '提交反馈'
+})
+
+function statusLabel(status: FeedbackStatus) {
+  return localOnly && status === 'pending' ? '仅存本机' : statuses[status]
+}
+
 const error = ref('')
 const notice = ref('')
 const draftError = ref('')
@@ -383,6 +395,8 @@ function sendDraft() {
     detail.value = saved
     detailVerified.value = canShowReceipt
     restoreDraft(saved.id)
+    if (canShowReceipt)
+      uni.pageScrollTo?.({ scrollTop: 0, duration: 0 })
     notice.value = (localOnly ? '已保存在本机。当前未连接共享收件箱。' : item ? '补充说明已收到。' : '已收到你的意见反馈。') + cleanup
   })
 }
@@ -473,9 +487,9 @@ function saveReply() {
     <template v-if="ready">
       <view v-if="detailId && detail && detailVerified" class="panel">
         <view class="line">
-          <text class="title">{{ categories[detail.category] }}</text><text class="status">{{ statuses[detail.status] }}</text>
+          <text class="title">{{ categories[detail.category] }}</text><text class="status">{{ statusLabel(detail.status) }}</text>
         </view>
-        <text class="meta">{{ timestamp(detail.createdAt) }} 提交</text>
+        <text class="meta">{{ timestamp(detail.createdAt) }} {{ localOnly ? '保存' : '提交' }}</text>
         <text class="body-text">{{ detail.content }}</text>
         <FeedbackPictures v-if="detail.mediaAssetIds.length" :repository="repository" :scope-key="mediaScope" :feedback-id="detail.id" :asset-ids="detail.mediaAssetIds" readonly @access-denied="recheckPictureAccess" />
         <text class="meta">发起页面 · {{ sourceLabel(detail.sourcePage) }} · 版本 {{ detail.appVersion }}</text>
@@ -484,7 +498,7 @@ function saveReply() {
           <text class="title">处理记录</text>
           <view v-for="(entry, index) in detail.entries" :key="index" class="entry">
             <view class="line">
-              <text class="label">{{ entry.author === 'student' ? '学生补充' : '维护者' }} · {{ statuses[entry.status] }}</text>
+              <text class="label">{{ entry.author === 'student' ? '学生补充' : '维护者' }} · {{ statusLabel(entry.status) }}</text>
               <text class="meta">{{ timestamp(entry.createdAt) }}</text>
             </view>
             <text v-if="entry.content" class="body-text">{{ entry.content }}</text>
@@ -514,19 +528,20 @@ function saveReply() {
           </view>
         </template>
         <text class="title">{{ detailId ? '追加说明' : '反馈内容' }}</text>
+        <text v-if="localOnly" class="meta">仅保存在本机，维护者收不到。请勿填写真实联系方式。</text>
         <textarea class="ny-field" :value="draft.content" :disabled="busy" :aria-label="detailId ? '追加说明' : '反馈内容'" :placeholder="detailId ? '补充情况或提供线索' : '遇到了什么问题，或希望如何改进？'" :maxlength="500" @input="editDraft({ content: $event.detail.value })" />
         <text class="label">截图（选填）</text>
         <FeedbackPictures v-if="freeSlots > 0" :key="mediaScope" ref="pictures" :repository="repository" :scope-key="mediaScope" :asset-ids="draft.mediaAssetIds" :max-images="freeSlots" :disabled="busy" @change="editDraft({ mediaAssetIds: $event })" />
         <text v-else class="meta">这条反馈已有 3 张截图。</text>
         <template v-if="!detailId">
           <text class="label">联系方式（选填）</text>
-          <input class="ny-field" :value="draft.contact" :disabled="busy" aria-label="联系方式" placeholder="电话、微信或邮箱，任选一种" :maxlength="120" @input="editDraft({ contact: $event.detail.value })">
+          <input class="ny-field" :value="draft.contact" :disabled="busy" aria-label="联系方式" :placeholder="localOnly ? '演示可留空' : '电话、微信或邮箱，任选一种'" :maxlength="120" @input="editDraft({ contact: $event.detail.value })">
           <text class="meta">随单附上 · {{ sourceLabel(draft.sourcePage) }} · 版本 {{ draft.appVersion }}</text>
-          <text class="meta">{{ localOnly ? '当前仅可保存到本机，尚未连接共享收件箱。' : '仅你和负责处理的维护者可查看内容与截图。' }}</text>
+          <text v-if="!localOnly" class="meta">仅你和负责处理的维护者可查看内容与截图。</text>
         </template>
         <text v-if="draftError" class="draft-error" role="alert">{{ draftError }}</text>
         <button class="ny-button" :disabled="busy || !draft.content.trim()" @tap="sendDraft">
-          {{ busy ? '提交中…' : detailId ? '提交补充' : '提交反馈' }}
+          {{ submitLabel }}
         </button>
       </view>
       <view v-if="!detailId && (tab === 'mine' || (tab === 'queue' && canManage))" class="panel">
@@ -538,10 +553,10 @@ function saveReply() {
             {{ statuses[state] }}
           </button>
         </view>
-        <CampusState v-if="!loading && !rows.length && !error" :title="tab === 'mine' ? '还没有提交过反馈' : '当前没有待查看的反馈'" />
+        <CampusState v-if="!loading && !rows.length && !error" :title="tab === 'mine' ? (localOnly ? '还没有保存的反馈' : '还没有提交过反馈') : '当前没有待查看的反馈'" />
         <view v-for="item in rows" :key="item.id" class="entry">
           <view class="line">
-            <text class="label">{{ categories[item.category] }}</text><text class="status">{{ statuses[item.status] }}</text>
+            <text class="label">{{ categories[item.category] }}</text><text class="status">{{ statusLabel(item.status) }}</text>
           </view>
           <text class="meta">{{ timestamp(item.createdAt) }} · 编号 {{ item.id }}</text>
           <text v-if="tab === 'queue' && item.contactMasked" class="meta">联系方式 · {{ item.contactMasked }}</text>

@@ -40,6 +40,7 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
   let profileSetupHandoff: { account: number, userId: string, postId: string } | undefined
   const recipientId = computed(() => replying.value?.userId || post.value?.authorId || '')
   const recipientName = computed(() => replying.value?.nickname || (post.value ? store.getUser(post.value.authorId).nickname : '对方'))
+  const publicLabel = computed(() => store.backendMode === 'local' ? '公开回复 · 仅本机' : '公开 · 所有同学可见')
   const awaitingRecipient = computed(() => audience.value === 'private' && !privateRecipientId.value)
   const privateSendBlocked = computed(() => audience.value === 'private'
     && (!!privateTargetIssue.value || detailLoading.value || !!detailError.value || !recipientId.value || privateRecipientId.value !== recipientId.value || recipientId.value === store.currentUser.id))
@@ -208,7 +209,7 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
     const revision = submissionRevision.value
     const peer = recipientId.value === store.currentUser.id ? '' : recipientId.value
     uni.showActionSheet({
-      itemList: ['公开 · 所有同学可见', peer ? `仅我和${recipientName.value}可见` : '私密回复 · 稍后选人'],
+      itemList: [publicLabel.value, peer ? `仅我和${recipientName.value}可见` : '私密回复 · 稍后选人'],
       success: async ({ tapIndex }) => {
         if (view !== page.viewRevision() || revision !== submissionRevision.value || (tapIndex !== 0 && tapIndex !== 1))
           return
@@ -271,7 +272,14 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
     }
     if (submitted.audience === 'public' && mayContainContact(submitted.content)) {
       const confirmedPublic = await new Promise<boolean>((resolve) => {
-        uni.showModal({ title: '这条内容将公开', content: '检测到可能的联系方式，所有同学都能看到。可取消后改为仅双方可见。', confirmText: '仍然公开', success: result => resolve(result.confirm), fail: () => resolve(false) })
+        const local = store.backendMode === 'local'
+        uni.showModal({
+          title: local ? '检查本机试用内容' : '这条内容将公开',
+          content: local ? '检测到可能的联系方式。仅本机可见，建议使用虚构内容。' : '检测到可能的联系方式，所有同学都能看到。可取消后改为仅双方可见。',
+          confirmText: local ? '仍然保存' : '仍然公开',
+          success: result => resolve(result.confirm),
+          fail: () => resolve(false),
+        })
       })
       if (!confirmedPublic || !isCurrent() || !sameCommentSubmission(currentSubmission(), submitted))
         return
@@ -322,7 +330,7 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
         }
         catch { /* A failed clear retains the same idempotent request for retry. */ }
       }
-      uni.showToast({ title: submitted.audience === 'private' ? '私密回复已发送' : '评论已发布', icon: 'none' })
+      uni.showToast({ title: store.backendMode === 'local' ? '回复仅保存在本机' : submitted.audience === 'private' ? '私密回复已发送' : '评论已发布', icon: 'none' })
     }
     catch (error) {
       if (store.accountRevision !== sendingAccount)
@@ -354,6 +362,7 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
     recipientId,
     recipientName,
     privateRecipientId,
+    publicLabel,
     awaitingRecipient,
     privateTargetIssue,
     privateSendBlocked,

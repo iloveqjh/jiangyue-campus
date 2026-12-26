@@ -71,9 +71,11 @@ test('an old or failed private endpoint never retries private text through creat
   }
 })
 
-test('the actual detail sharing hook uses an existing fixed cover and never includes private draft or target state', (context) => {
+function checkShareCard(context, mode) {
   device()
-  globalThis.__campusTestCommunityRepository = createLocalCommunityRepository()
+  globalThis.__campusTestCommunityRepository = mode === 'local'
+    ? createLocalCommunityRepository()
+    : createCloudCommunityRepository(() => assert.fail('sharing does not fetch'), 'synthetic-e-env')
   setActivePinia(createPinia())
   globalThis.__campusTestHooks = {}
   const scope = effectScope()
@@ -86,11 +88,17 @@ test('the actual detail sharing hook uses an existing fixed cover and never incl
   view.audience.value = 'private'
   view.privateRecipientId.value = 'synthetic_e_recipient'
   const card = hooks.onShareAppMessage()
-  assert.deepEqual(card, { title: '江粤校园 · 同学分享（最新状态请看详情）', path: `/pages/community/post-detail?id=${encodeURIComponent(postId)}`, imageUrl: '/static/campus-share.png' })
+  if (mode === 'local')
+    assert.deepEqual(card, { title: '江粤校园', path: '/pages/index', imageUrl: '/static/campus-share.png' })
+  else
+    assert.deepEqual(card, { title: '江粤校园 · 同学分享（最新状态请看详情）', path: `/pages/community/post-detail?id=${encodeURIComponent(postId)}`, imageUrl: '/static/campus-share.png' })
   assert.deepEqual([...readFileSync(new URL(`../src${card.imageUrl}`, import.meta.url)).subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
   for (const secret of ['synthetic_e_private_draft', 'synthetic_private_target', 'synthetic_e_recipient'])
     assert.equal(JSON.stringify(card).includes(secret), false)
   hooks.onHide()
   assert.equal(hooks.onShareAppMessage().imageUrl, card.imageUrl)
   assert.equal(hooks.onShareTimeline, undefined, 'E does not introduce a new timeline entry')
-})
+}
+
+test('only shared posts link to a detail and never include private draft or target state', context => checkShareCard(context, 'cloud'))
+test('本机帖仅分享首页，卡片不带设备上的帖子编号和回复内容', context => checkShareCard(context, 'local'))

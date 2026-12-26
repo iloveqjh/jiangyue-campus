@@ -142,9 +142,9 @@
 
 **本地**　发布 → 动态、求助、失物、任务、活动 → 校园
 
-发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。自己发布一条寻物帖，尝试私密回复并收起重开。
+发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。保存寻物帖，核对详情和我的发布。尝试私密回复并收起重开。
 
-**预期**　发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。私密回复没选到人时不能发送，重开仍可继续选人。
+**预期**　发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。本机帖写明同学不可见，私密回复没选到人时不能发送，重开仍可继续选人。
 
 **实现**　[campus.vue](../campus/src/pages/campus.vue) · [CommunityComposer.vue](../campus/src/components/CommunityComposer.vue) · [post-detail.vue](../campus/src/pages/community/post-detail.vue)
 
@@ -211,13 +211,13 @@
 
 **模拟后端**　我的 → 意见反馈、我的消息
 
-同学甲带截图反馈，维护者回复。由红点进原单，再用同学乙打开同一编号。
+先用默认本机保存反馈并重开。再在角色演示中让同学甲带截图反馈，维护者回复。由红点进原单，再用同学乙打开同一编号。
 
-**预期**　作者看得到回复并回到原单，已读提示随之更新。其他同学看不到反馈和截图。
+**预期**　本机显示仅存本机。角色演示中作者能查看回复并回到原单，已读提示随之更新。其他同学看不到反馈和截图。
 
 **实现**　[messages.vue](../campus/src/pages/messages.vue) · [index.vue](../campus/src/pages/feedback/index.vue) · [product-feedback.js](../campus/cloudfunctions/communityApi/lib/product-feedback.js)
 
-**复查**　[product-feedback-retry.test.mjs](../campus/tests/product-feedback-retry.test.mjs) · [product-feedback-integration.test.js](../campus/cloudfunctions/communityApi/test/product-feedback-integration.test.js)
+**复查**　[product-feedback-pages.test.mjs](../campus/tests/product-feedback-pages.test.mjs) · [product-feedback-retry.test.mjs](../campus/tests/product-feedback-retry.test.mjs) · [product-feedback-integration.test.js](../campus/cloudfunctions/communityApi/test/product-feedback-integration.test.js)
 
 **[问题记录](REVIEW.md)**　JY-06
 

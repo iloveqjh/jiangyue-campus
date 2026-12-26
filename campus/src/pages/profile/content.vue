@@ -94,6 +94,9 @@ function openData() {
       </button>
     </CampusState>
     <template v-else>
+      <view v-if="posts && visiblePosts.length && store.backendMode === 'local'" class="local-note">
+        仅保存在本机，同学看不到这些帖子
+      </view>
       <view v-if="visiblePosts.length" class="post-list">
         <CommunityPost v-for="post in visiblePosts" :key="post.id" :post="post" />
       </view>
@@ -123,5 +126,6 @@ function openData() {
 
 <style scoped>
 .collection { min-height: 100vh; box-sizing: border-box; padding-top: 12px; background: var(--ny-paper); color: var(--ny-ink); }
+.local-note { padding: 0 var(--ny-page-gutter) 16rpx; color: var(--ny-ink-secondary); font-size: 13px; line-height: 1.5; }
 .page-status { padding: 28rpx 34rpx; color: var(--ny-ink-secondary); font-size: 24rpx; text-align: center; }
 </style>

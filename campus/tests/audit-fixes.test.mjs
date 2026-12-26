@@ -442,7 +442,7 @@ test('R05: read failure during successful cleanup keeps the submitted draft and 
   await saving
   assert.deepEqual(records.get(key), submitted)
   assert.equal((await repository.listPosts()).items.length, 1)
-  assert.match(current.view.draftStorageIssue.value, /发布成功.*未能清除/)
+  assert.match(current.view.draftStorageIssue.value, /已保存到本机.*未能清除/)
   current.stop()
 })
 

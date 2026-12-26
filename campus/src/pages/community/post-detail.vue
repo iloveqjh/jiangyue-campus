@@ -57,6 +57,7 @@ const {
   recipientId,
   recipientName,
   privateRecipientId,
+  publicLabel,
   awaitingRecipient,
   privateTargetIssue,
   privateSendBlocked,
@@ -351,7 +352,9 @@ watch([
   if (visible.value && postId.value && (needsConfirmation || revision !== previousRevision))
     void loadDetail()
 })
-onShareAppMessage(() => ({ title: '江粤校园 · 同学分享（最新状态请看详情）', path: `/pages/community/post-detail?id=${encodeURIComponent(postId.value)}`, imageUrl: CAMPUS_SHARE_COVER }))
+onShareAppMessage(() => store.backendMode === 'local'
+  ? { title: '江粤校园', path: '/pages/index', imageUrl: CAMPUS_SHARE_COVER }
+  : { title: '江粤校园 · 同学分享（最新状态请看详情）', path: `/pages/community/post-detail?id=${encodeURIComponent(postId.value)}`, imageUrl: CAMPUS_SHARE_COVER })
 onReachBottom(() => {
   if (visible.value && post.value && !detailLoading.value && !detailError.value && !commentState.value.loadMoreError)
     void store.loadMoreComments(postId.value).catch(() => undefined)
@@ -707,6 +710,7 @@ function deleteOwnComment(comment: CommunityComment) {
 <template>
   <view class="detail-page" :class="{ composing: composerOpen }">
     <template v-if="post">
+      <text v-if="store.backendMode === 'local'" class="local-note">本机试用 · 同学看不到帖子和回复</text>
       <view v-if="commentsFirst" class="comments-context">
         <button class="comments-post-link" hover-class="ny-pressed" @click="commentsFirst = false">
           查看帖子正文 <WdIcon name="arrow-right" size="24rpx" />
@@ -716,7 +720,7 @@ function deleteOwnComment(comment: CommunityComment) {
         <CommunityPost :post="post" detail :media-visible="canViewMedia" :copyable="canCopy">
           <template #detail-tools>
             <!-- #ifdef MP-WEIXIN -->
-            <button class="post-tool" open-type="share" aria-label="分享帖子">
+            <button v-if="store.backendMode === 'cloud'" class="post-tool" open-type="share" aria-label="分享帖子">
               <WdIcon name="share-external" size="32rpx" />
             </button>
             <!-- #endif -->
@@ -810,7 +814,7 @@ function deleteOwnComment(comment: CommunityComment) {
           </view>
           <view class="privacy-tools">
             <button class="scope-button" :class="{ private: audience === 'private' }" :disabled="store.submitting" @click="chooseAudience">
-              {{ awaitingRecipient ? '私密 · 待选同学' : audience === 'private' ? `仅我和${recipientName}可见` : '公开 · 所有同学可见' }} ▾
+              {{ awaitingRecipient ? '私密 · 待选同学' : audience === 'private' ? `仅我和${recipientName}可见` : publicLabel }} ▾
             </button>
             <button class="contact-entry" :disabled="store.submitting || privateSendBlocked" @click="openContactSheet">
               分享联系方式
@@ -819,11 +823,11 @@ function deleteOwnComment(comment: CommunityComment) {
           <view class="entry-row">
             <textarea v-model="draft" class="comment-input" :aria-label="audience === 'private' ? '私密回复内容' : '公开回复内容'" :placeholder="replying ? `回复 ${replying.nickname}…` : '说说你的想法…'" :maxlength="500" :focus="composerFocused" :cursor-spacing="24" fixed auto-height confirm-type="send" @input="changeDraft" @blur="composerFocused = false" @confirm="send" />
             <button class="send" :disabled="store.submitting || !draft.trim() || privateSendBlocked" @click="send">
-              {{ store.submitting ? '发送中' : audience === 'private' ? '私密发送' : store.currentUser.profileSetupRequired === true ? '完善资料' : '发送' }}
+              {{ store.submitting ? '处理中' : audience === 'public' && store.currentUser.profileSetupRequired === true ? '完善资料' : store.backendMode === 'local' ? '保存' : audience === 'private' ? '私密发送' : '发送' }}
             </button>
           </view>
           <text v-if="awaitingRecipient" class="privacy-note recipient-hint" role="status">点其他同学留言下的「回复」选人。</text>
-          <text v-else-if="audience === 'private'" class="privacy-note">举报时，授权管理员可核查这条私密回复。</text>
+          <text v-else-if="audience === 'private'" class="privacy-note">{{ store.backendMode === 'local' ? '仅在本机演示，不会送达同学。' : '举报时，授权管理员可核查这条私密回复。' }}</text>
         </template>
       </view>
       <ContactShareSheet v-model="contactSheetOpen" :recipient-name="recipientName" :disabled="store.submitting" @share="insertContact" />
@@ -848,6 +852,7 @@ function deleteOwnComment(comment: CommunityComment) {
 .post-tool, .retry-button, .branch-toggle, .scope-button, .contact-entry, .collapse, .cancel-reply { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; padding: 0; background: transparent; font-size: 13px; line-height: 1.4; }
 .post-tool::after, .retry-button::after, .branch-toggle::after, .scope-button::after, .contact-entry::after, .collapse::after, .cancel-reply::after, .compose-start::after { border: 0; }
 .post-tool { min-width: 44px; color: var(--ny-ink-secondary); font-size: 36rpx; }
+.local-note { display: block; padding: 16rpx var(--ny-page-gutter); color: var(--ny-ink-secondary); font-size: 13px; line-height: 1.5; }
 .comments-context { display: flex; justify-content: flex-end; padding: 0 var(--ny-page-gutter); border-bottom: 1rpx solid var(--ny-line); background: var(--ny-surface); }
 .comments-post-link { display: inline-flex; align-items: center; gap: 10rpx; min-height: 44px; margin: 0; padding: 0; background: transparent; color: var(--ny-purple); font-size: 14px; }
 .comments-post-link::after { border: 0; }

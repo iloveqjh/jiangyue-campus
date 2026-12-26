@@ -88,10 +88,16 @@ async function checkPages(mode) {
   try {
     let view = await open('student-a')
     assert.equal(view.draft.value.sourcePage, 'pages/profile')
+    assert.equal(view.submitLabel?.value, mode === 'local' ? '保存到本机' : '提交反馈')
     view.editDraft({ category: 'bug', content: '学生甲的合成问题', contact: 'feedback@example.invalid' })
     if (mode === 'local') {
       await view.sendDraft()
       assert.equal(view.notice.value, '已保存在本机。当前未连接共享收件箱。')
+      const id = view.detailId.value
+      view = await open('student-a', { id })
+      assert.equal(view.detail.value.content, '学生甲的合成问题')
+      assert.equal(view.statusLabel(view.detail.value.status), '仅存本机')
+      assert.equal(view.submitLabel.value, '保存补充到本机')
       return
     }
     if (mode === 'demo') {

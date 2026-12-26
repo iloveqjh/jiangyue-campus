@@ -107,8 +107,8 @@
     "id": "wall",
     "mode": "本地",
     "entry": "发布 → 动态、求助、失物、任务、活动 → 校园",
-    "step": "发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。自己发布一条寻物帖，尝试私密回复并收起重开。",
-    "expect": "发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。私密回复没选到人时不能发送，重开仍可继续选人。",
+    "step": "发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。保存寻物帖，核对详情和我的发布。尝试私密回复并收起重开。",
+    "expect": "发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。本机帖写明同学不可见，私密回复没选到人时不能发送，重开仍可继续选人。",
     "code": [
       "src/pages/campus.vue",
       "src/components/CommunityComposer.vue",
@@ -167,14 +167,15 @@
     "id": "inbox",
     "mode": "模拟后端",
     "entry": "我的 → 意见反馈、我的消息",
-    "step": "同学甲带截图反馈，维护者回复。由红点进原单，再用同学乙打开同一编号。",
-    "expect": "作者看得到回复并回到原单，已读提示随之更新。其他同学看不到反馈和截图。",
+    "step": "先用默认本机保存反馈并重开。再在角色演示中让同学甲带截图反馈，维护者回复。由红点进原单，再用同学乙打开同一编号。",
+    "expect": "本机显示仅存本机。角色演示中作者能查看回复并回到原单，已读提示随之更新。其他同学看不到反馈和截图。",
     "code": [
       "src/pages/messages.vue",
       "src/pages/feedback/index.vue",
       "cloudfunctions/communityApi/lib/product-feedback.js"
     ],
     "checks": [
+      "tests/product-feedback-pages.test.mjs",
       "tests/product-feedback-retry.test.mjs",
       "cloudfunctions/communityApi/test/product-feedback-integration.test.js"
     ],

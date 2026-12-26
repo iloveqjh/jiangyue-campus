@@ -123,7 +123,7 @@ async function openDetail(t, route) {
   return page
 }
 
-test('公开发帖先完善社区资料，返回保留草稿并等用户再次发布', async (t) => {
+test('本机试用先完善社区资料，返回保留草稿并等用户明确保存', async (t) => {
   const repository = createLocalCommunityRepository()
   const device = await studentDevice(repository)
   device.community.currentUser = { ...device.community.currentUser, profileSetupRequired: true }
@@ -135,6 +135,7 @@ test('公开发帖先完善社区资料，返回保留草稿并等用户再次�
   }
   const editor = mount(t, Composer, { availableContexts: [] })
   const content = '完善资料后继续发这份测试草稿'
+  assert.equal(editor.view.submitLabel?.value, '完善资料后保存到本机')
   editor.view.form.content = content
   await editor.view.save()
   assert.deepEqual(device.routes, ['/pages/profile/edit?required=1'])
@@ -145,9 +146,18 @@ test('公开发帖先完善社区资料，返回保留草稿并等用户再次�
   device.community.currentUser = { ...device.community.currentUser, profileSetupRequired: undefined, profileSetupComplete: true }
   editor.hooks.onShow()
   assert.equal(editor.view.form.content, content)
+  assert.equal(editor.view.submitLabel.value, '保存到本机')
   assert.equal(writes, 0)
   await editor.view.save()
   assert.equal(writes, 1)
+  assert.equal(device.toasts.at(-1), '仅保存到本机')
+  const detail = await openDetail(t, device.routes.at(-1))
+  detail.view.openComposer()
+  assert.equal(detail.view.publicLabel.value, '公开回复 · 仅本机')
+  detail.view.draft.value = '合成补充说明'
+  await detail.view.send()
+  assert.equal(device.toasts.at(-1), '回复仅保存在本机')
+  assert.equal((await repository.listPosts()).items[0].commentCount, 1)
 })
 
 test('校园墙快速切回保留首屏与页游标，下一次刷新仍重新核对', async (t) => {
@@ -480,6 +490,7 @@ for (const mode of ['local', 'cloud']) {
     const editor = mount(t, Composer, props)
     const body = '合成读书交流'
     const eventTime = '周五下午，微信：synthetic_example'
+    assert.equal(editor.view.submitLabel?.value, mode === 'local' ? '保存到本机' : '发布到校园')
     Object.assign(editor.view.form, { content: body, eventTime })
     await editor.view.save()
     assert.equal(prompts.length, 1)
@@ -499,6 +510,7 @@ for (const mode of ['local', 'cloud']) {
     const { items } = await author.repository.listPosts({ type: 'activity' })
     assert.equal(items.length, 1)
     assert.equal(items[0].eventTime, eventTime)
+    assert.equal(author.toasts.at(-1), mode === 'local' ? '仅保存到本机' : '发布成功')
     assert.equal(author.routes.at(-1), `/pages/community/post-detail?id=${encodeURIComponent(items[0].id)}`)
   })
 }
