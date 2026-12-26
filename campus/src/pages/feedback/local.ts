@@ -8,6 +8,19 @@ import { communityImageMime } from '../../services/media-files'
 const pageSize = 20
 const maxImageBytes = 650000
 const localImagePrefix = 'pf_img_'
+
+export function writeFeedbackStorage(key: string, value: unknown) {
+  try {
+    uni.setStorageSync(key, value)
+  }
+  catch (cause) {
+    const issue = cause as { name?: string, message?: string, errMsg?: string } | null
+    if (issue?.name === 'QuotaExceededError' || /exceeded the quota|存储空间不足/i.test(issue?.errMsg || issue?.message || ''))
+      throw new Error('本机存储空间不足，请腾出空间后重试。', { cause })
+    throw cause
+  }
+}
+
 function validId(id: unknown): id is string {
   return typeof id === 'string' && /^[\w-]{1,100}$/.test(id)
 }
@@ -74,7 +87,7 @@ export function createLocalProductFeedback(currentActor: () => FeedbackActor, de
     return user
   }
   function store(data: LocalData) {
-    uni.setStorageSync(storageKey, data)
+    writeFeedbackStorage(storageKey, data)
   }
   function read(): LocalData {
     const value = uni.getStorageSync(storageKey)
@@ -231,7 +244,7 @@ export function createLocalProductFeedback(currentActor: () => FeedbackActor, de
       if (bytes.length > maxImageBytes || communityImageMime(bytes) !== match[1])
         throw apiError('INVALID_INPUT')
       const id = localImagePrefix + clientRequestId()
-      uni.setStorageSync(imageKey(id), { ownerId, dataUrl })
+      writeFeedbackStorage(imageKey(id), { ownerId, dataUrl })
       return id
     },
     readLocalImage(id: string, feedbackId?: string) {

@@ -5,7 +5,7 @@ import { apiError, cloudTransport, communityBackend, communityEnvId } from '../.
 import { getProductFeedbackActor, productFeedbackDemoEnabled } from '../../repositories/product-feedback-session'
 import { createCloudMediaPorts } from '../../services/media/cloud'
 import { waitForInbox } from '../../utils/messages'
-import { createLocalProductFeedback } from './local'
+import { createLocalProductFeedback, writeFeedbackStorage } from './local'
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -119,7 +119,7 @@ export function createProductFeedbackRepository(currentUser: () => { id: string,
     saveDraft(draft: ProductFeedbackDraft, target?: string) {
       if (!validDraft(draft))
         throw apiError('INVALID_INPUT')
-      uni.setStorageSync(draftKey(target), JSON.parse(JSON.stringify(draft)))
+      writeFeedbackStorage(draftKey(target), JSON.parse(JSON.stringify(draft)))
     },
     clearDraft(target?: string, requestId?: string) {
       if (!requestId || readDraft(target)?.clientRequestId === requestId)

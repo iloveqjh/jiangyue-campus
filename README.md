@@ -58,7 +58,7 @@ pnpm dev h5
 | 反馈截图如何随消息回到原单 | [反馈页面](campus/src/pages/feedback/index.vue) · [收件箱](campus/cloudfunctions/communityApi/lib/product-feedback.js) · [跨账号测试](campus/cloudfunctions/communityApi/test/product-feedback-integration.test.js) |
 | AI 怎么核对原文和版本 | [客户端引用校验](campus/src/pages/assistant/agent.ts) · [服务端选材](campus/cloudfunctions/communityApi/lib/campus-agent.js) · [过期引用测试](campus/tests/assistant-cloud-reading.test.mjs) |
 
-**本次公开版复验**　应用侧 1,571 项、云函数侧 730 项通过。12 月 22 日的 49 条路由在两种配置、两种屏宽与两种主题下共 392 次页面检查通过。另有 5,000 个虚拟账号的本机隔离演练。测试条件、曾经失败的场景和适用范围见[复验记录](docs/VALIDATION.md)。这些数字不代表线上用户数、并发容量或真机兼容性。
+**本次公开版复验**　应用侧 1,575 项、云函数侧 730 项通过。12 月 22 日的 49 条路由在两种配置、两种屏宽与两种主题下共 392 次页面检查通过。另有 5,000 个虚拟账号的本机隔离演练。测试条件、曾经失败的场景和适用范围见[复验记录](docs/VALIDATION.md)。这些数字不代表线上用户数、并发容量或真机兼容性。
 
 ## 工程与维护
 

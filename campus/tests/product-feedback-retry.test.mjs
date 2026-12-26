@@ -107,6 +107,91 @@ async function studentDraft(t) {
   return { callbacks, view, student, activate }
 }
 
+function fillFeedbackStorage() {
+  const save = uni.setStorageSync
+  uni.setStorageSync = (key) => {
+    throw new DOMException(`Setting the value of '${key}' exceeded the quota.`, 'QuotaExceededError')
+  }
+  return () => {
+    uni.setStorageSync = save
+  }
+}
+
+test('反馈写满后释放空间并直接保存，重开不再带回旧草稿', async (t) => {
+  const { view, student } = await studentDraft(t)
+  await view.go('mine')
+  await view.go('new')
+  const free = fillFeedbackStorage()
+  view.editDraft({ content: '修改后的本机反馈' })
+  await view.sendDraft()
+  assert.equal(view.notice.value, '')
+  assert.equal(view.draft.value.content, '修改后的本机反馈')
+  assert.equal(student.readDraft().content, '第一份草稿')
+  free()
+  await view.sendDraft()
+  assert.equal(view.detail.value.content, '修改后的本机反馈')
+  assert.equal((await student.listMine()).items.length, 1)
+  assert.equal(student.readDraft(), undefined)
+  await view.go('new')
+  assert.equal(view.draft.value.content, '')
+})
+
+test('反馈和截图写满时不显示存储键，重开仍有最后一次成功保存的草稿', async (t) => {
+  const { view, student } = await studentDraft(t)
+  const free = fillFeedbackStorage()
+  view.editDraft({ content: '来不及保存的新内容' })
+  await view.sendDraft()
+  assert.match(view.draftError.value, /仅保留在本页.*存储空间不足/)
+  assert.match(view.error.value, /存储空间不足/)
+  assert.doesNotMatch(view.error.value + view.draftError.value, /nanyue:|quota/i)
+  const picture = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/ZhcAAAAASUVORK5CYII='
+  assert.throws(() => student.saveLocalImage(picture), /存储空间不足/)
+  free()
+  await view.go('mine')
+  assert.deepEqual(view.rows.value, [])
+  await view.go('new')
+  assert.equal(view.draft.value.content, '第一份草稿')
+  const error = new Error('测试存储写入被拒绝')
+  uni.setStorageSync = () => {
+    throw error
+  }
+  assert.throws(() => student.saveDraft(student.readDraft()), cause => cause === error)
+})
+
+test('补充反馈遇到存储写满，重试只清掉这一单的旧补充', async (t) => {
+  const { view, student } = await studentDraft(t)
+  await view.sendDraft()
+  const id = view.detailId.value
+  view.editDraft({ content: '补充草稿' })
+  const free = fillFeedbackStorage()
+  view.editDraft({ content: '补充的最终内容' })
+  await view.sendDraft()
+  assert.equal(student.readDraft(id).content, '补充草稿')
+  free()
+  await view.sendDraft()
+  assert.equal(student.readDraft(id), undefined)
+  assert.deepEqual((await student.get(id)).entries.map(row => row.content), ['补充的最终内容'])
+})
+
+test('写满后重试的回执迟到，不清理另一窗口刚保存的新反馈', async (t) => {
+  const { view, student } = await studentDraft(t)
+  const free = fillFeedbackStorage()
+  view.editDraft({ content: '这次要保存的反馈' })
+  await view.sendDraft()
+  free()
+  const receipt = gate()
+  const submit = view.repository.submit
+  view.repository.submit = async input => receipt.hold(await submit(input))
+  const saving = view.sendDraft()
+  await receipt.ready
+  student.saveDraft({ ...student.readDraft(), content: '另一窗口的草稿', clientRequestId: 'other-window' })
+  receipt.release()
+  await saving
+  assert.equal(view.detail.value.content, '这次要保存的反馈')
+  await view.go('new')
+  assert.equal(view.draft.value.content, '另一窗口的草稿')
+})
+
 test('另一窗口重开本机账号，返回时不显示旧草稿', async (t) => {
   const { callbacks, view, student, activate } = await studentDraft(t)
   callbacks.onHide()

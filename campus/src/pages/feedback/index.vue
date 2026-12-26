@@ -70,6 +70,7 @@ let generation = 0
 let readRevision = 0
 let visible = false
 let draftTarget: string | undefined
+let storedDraftRequestId: string | undefined
 
 function syncLocalOwner() {
   // Other windows can change local storage without updating this Pinia session.
@@ -107,10 +108,14 @@ function openCampus() {
 }
 function restoreDraft(target?: string) {
   draftTarget = target
+  storedDraftRequestId = undefined
   draftError.value = ''
   draft.value = blankDraft()
   try {
-    draft.value = repository.readDraft(target) ?? draft.value
+    const saved = repository.readDraft(target)
+    storedDraftRequestId = saved?.clientRequestId
+    if (saved)
+      draft.value = saved
   }
   catch (cause) {
     draftError.value = `未能读取本机草稿。${problem(cause)}`
@@ -119,6 +124,7 @@ function restoreDraft(target?: string) {
 function persistDraft() {
   try {
     repository.saveDraft(draft.value, draftTarget)
+    storedDraftRequestId = draft.value.clientRequestId
     draftError.value = ''
   }
   catch (cause) {
@@ -147,6 +153,7 @@ function resetView() {
   reply.value = ''
   nextStatus.value = 'replied'
   draftTarget = undefined
+  storedDraftRequestId = undefined
   draftError.value = ''
   draft.value = blankDraft()
   pending.abandon()
@@ -365,6 +372,8 @@ function sendDraft() {
       persistDraft()
     }
     const input = { ...draft.value, content: draft.value.content.trim(), contact: draft.value.contact.trim() }
+    // A full device may still hold an earlier edit. Never clear a newer draft from another window.
+    const cleanupRequestId = storedDraftRequestId ?? input.clientRequestId
     let saved: ProductFeedback
     try {
       saved = item
@@ -384,7 +393,7 @@ function sendDraft() {
       return
     let cleanup = ''
     try {
-      repository.clearDraft(draftTarget, input.clientRequestId)
+      repository.clearDraft(draftTarget, cleanupRequestId)
       editor?.committed()
     }
     catch (cause) { cleanup = `本机草稿未能清理。${problem(cause)}` }
