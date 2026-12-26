@@ -219,8 +219,8 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
     "id": "timetable",
     "mode": "本地",
     "entry": "首页 → 课表 → 某日课程 → 调整本次",
-    "step": "多组专业先预览，取消后再选组保存。仅移动一节，再停一次、撤销，检查首页下一节及相邻周。",
-    "expect": "预览不落盘，确认后首页与周表同时更新。临时变更不改模板，不牵连同名课或另一周。预填需本人确认。",
+    "step": "多组专业先预览，取消后再选组保存。仅移动一节，再停一次、撤销，检查首页下一节及相邻周。从周日及调休补课日分别新增个人课。",
+    "expect": "预览不落盘，确认后首页与周表同时更新。临时变更不改模板，不牵连同名课或另一周。日视图新增按当天教学星期预填，可以修改，确认后才保存。",
     "code": [
       {
         "name": "index.vue",
@@ -229,6 +229,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "TimetableSetup.vue",
         "path": "campus/src/pages/timetable/TimetableSetup.vue"
+      },
+      {
+        "name": "course-edit.vue",
+        "path": "campus/src/pages/timetable/course-edit.vue"
       },
       {
         "name": "occurrence-edit.vue",
@@ -247,6 +251,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "course-detail-occurrence.test.mjs",
         "path": "campus/tests/course-detail-occurrence.test.mjs"
+      },
+      {
+        "name": "assistant-task-destinations.test.mjs",
+        "path": "campus/tests/assistant-task-destinations.test.mjs"
       },
       {
         "name": "unified-personal-timetable.test.mjs",

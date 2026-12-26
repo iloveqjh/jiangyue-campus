@@ -160,6 +160,69 @@ test('a cancelled or expired handoff and an injected edit ID cannot write an exi
   assert.equal(takeAssistantTaskReceipt(lateId), undefined)
 })
 
+async function addFromCalendarDay(f, date, view = 'day') {
+  const { page: table } = await f.open(Timetable, { source: 'legacy', date, view })
+  table.addCourse()
+  const target = new URL(f.navigation.at(-1), 'https://example.test')
+  assert.equal(target.pathname, '/pages/timetable/course-edit')
+  const { page } = await f.open(Editor, Object.fromEntries(target.searchParams))
+  return { table, page }
+}
+
+test('日视图新增沿用选中的星期，保留每周规则和手动调整；周表无指定日', async (t) => {
+  const f = setup(t)
+  f.store.skipSetup()
+  const { table, page } = await addFromCalendarDay(f, '2026-11-01')
+  assert.equal(page.form.weekday, 7)
+  assert.equal(page.form.weeks.length, f.store.settings.totalWeeks)
+  page.form.name = '周日读书会'
+  page.save()
+  assert.equal(table.selectedDayCourses.value[0].name, '周日读书会')
+  assert.equal(f.storage.get(TIMETABLE_STORAGE_KEY).personalCourses[0].weekday, 7)
+  const { page: weekday } = await addFromCalendarDay(f, '2026-11-04')
+  assert.equal(weekday.form.weekday, 3)
+  weekday.selectWeekday({ detail: { value: '4' } })
+  weekday.form.name = '改成周五'
+  weekday.save()
+  assert.equal(f.store.personalCourses[1].weekday, 5)
+  const { page: weekly } = await addFromCalendarDay(f, '2026-11-04', 'week')
+  assert.equal(weekly.form.weekday, 1)
+  assert.equal(f.navigation.at(-1), '/pages/timetable/course-edit')
+})
+
+test('补课日新增按源教学周与星期说明，假日、考试周不承诺当天能排课', async (t) => {
+  const f = setup(t)
+  f.store.skipSetup()
+  const { table, page } = await addFromCalendarDay(f, '2026-09-20')
+  assert.equal(page.form.weekday, 5)
+  assert.match(page.dateHint.value, /第 2 周.*周五/)
+  page.form.name = '周五实践'
+  page.save()
+  assert.equal(table.selectedDayCourses.value[0].name, '周五实践')
+  for (const day of ['2026-09-25', '2027-01-11']) {
+    const { table, page } = await addFromCalendarDay(f, day)
+    assert.equal(table.selectedDayCourses.value.length, 0)
+    assert.match(page.dateHint.value, /不排普通课/)
+  }
+})
+
+test('新增入口的日期不覆盖已有课程和小粤草稿，切学期后按对应日历判断', async (t) => {
+  const f = setup(t)
+  f.store.skipSetup()
+  const id = f.store.addCourse({ name: '原有课程', weekday: 2, startSection: 1, endSection: 2, weeks: [3] })
+  const edit = await f.open(Editor, { id, date: '2026-11-01' })
+  assert.equal(edit.page.form.weekday, 2)
+  const task = beginAssistantTask({ mode: 'course', draft: course })
+  const draft = await f.open(Editor, { assistantTask: task, date: '2026-11-01' })
+  assert.equal(draft.page.form.weekday, course.weekday)
+  assert.deepEqual(draft.page.form.weeks, course.weeks)
+  cancelAssistantTask(task)
+  f.store.createSemester({ semesterStartDate: '2027-03-01', totalWeeks: 18 })
+  const { page } = await addFromCalendarDay(f, '2027-03-14')
+  assert.equal(page.form.weekday, 7)
+  assert.equal(page.form.weeks.length, 18)
+})
+
 test('课程编辑使用当前学期的周数，并阻止切换学期前的表单写入新学期', async (t) => {
   const { open, store } = setup(t)
   store.skipSetup()

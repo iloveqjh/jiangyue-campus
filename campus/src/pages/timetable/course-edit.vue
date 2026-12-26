@@ -10,7 +10,7 @@ import { useCommunityStore } from '../../stores/community'
 import { TimetableChangedError, useTimetableStore } from '../../stores/timetable'
 import { getCanonicalCourseContext, navigateToCommunityContext, navigateToContextPublisher } from '../../utils/campus-context'
 import { typeLabel } from '../../utils/community'
-import { formatWeeks, sectionRange } from '../../utils/timetable'
+import { formatDate, formatWeeks, localDate, scheduleForDate, sectionRange, validLocalDateKey } from '../../utils/timetable'
 import { cancelAssistantTask, finishAssistantTask, readAssistantCourseDraft } from '../assistant/tool-state'
 
 const store = useTimetableStore()
@@ -27,6 +27,7 @@ let leaving = false
 let savedReturn: ReturnType<typeof setTimeout> | undefined
 const saving = ref(false)
 const saveError = ref('')
+const dateHint = ref('')
 const concurrentChange = ref(false)
 const reviewedCourse = ref<Course>()
 const weekMode = ref<'all' | 'odd' | 'even' | 'custom'>('all')
@@ -84,8 +85,21 @@ onLoad(async (query) => {
     missingCourse.value = true
     return
   }
-  if (!id)
+  if (!id) {
+    if (validLocalDateKey(query?.date)) {
+      const date = localDate(query.date)
+      const schedule = scheduleForDate(date, store.settings)
+      if (schedule.week === null) {
+        dateHint.value = `${formatDate(date)} 不排普通课，请核对其他教学周的上课星期。`
+      }
+      else {
+        form.weekday = schedule.weekday
+        if (schedule.kind === 'makeup')
+          dateHint.value = `${formatDate(date)} 补第 ${schedule.week} 周的${WEEKDAYS[schedule.weekday - 1]}课程。`
+      }
+    }
     return
+  }
   editingId.value = id
   const course = store.mergedCourses.find((item: Course) => item.id === id)
   if (!course) {
@@ -312,6 +326,7 @@ function askClassmates() {
                 <text>{{ WEEKDAYS[form.weekday - 1] || '选择星期' }}</text><WdIcon name="arrow-down" size="25rpx" />
               </view>
             </picker>
+            <text v-if="dateHint" class="field-help">{{ dateHint }}</text>
           </view>
           <view class="field-pair">
             <view class="field">

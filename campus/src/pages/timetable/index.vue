@@ -256,8 +256,10 @@ function message(error: unknown) {
 }
 
 function addCourse() {
-  if (!usePersonal.value)
-    uni.navigateTo({ url: '/pages/timetable/course-edit' })
+  if (usePersonal.value)
+    return
+  const query = viewMode.value === 'day' ? `?date=${dateKey(outsideDate.value ?? selectedDayDate.value)}` : ''
+  uni.navigateTo({ url: `/pages/timetable/course-edit${query}` })
 }
 
 // #ifdef H5
