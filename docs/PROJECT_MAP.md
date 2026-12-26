@@ -51,13 +51,13 @@
 
 **合成教务**　合成账号演练 → 登录 → 本人课表与学业中心
 
-用两套虚构身份分别查看课表、考试和成绩，再撤销其中一套资格。
+用两套虚构身份分别查看课表、考试和成绩。学业中心手选一天，进入考试页后跨日返回，再回到今天。最后撤销一套资格。
 
-**预期**　本人入口只读当前身份，单独改教室不影响同班同学。撤权后不再显示旧课表或分数。
+**预期**　手选日期保留，待考场次按今天计算。本人入口只读当前身份，单独改教室不影响同班同学。撤权后不再显示旧课表或分数。
 
 **实现**　[index.vue](../campus/src/pages/account/index.vue) · [campus-account.ts](../campus/src/stores/campus-account.ts) · [student-account.js](../campus/cloudfunctions/communityApi/lib/student-account.js)
 
-**复查**　[campus-account-page.test.mjs](../campus/tests/campus-account-page.test.mjs) · [student-account.test.js](../campus/cloudfunctions/communityApi/test/student-account.test.js) · [verify-academic-synthetic.mjs](../campus/scripts/verify-academic-synthetic.mjs)
+**复查**　[campus-account-page.test.mjs](../campus/tests/campus-account-page.test.mjs) · [academic-timetable-pages.test.mjs](../campus/tests/academic-timetable-pages.test.mjs) · [student-account.test.js](../campus/cloudfunctions/communityApi/test/student-account.test.js) · [verify-academic-synthetic.mjs](../campus/scripts/verify-academic-synthetic.mjs)
 
 **[问题记录](REVIEW.md)**　JY-05 · JY-14 · JY-15
 

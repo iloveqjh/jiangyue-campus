@@ -135,6 +135,7 @@ test('演示身份只展示本机演示；显式开放的云试点可从学业�
 })
 
 test('关闭新登录引导时，已获学校授权的云会话仍可在两页打开本人教务', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 3) })
   const storage = new Map([['jiangyue:campus-account:session:v1:cloud:', { kind: 'student', token: 'test-student-token' }]])
   const f = fixture(t, storage, {}, 'cloud', async (action, input) => {
     assert.equal(input.sessionToken, 'test-student-token')
@@ -144,7 +145,7 @@ test('关闭新登录引导时，已获学校授权的云会话仍可在两页�
     return { ok: true, data: { authenticated: true, bindingId: 'test-binding', maskedStudentNumber: '00****01', expiresAt: Date.now() + 60000 } }
   })
   const hub = await mountAcademic(t, Hub)
-  assert.match(displayedText(hub), /本周日程/)
+  assert.match(displayedText(hub), /所选周课程/)
   assert.doesNotMatch(displayedText(hub), /个人教务暂未开放/)
   byClass(hub, 'identity-link').props.onClick()
   assert.equal(f.routes.at(-1), '/pages/academic/identity?date=2026-11-25&view=week')

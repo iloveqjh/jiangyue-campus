@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
 import { computed, ref } from 'vue'
 import { useCampusAccount } from '../../stores/campus-account'
 import { academicSettings, schoolClock } from '../../utils/academic-timetable'
 import { academicTermName, dateKey } from '../../utils/calendar'
+import { useDayRefresh } from '../../utils/day-refresh'
 import { formatDate, localDate, teachingWeek, weekDates, weekdayOf } from '../../utils/timetable'
 import { previewTerm } from './academic-data'
 import { useAcademicRecords, useAcademicSession } from './session'
@@ -16,20 +17,38 @@ const showAgenda = computed(() => session.school || session.preview)
 const closedToGuest = computed(() => !showAgenda.value && !account.timetableLoginAvailable)
 const openOldWhenPending = computed(() => !session.school && session.timetableSource === 'pending')
 const schoolTerm = academicTermName(academicSettings.semesterStartDate)
-const anchor = ref(schoolClock(new Date()))
+const today = ref(schoolClock(new Date()))
+const todayKey = computed(() => dateKey(today.value))
+const anchor = ref(today.value)
 const week = computed(() => teachingWeek(anchor.value, academicSettings.semesterStartDate))
+const currentWeek = computed(() => teachingWeek(today.value, academicSettings.semesterStartDate))
 const dates = computed(() => weekDates(week.value, academicSettings.semesterStartDate))
 const weekRange = computed(() => `${formatDate(dates.value[0]!)} — ${formatDate(dates.value[6]!)}`)
 const labels = ['一', '二', '三', '四', '五', '六', '日']
 const selected = ref(weekdayOf(anchor.value) - 1)
-let hasLinkedDate = false
+const followToday = ref(true)
+function chooseDay(index: number) {
+  followToday.value = false
+  selected.value = index
+}
+function refreshToday() {
+  today.value = schoolClock(new Date())
+  if (followToday.value) {
+    anchor.value = today.value
+    selected.value = weekdayOf(today.value) - 1
+  }
+}
+function goToday() {
+  followToday.value = true
+  refreshToday()
+}
+const dayRefresh = useDayRefresh(refreshToday)
 let viewParam = ''
 onLoad((query) => {
   viewParam = query?.view === 'week' ? '&view=week' : ''
   if (typeof query?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(query.date) && dateKey(localDate(query.date)) === query.date) {
     anchor.value = localDate(query.date)
-    selected.value = weekdayOf(anchor.value) - 1
-    hasLinkedDate = true
+    chooseDay(weekdayOf(anchor.value) - 1)
   }
 })
 onShow(() => {
@@ -37,16 +56,15 @@ onShow(() => {
     if (session.recordsScope === 'fixture')
       return session.refreshRecords()
   })
-  const today = schoolClock(new Date())
-  if (!hasLinkedDate && dateKey(today) !== dateKey(anchor.value)) {
-    anchor.value = today
-    selected.value = weekdayOf(today) - 1
-  }
+  dayRefresh.start()
+  refreshToday()
 })
+onHide(dayRefresh.stop)
+onUnload(dayRefresh.stop)
 const selectedDate = computed(() => dates.value[selected.value]!)
 const daySchedule = computed(() => session.lessonsForDay(selectedDate.value))
 const lessons = computed(() => daySchedule.value.blocks)
-const nextExam = computed(() => records.value?.exams.filter(exam => exam.date >= dateKey(anchor.value)).sort((a, b) => a.date.localeCompare(b.date))[0])
+const nextExam = computed(() => records.value?.exams.filter(exam => exam.date >= todayKey.value).sort((a, b) => a.date.localeCompare(b.date))[0])
 function open(page: 'exams' | 'grades' | 'spark' | 'identity') {
   const path = page === 'identity' ? `identity?date=${dateKey(selectedDate.value)}${viewParam}` : page
   uni.navigateTo({ url: `/pages/academic/${path}` })
@@ -74,7 +92,7 @@ function timetable(lessonKey?: string) {
       </view>
       <view class="mast-body">
         <view>
-          <text class="mast-title">{{ showAgenda ? '本周日程' : '我的学业' }}</text>
+          <text class="mast-title">{{ !showAgenda ? '我的学业' : week === currentWeek ? '本周课程' : '所选周课程' }}</text>
           <text class="mast-sub">{{ session.school ? (session.publicationTime ? `课表更新于 ${session.publicationTime}` : weekRange) : session.preview ? `${weekRange} · 本机演示` : closedToGuest ? '个人教务暂未开放' : '启用学生账号后可查看个人课表' }}</text>
         </view>
         <view v-if="showAgenda && week >= 1 && week <= academicSettings.totalWeeks" class="week-count">
@@ -84,12 +102,15 @@ function timetable(lessonKey?: string) {
     </view>
     <view v-if="showAgenda" class="agenda">
       <view class="week-strip" aria-label="选择日期">
-        <button v-for="(date, index) in dates" :key="index" class="date-button" :class="{ selected: selected === index }" :aria-label="`周${labels[index]}，${date.getDate()}日`" :aria-pressed="selected === index" @click="selected = index">
-          <text class="dow">{{ labels[index] }}</text><text class="date-num">{{ date.getDate() }}</text>
+        <button v-for="(date, index) in dates" :key="index" class="date-button" :class="{ selected: selected === index }" :aria-label="`周${labels[index]}，${formatDate(date)}${dateKey(date) === todayKey ? '，今天' : ''}`" :aria-pressed="selected === index" @click="chooseDay(index)">
+          <text class="dow">{{ dateKey(date) === todayKey ? '今' : labels[index] }}</text><text class="date-num">{{ date.getDate() }}</text>
         </button>
       </view>
       <view class="agenda-head">
         <text class="section-title">周{{ labels[selected] }}的课</text>
+        <button v-if="!followToday" class="small-link" @click="goToday">
+          回到今天
+        </button>
         <button class="small-link" @click="timetable()">
           {{ openOldWhenPending ? '查看本机旧课表' : '完整课表' }} <WdIcon name="arrow-right" size="20rpx" />
         </button>
@@ -130,7 +151,7 @@ function timetable(lessonKey?: string) {
       <view v-if="session.recordsScope" class="exam-links">
         <button class="tile" @click="open('exams')">
           <WdIcon name="edit" size="36rpx" /><text class="tile-title">考试安排</text>
-          <text class="sub">{{ nextExam ? `最近一场 · ${nextExam.date.slice(5).replace('-', '/')}` : '时间与考场' }}</text>
+          <text class="sub">{{ nextExam ? `最近一场 · ${nextExam.date.slice(5).replace('-', '/')}` : records?.exams.length ? '暂无待考' : '时间与考场' }}</text>
         </button>
         <button class="tile" @click="open('grades')">
           <WdIcon name="list" size="36rpx" /><text class="tile-title">考试成绩</text>
