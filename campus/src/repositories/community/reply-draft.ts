@@ -31,7 +31,8 @@ export function parseReplyDraft(value: unknown): ReplyDraft | undefined {
     return
   if (target?.privateOnly !== undefined && typeof target.privateOnly !== 'boolean')
     return
-  if (draft.audience === 'private' && (typeof draft.recipientUserId !== 'string' || !draft.recipientUserId))
+  // An explicit empty recipient is a private draft awaiting its first selection.
+  if (draft.audience === 'private' && (typeof draft.recipientUserId !== 'string' || (!draft.recipientUserId && (target || draft.pending))))
     return
   if (target?.privateOnly && draft.audience !== 'private')
     return

@@ -104,8 +104,8 @@
     "id": "wall",
     "mode": "本地",
     "entry": "发布 → 动态、求助、失物、任务、活动 → 校园",
-    "step": "发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。",
-    "expect": "发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。",
+    "step": "发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。自己发布一条寻物帖，尝试私密回复并收起重开。",
+    "expect": "发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。私密回复没选到人时不能发送，重开仍可继续选人。",
     "code": [
       "src/pages/campus.vue",
       "src/components/CommunityComposer.vue",
@@ -113,6 +113,7 @@
     ],
     "checks": [
       "tests/community-media-editor.test.mjs",
+      "tests/community-private-ui.test.mjs",
       "tests/wall-student-journeys.test.mjs"
     ],
     "review": [

@@ -142,13 +142,13 @@
 
 **本地**　发布 → 动态、求助、失物、任务、活动 → 校园
 
-发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。
+发九张不同图，把末张移到首位，重开后翻到最后，再回校园墙。自己发布一条寻物帖，尝试私密回复并收起重开。
 
-**预期**　发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。
+**预期**　发布顺序与九宫格、全屏浏览一致。手势取消和回到列表时不丢图，没有重复帖子。私密回复没选到人时不能发送，重开仍可继续选人。
 
 **实现**　[campus.vue](../campus/src/pages/campus.vue) · [CommunityComposer.vue](../campus/src/components/CommunityComposer.vue) · [post-detail.vue](../campus/src/pages/community/post-detail.vue)
 
-**复查**　[community-media-editor.test.mjs](../campus/tests/community-media-editor.test.mjs) · [wall-student-journeys.test.mjs](../campus/tests/wall-student-journeys.test.mjs)
+**复查**　[community-media-editor.test.mjs](../campus/tests/community-media-editor.test.mjs) · [community-private-ui.test.mjs](../campus/tests/community-private-ui.test.mjs) · [wall-student-journeys.test.mjs](../campus/tests/wall-student-journeys.test.mjs)
 
 **[问题记录](REVIEW.md)**　JY-04 · JY-07
 

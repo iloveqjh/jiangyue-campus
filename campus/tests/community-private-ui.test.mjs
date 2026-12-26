@@ -573,6 +573,100 @@ test('an old account profile error cannot open a profile or expose an old draft 
   assert.equal(parseReplyDraft(f.records.get(f.draftKey)).content, oldContent)
 })
 
+test('楼主选私密但未指定同学时，取消、收起和重开都不能发送或丢稿', async (context) => {
+  const requests = []
+  const f = await fixture('B', (action, input, result) => {
+    if (action === 'createComment' || action === 'createPrivateComment')
+      requests.push(action)
+    return result
+  })
+  const current = await openDetail(f, context)
+  const { view } = current
+  await view.openComposer()
+  const content = '合成寻物特征，等回复后单独告诉同学'
+  view.draft.value = content
+  view.chooseAudience()
+  const options = f.actionSheets.at(-1)
+  await options.success({ tapIndex: 1 })
+  await view.send()
+  assert.deepEqual(requests, [])
+  assert.doesNotMatch(options.itemList[1], /仅我和/)
+  assert.equal(view.privateSendBlocked.value, true)
+  await view.reply(view.roots.value.find(item => item.id === f.other.id))
+  assert.equal(view.replying.value, undefined, '自己的公开留言不能成为私密对象')
+  view.chooseAudience()
+  f.actionSheets.at(-1).fail?.({ errMsg: 'showActionSheet:fail cancel' })
+  view.closeComposer()
+  await view.openComposer()
+  assert.equal(view.draft.value, content)
+  current.hooks.onHide()
+  current.hooks.onUnload()
+  const saved = parseReplyDraft(f.records.get(f.draftKey))
+  assert.equal(saved.audience, 'private')
+  assert.equal(saved.recipientUserId, '')
+  assert.equal(saved.pending, undefined)
+  const reopened = await openDetail(f, context)
+  assert.equal(reopened.view.draft.value, content)
+  assert.equal(reopened.view.privateSendBlocked.value, true)
+  await reopened.view.send()
+  assert.deepEqual(requests, [])
+  assert.equal(f.modals.length, 0)
+})
+
+test('楼主取消改公开会保留私密草稿，确认后只能发送重新填写的公开内容', async (context) => {
+  const f = await fixture('B')
+  const { view } = await openDetail(f, context)
+  const content = '合成认领特征'
+  view.draft.value = content
+  async function select(tapIndex) {
+    view.chooseAudience()
+    await f.actionSheets.at(-1).success({ tapIndex })
+  }
+  await select(1)
+  f.setConfirm(false)
+  await select(0)
+  assert.equal(view.audience.value, 'private')
+  assert.equal(view.draft.value, content)
+  assert.equal(view.privateSendBlocked.value, true)
+  f.setConfirm(true)
+  await select(0)
+  assert.equal(view.audience.value, 'public')
+  assert.equal(view.draft.value, '')
+  assert.equal(f.records.get(f.draftKey).content, '')
+  const announcement = '合成失物已经找到了，谢谢大家'
+  view.draft.value = announcement
+  await view.send()
+  assert.ok(view.roots.value.some(item => item.content === announcement))
+  assert.ok(!view.comments.value.some(item => item.content === content))
+})
+
+test('从自己在别人帖子下的留言改私密时，不会自动转给楼主，明确点选后保留正文', async (context) => {
+  const f = await fixture('C')
+  const { view } = await openDetail(f, context)
+  await view.reply(view.roots.value.find(item => item.id === f.root.id))
+  const content = '合成补充说明'
+  view.draft.value = content
+  view.chooseAudience()
+  await f.actionSheets.at(-1).success({ tapIndex: 1 })
+  assert.equal(view.privateSendBlocked.value, true)
+  assert.equal(view.privateRecipientId.value, '')
+  view.chooseAudience()
+  const menu = f.actionSheets.at(-1)
+  assert.match(menu.itemList[1], /仅我和/)
+  await menu.success({ tapIndex: 1 })
+  assert.equal(view.privateRecipientId.value, f.B.publicUserId)
+  assert.equal(view.draft.value, content)
+  assert.equal(view.privateSendBlocked.value, false)
+})
+
+test('待选人的私密稿只接受显式空收件人，不接受混入的旧对象和未决发送', () => {
+  const unassigned = { audience: 'private', recipientUserId: '', content: '合成待选人草稿' }
+  assert.equal(parseReplyDraft(unassigned)?.audience, 'private')
+  const target = { rootId: 'root', targetCommentId: 'root', userId: 'other', nickname: '其他同学' }
+  assert.equal(parseReplyDraft({ ...unassigned, target }), undefined)
+  assert.equal(parseReplyDraft({ ...unassigned, pending: { key: 'key', requestId: 'old' } }), undefined)
+})
+
 test('the public profile gate still allows a private reply to its selected recipient', async (context) => {
   const f = await fixture('A')
   f.community.currentUser = { ...f.community.currentUser, profileSetupRequired: true }
@@ -630,6 +724,51 @@ test('replying to your own private record addresses the other participant and ca
   assert.equal(f.actionSheets.length, 0)
   assert.equal(current.view.audience.value, 'private')
   assert.match(f.toasts.at(-1), /不能转为公开/)
+})
+
+test('撤回自己正在回复的私密消息，草稿仍属原对象且停止发送，重新选中同一人后可续写', async (context) => {
+  const f = await fixture('A')
+  const sent = success(await f.call('A', 'createPrivateComment', {
+    postId: f.post.id,
+    content: '合成旧消息',
+    replyToCommentId: f.root.id,
+    clientRequestId: 'withdraw-own-private',
+  }))
+  const { view } = await openDetail(f, context)
+  const target = view.privateComments.value.find(row => row.id === sent.id)
+  await view.reply(target)
+  const content = '合成新线索'
+  view.draft.value = content
+  view.deleteOwnComment(target)
+  for (let attempt = 0; attempt < 30 && view.deletingCommentId.value; attempt++)
+    await tick()
+  assert.ok(f.toasts.includes('评论已删除'))
+  assert.equal(view.privateSendBlocked.value, true)
+  assert.equal(view.draft.value, content)
+  assert.equal(view.audience.value, 'private')
+  await view.send()
+  assert.equal(f.records.get(f.draftKey).pending, undefined)
+  await view.reply(view.roots.value.find(item => item.id === f.root.id))
+  assert.equal(view.draft.value, content)
+  assert.equal(view.privateRecipientId.value, f.C.publicUserId)
+  assert.equal(view.privateSendBlocked.value, false)
+  assert.equal(f.modals.length, 1, '只需确认撤回原消息')
+})
+
+test('先前页面改公开的确认迟到，不能清空重开时继续输入的私密草稿', async (context) => {
+  const f = await fixture()
+  f.records.set(f.draftKey, privateDraft(f))
+  const current = await openDetail(f, context)
+  current.view.chooseAudience()
+  const decision = pendingDetailModal(() => f.actionSheets.at(-1).success({ tapIndex: 0 }))
+  current.hooks.onHide()
+  await showDetailAgain(current)
+  const content = '合成续写内容'
+  current.view.draft.value = content
+  current.view.changeDraft()
+  await decision.confirm()
+  assert.equal(current.view.audience.value, 'private')
+  assert.equal(f.records.get(f.draftKey).content, content)
 })
 
 test('cancelling a directed reply retains private text until the user explicitly agrees to clear it', async (context) => {

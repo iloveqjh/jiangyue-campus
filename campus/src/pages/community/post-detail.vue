@@ -57,6 +57,7 @@ const {
   recipientId,
   recipientName,
   privateRecipientId,
+  awaitingRecipient,
   privateTargetIssue,
   privateSendBlocked,
   composerFocused,
@@ -80,6 +81,7 @@ const {
   expandThread: id => expandedThreads.value.add(id),
   revealReply: (id, isCurrent) => scrollToReply(`#comment-${id}`, 200, isCurrent),
 })
+const unavailablePrivateTarget = '原回复已不可用。私密草稿已保留，请在对方的其他留言下点「回复」。'
 const mine = computed(() => post.value?.authorId === store.currentUser.id)
 const canViewMedia = computed(() => visible.value && !!post.value
   && store.accountState === 'active' && !store.ownDataBusy)
@@ -188,7 +190,7 @@ async function loadDetail() {
             return
           if (!target || target.unavailable) {
             if (audience.value === 'private') {
-              privateTargetIssue.value = '原回复对象已不可用。私密草稿已保留，请重新选择接收人。'
+              privateTargetIssue.value = unavailablePrivateTarget
             }
             else {
               replying.value = undefined
@@ -211,7 +213,7 @@ async function loadDetail() {
             privateTargetIssue.value = draftIssue.value
         }
       }
-      if (audience.value === 'private' && !replying.value && privateRecipientId.value !== loadedPost.authorId)
+      if (audience.value === 'private' && !awaitingRecipient.value && !replying.value && privateRecipientId.value !== loadedPost.authorId)
         privateTargetIssue.value = '私密回复的接收人已变化，请重新选择。'
       if (targetCommentId.value) {
         try {
@@ -683,8 +685,12 @@ function deleteOwnComment(comment: CommunityComment) {
         if (!scope.isSessionCurrent())
           return
         uni.showToast({ title: '评论已删除', icon: 'success' })
-        if (replying.value?.targetCommentId === comment.id)
-          cancelReply()
+        if (replying.value?.targetCommentId === comment.id) {
+          if (audience.value === 'private')
+            privateTargetIssue.value = unavailablePrivateTarget
+          else
+            void cancelReply()
+        }
       }
       catch (error) {
         if (scope.isSessionCurrent())
@@ -789,13 +795,14 @@ function deleteOwnComment(comment: CommunityComment) {
         <text v-if="store.commentCountIssues[postId]" class="draft-issue" role="status">{{ store.commentCountIssues[postId] }}</text>
         <button v-if="!composerOpen" class="compose-start" @click="openComposer">
           <WdIcon name="edit" size="32rpx" />
-          <text>{{ draft.trim() ? (audience === 'private' ? '继续写私密草稿…' : '继续写回复草稿…') : audience === 'private' ? `私密回复 ${recipientName}…` : replying ? `回复 ${replying.nickname}…` : '写公开回复…' }}</text>
+          <text v-if="awaitingRecipient">{{ draft.trim() ? '私密草稿' : '私密回复' }} · 待选同学…</text>
+          <text v-else>{{ draft.trim() ? (audience === 'private' ? '继续写私密草稿…' : '继续写回复草稿…') : audience === 'private' ? `私密回复 ${recipientName}…` : replying ? `回复 ${replying.nickname}…` : '写公开回复…' }}</text>
         </button>
         <template v-else>
           <view class="composer-heading">
             <text class="composer-title">{{ replying ? `回复 ${replying.nickname}` : audience === 'private' ? '写私密回复' : '写公开回复' }}</text>
             <button v-if="replying" class="cancel-reply" @click="cancelReply">
-              取消定向
+              {{ audience === 'private' ? '结束私密' : '取消定向' }}
             </button>
             <button class="collapse" @click="closeComposer">
               收起
@@ -803,9 +810,9 @@ function deleteOwnComment(comment: CommunityComment) {
           </view>
           <view class="privacy-tools">
             <button class="scope-button" :class="{ private: audience === 'private' }" :disabled="store.submitting" @click="chooseAudience">
-              {{ audience === 'private' ? `仅我和${recipientName}可见` : '公开 · 所有同学可见' }} ▾
+              {{ awaitingRecipient ? '私密 · 待选同学' : audience === 'private' ? `仅我和${recipientName}可见` : '公开 · 所有同学可见' }} ▾
             </button>
-            <button class="contact-entry" :disabled="store.submitting || !!privateTargetIssue" @click="openContactSheet">
+            <button class="contact-entry" :disabled="store.submitting || privateSendBlocked" @click="openContactSheet">
               分享联系方式
             </button>
           </view>
@@ -815,7 +822,8 @@ function deleteOwnComment(comment: CommunityComment) {
               {{ store.submitting ? '发送中' : audience === 'private' ? '私密发送' : store.currentUser.profileSetupRequired === true ? '完善资料' : '发送' }}
             </button>
           </view>
-          <text v-if="audience === 'private'" class="privacy-note">举报时，授权管理员可核查这条私密回复。</text>
+          <text v-if="awaitingRecipient" class="privacy-note recipient-hint" role="status">点其他同学留言下的「回复」选人。</text>
+          <text v-else-if="audience === 'private'" class="privacy-note">举报时，授权管理员可核查这条私密回复。</text>
         </template>
       </view>
       <ContactShareSheet v-model="contactSheetOpen" :recipient-name="recipientName" :disabled="store.submitting" @share="insertContact" />
@@ -874,6 +882,7 @@ function deleteOwnComment(comment: CommunityComment) {
 .send[disabled] { background: var(--ny-surface-tint); color: var(--ny-ink-tertiary); }
 .privacy-note, .draft-issue { display: block; margin: 8rpx 0; font-size: 22rpx; }
 .privacy-note { color: var(--ny-ink-secondary); }
+.recipient-hint { font-size: 13px; line-height: 1.45; }
 .draft-issue { color: var(--ny-warning); }
 @media (prefers-color-scheme: dark) { .send:not([disabled]) { color: #241332; } }
 </style>

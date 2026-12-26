@@ -40,6 +40,7 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
   let profileSetupHandoff: { account: number, userId: string, postId: string } | undefined
   const recipientId = computed(() => replying.value?.userId || post.value?.authorId || '')
   const recipientName = computed(() => replying.value?.nickname || (post.value ? store.getUser(post.value.authorId).nickname : '对方'))
+  const awaitingRecipient = computed(() => audience.value === 'private' && !privateRecipientId.value)
   const privateSendBlocked = computed(() => audience.value === 'private'
     && (!!privateTargetIssue.value || detailLoading.value || !!detailError.value || !recipientId.value || privateRecipientId.value !== recipientId.value || recipientId.value === store.currentUser.id))
 
@@ -140,9 +141,14 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
   }
   async function reply(comment: CommunityComment) {
     const userId = comment.audience === 'private' && comment.authorId === store.currentUser.id ? comment.recipientUserId : comment.authorId
-    if (!userId)
+    if (!userId || comment.unavailable)
       return
-    if (draft.value.trim() && (recipientId.value !== userId || (audience.value === 'private' && comment.audience !== 'private'))) {
+    if (audience.value === 'private' && userId === store.currentUser.id) {
+      uni.showToast({ title: '请选择其他同学的留言。', icon: 'none' })
+      return
+    }
+    const previousRecipient = audience.value === 'private' ? privateRecipientId.value : recipientId.value
+    if (draft.value.trim() && previousRecipient && previousRecipient !== userId) {
       if (!await confirmDiscard('切换回复对象会清空当前输入，避免把内容误发给其他人。'))
         return
       draft.value = ''
@@ -167,13 +173,21 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
     }
   }
   function confirmDiscard(content: string) {
+    const view = page.viewRevision()
+    const revision = submissionRevision.value
     return new Promise<boolean>((resolve) => {
-      uni.showModal({ title: '确认切换', content, confirmText: '清空并继续', success: result => resolve(result.confirm), fail: () => resolve(false) })
+      uni.showModal({
+        title: '确认切换',
+        content,
+        confirmText: '清空并继续',
+        success: result => resolve(result.confirm && view === page.viewRevision() && revision === submissionRevision.value),
+        fail: () => resolve(false),
+      })
     })
   }
   async function cancelReply() {
     if (audience.value === 'private' && draft.value.trim()) {
-      if (!await confirmDiscard('结束定向回复会清空当前私密草稿，避免误发到公开评论。'))
+      if (!await confirmDiscard('结束定向回复会清空当前私密草稿，并改回公开回复。'))
         return
       draft.value = ''
     }
@@ -190,23 +204,26 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
       uni.showToast({ title: '这段回复仅双方可见，不能转为公开。', icon: 'none' })
       return
     }
+    const view = page.viewRevision()
+    const revision = submissionRevision.value
+    const peer = recipientId.value === store.currentUser.id ? '' : recipientId.value
     uni.showActionSheet({
-      itemList: ['公开 · 所有同学可见', `仅我和${recipientName.value}可见`],
+      itemList: ['公开 · 所有同学可见', peer ? `仅我和${recipientName.value}可见` : '私密回复 · 稍后选人'],
       success: async ({ tapIndex }) => {
+        if (view !== page.viewRevision() || revision !== submissionRevision.value || (tapIndex !== 0 && tapIndex !== 1))
+          return
         const next = tapIndex === 1 ? 'private' : 'public'
-        if (next === audience.value)
+        if (next === audience.value && !(awaitingRecipient.value && peer))
           return
-        if (next === 'private' && recipientId.value === store.currentUser.id) {
-          uni.showToast({ title: '请先选择要私密回复的同学。', icon: 'none' })
-          return
-        }
-        if (audience.value === 'private' && draft.value.trim()) {
+        if (next === 'public' && draft.value.trim()) {
           if (!await confirmDiscard('改为公开会清空当前私密草稿，请重新填写公开内容。'))
             return
           draft.value = ''
         }
+        if (next === 'private' && !peer)
+          replying.value = undefined
         audience.value = next
-        privateRecipientId.value = next === 'private' ? recipientId.value : ''
+        privateRecipientId.value = next === 'private' ? peer : ''
         privateTargetIssue.value = ''
         changeDraft()
       },
@@ -337,6 +354,7 @@ export function useReplyComposer(store: ReturnType<typeof useCommunityStore>, pa
     recipientId,
     recipientName,
     privateRecipientId,
+    awaitingRecipient,
     privateTargetIssue,
     privateSendBlocked,
     composerFocused,

@@ -395,6 +395,76 @@ for (const feedEnabled of [false, true]) {
   })
 }
 
+test('寻物楼主先留私密草稿，随后从回复选人，丢失回执后重试仍只送达一位同学', async (t) => {
+  const api = createApi(memoryDb(), { moderation: { check: async () => 'pass' } })
+  const owner = await student(api, 'synthetic-lost-owner')
+  const peer = await student(api, 'synthetic-lost-peer')
+  const observer = await student(api, 'synthetic-lost-observer')
+  owner.use()
+  const post = await owner.repository.createPost({ type: 'lost-found', lostFoundMode: 'lost', content: '合成寻物帖' }, 'lost-umbrella')
+  const route = `/pages/community/post-detail?id=${post.id}`
+  const first = await openDetail(t, route)
+  await first.view.openComposer()
+  const clue = '合成待核对特征'
+  first.view.draft.value = clue
+  first.view.chooseAudience()
+  await owner.select(/私密|仅我和/)
+  first.hooks.onHide()
+
+  peer.use()
+  const publicReply = await peer.repository.createComment({ postId: post.id, content: '合成公开线索' }, 'clue-reply')
+  owner.use()
+  const writing = await openDetail(t, route)
+  await writing.view.reply(writing.view.roots.value.find(row => row.id === publicReply.id))
+  assert.equal(writing.view.draft.value, clue)
+  assert.equal(writing.view.privateRecipientId.value, peer.community.currentUser.id)
+  const create = owner.repository.createComment.bind(owner.repository)
+  const ids = []
+  owner.repository.createComment = async (input, id) => {
+    assert.equal(input.audience, 'private')
+    ids.push(id)
+    const saved = await create(input, id)
+    if (ids.length === 1)
+      throw new Error('模拟已写入但未收到回执')
+    return saved
+  }
+  await writing.view.send()
+  assert.equal(writing.view.draft.value, clue)
+  writing.hooks.onHide()
+  const retry = await openDetail(t, route)
+  await retry.view.send()
+  assert.equal(ids.length, 2)
+  assert.equal(ids[0], ids[1])
+  assert.equal(retry.view.draft.value, '')
+  assert.equal(retry.view.post.value.commentCount, 1)
+  assert.deepEqual(retry.view.privateComments.value.map(row => row.content), [clue])
+  const [secret] = retry.view.privateComments.value
+  retry.hooks.onHide()
+
+  peer.use()
+  const inbox = mount(t, Inbox)
+  await inbox.view.messages.load()
+  assert.equal(inbox.view.messages.totalUnreadCount, 1)
+  await inbox.hooks.onShow()
+  const [notice] = inbox.view.visible.value
+  assert.equal(notice.commentId, secret.id)
+  assert.equal(inbox.view.commentPreview(notice), '仅双方可见 · 点击查看回复')
+  assert.ok(!JSON.stringify(notice).includes(clue))
+  await inbox.view.openNotice(notice)
+  assert.equal(inbox.view.messages.totalUnreadCount, 0)
+  inbox.hooks.onHide()
+  const received = await openDetail(t, peer.routes.at(-1))
+  assert.equal(peer.selectors.at(-1), `#comment-${secret.id}`)
+  assert.deepEqual(received.view.privateComments.value.map(row => row.content), [clue])
+  received.hooks.onHide()
+
+  observer.use()
+  const unrelated = await openDetail(t, route)
+  assert.deepEqual(unrelated.view.comments.value.map(row => row.id), [publicReply.id])
+  assert.equal(unrelated.view.post.value.commentCount, 1)
+  assert.equal((await observer.repository.listNotifications()).unreadCount, 0)
+})
+
 for (const mode of ['local', 'cloud']) {
   test(`${mode}：活动时间包含联系方式时可取消并找回草稿，确认后原帖保留时间`, async (t) => {
     const author = mode === 'local'
