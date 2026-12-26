@@ -252,6 +252,9 @@ async function logout() {
       <button v-else class="ny-button submit" @click="openStudentLogin">
         登录学生账号
       </button>
+      <text v-if="community.accountState === 'active'" class="help">
+        {{ community.backendMode === 'cloud' ? '退出后，社区仍使用当前微信身份。' : '退出后，本机社区身份不变，反馈和草稿仍可在本机查看。' }}
+      </text>
       <button class="ny-link switch" :loading="account.submitting" :disabled="account.submitting" @click="logout">
         退出江粤校园账号
       </button>

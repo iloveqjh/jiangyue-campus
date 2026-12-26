@@ -63,6 +63,20 @@ test('名单演练与正式登录分别说明范围，均不显示访客演示�
   assert.doesNotMatch(regular.text(), /合成名单|虚构|免登录看演示课表/)
 })
 
+test('退出校园账号前说明社区归属，切换环境或未开通时不沿用本机提示', async (t) => {
+  const { text, community, button } = fixture(t, true, { identity: { maskedStudentNumber: '合成学生' }, schoolSession: true })
+  assert.ok(button('退出江粤校园账号'))
+  assert.match(text(), /退出后.*本机社区身份.*反馈.*草稿.*退出江粤校园账号/s)
+  community.backendMode = 'cloud'
+  await nextTick()
+  assert.match(text(), /退出后.*社区.*当前微信.*退出江粤校园账号/s)
+  assert.doesNotMatch(text(), /本机社区身份/)
+  community.accountState = 'absent'
+  await nextTick()
+  assert.doesNotMatch(text(), /退出后/)
+  assert.ok(button('退出江粤校园账号'))
+})
+
 test('学生未登录时可直接从领凭证说明进入重设或首次启用，不自动提交或打开本机反馈', async (t) => {
   const { text, click, routes, submissions } = fixture(t)
   await click('忘记密码')

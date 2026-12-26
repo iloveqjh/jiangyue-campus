@@ -11,6 +11,9 @@ const visible = ref(false)
 const confirming = ref(false)
 const cloud = computed(() => store.backendMode === 'cloud')
 const title = computed(() => cloud.value ? '我的云端数据' : '我的本机社区数据')
+const storageScope = computed(() => cloud.value
+  ? '社区反馈归当前微信的社区账号。本机课表、个人日程、点赞收藏和草稿不会自动迁移到新设备。'
+  : '本机社区身份不随学号切换。反馈、点赞收藏、草稿、本机课表和个人日程不会自动迁移到新设备。')
 const feedbackScope = productFeedbackDemoEnabled ? '独立演示的意见反馈、截图和草稿会保留。' : '本人的意见反馈和截图也会删除。'
 const status = computed(() => store.ownDataStatus?.status)
 const processed = computed(() => store.ownDataStatus?.processed ?? 0)
@@ -133,10 +136,10 @@ function editProfile() {
 
 <template>
   <view class="data-page">
-    <CampusHeader :title="title" description="查看处理状态，自主删除属于你的社区数据。" />
+    <CampusHeader :title="title" :description="storageScope" />
     <view class="data-body">
       <text class="scope-title">{{ cloud ? '本次删除的范围' : '仅影响本机' }}</text>
-      <text v-if="cloud" class="scope-line">你的账号及自填资料、本人帖子与评论、编辑历史与关联副本、相关消息、举报、私密资料纠错及本人标识会分批清理。{{ feedbackScope }}</text>
+      <text v-if="cloud" class="scope-line">你的账号及自填资料、本人帖子与评论、编辑历史与关联副本、相关消息、举报、私密资料纠错及本人标识会分批清理。{{ feedbackScope }}本机能确认归属的社区草稿、点赞和收藏也会清理。</text>
       <text v-else class="scope-line">清理当前本机身份的社区资料、帖子、评论、相关消息、点赞收藏和可归属本人的草稿。{{ feedbackScope }}不会删除云端账号或云端内容。</text>
       <text class="scope-line">个人课表、学校课程模板、校园公开资料和他人无关内容保留。无法确认归属的旧版草稿不会自动清除。</text>
       <text class="scope-line">删除不可撤销。请先自行保存需要的内容；你另行导出的文件和复制的文本需自行处理。</text>

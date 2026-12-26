@@ -385,6 +385,7 @@ test('deleting local feedback explains its scope and points both the inbox and a
   await current.view.removeOwnData()
   assert.match(modals[0].content, /意见反馈.*截图/)
   assert.match(modals[0].content, /不会.*云端/)
+  assert.match(current.view.storageScope.value, /本机.*不随学号切换.*反馈.*草稿.*不会自动迁移/)
   assert.equal(community.accountState, 'absent')
   for (const action of [() => messages.refreshOnResume(), () => createLocalCommunityRepository().initialize()]) {
     await assert.rejects(action(), (error) => {
@@ -439,6 +440,7 @@ test('the actual data page requires both confirmations and only opens an account
   await current.view.removeOwnData()
   assert.equal(modals.length, 2)
   assert.match(modals[0].content, /意见反馈.*截图/)
+  assert.match(current.view.storageScope.value, /微信.*本机课表.*个人日程.*收藏.*草稿.*不会自动迁移/)
   assert.equal(remote.calls.some(call => call.action === 'startOwnDataDeletion'), false)
   controls.confirmations.push(true, true)
   await current.view.removeOwnData()
