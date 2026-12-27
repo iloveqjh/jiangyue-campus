@@ -11,7 +11,8 @@ const proposals = dataModule(`
   export { localProposalDraft as draftMaterialProposal, maxProposalNoticeLength } from '${drafts}'
   export const materialProposalsEnabled = true, materialProposalDraftEnabled = true
   export const materialPlacePhotosEnabled = false, materialProposalWorkshop = false, materialProposalCloudDraftEnabled = false
-  export const materialProposals = {}, proposalDestination = () => '', withWorkshopPublication = undefined
+  export { proposalDestination } from '${new URL('../src/pages/materials/proposals.ts', import.meta.url).href}'
+  export const materialProposals = {}, withWorkshopPublication = undefined
   let next = 0
   export const newProposalRequestId = () => String(++next)
 `)
@@ -232,6 +233,21 @@ test('退回稿只预填可编辑内容，核对提交后生成新回执并保�
   assert.deepEqual(page.records.map(item => [item.id, item.status]), [['resubmission', 'pending'], ['sample', 'returned']])
   assert.equal(page.revisionReason, '')
   assert.equal(returned.note, '周五截止')
+})
+
+test('审核回执只说明审核结果，点查看资料状态仍按原资料编号跳转', async (t) => {
+  const { root, page } = await mount(t)
+  const approved = { ...row, status: 'published', materialId: 'demo-activity', revision: 2 }
+  repository.list = async () => ({ items: [approved], hasMore: false })
+  globalThis.uni.navigateTo = t.mock.fn()
+  page.selectTab('mine')
+  await tick()
+  const receipt = byClass(root, 'receipt')
+  assert.equal(byClass(receipt, 'receipt-status').text, '审核通过')
+  const action = byClass(receipt, 'ny-link')
+  assert.equal(action.text.trim(), '查看资料状态')
+  action.props.onClick()
+  assert.equal(globalThis.uni.navigateTo.mock.calls[0].arguments[0].url, '/pages/student-affairs/detail?id=demo-activity')
 })
 
 test('空照片编辑器无需确认，单独选了照片必须确认才能载入退回稿', async (t) => {

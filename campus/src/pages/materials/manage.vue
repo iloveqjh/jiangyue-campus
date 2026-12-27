@@ -458,7 +458,7 @@ async function save() {
       const page = refreshToken
       const choice = await uni.showModal({
         title: '确认发布这份推荐？',
-        content: publishPlacePhotos.value ? `资料与 ${reviewPhotoCount.value} 张照片将一同公开，投稿人会收到已收录回执。` : '公开资料后，投稿人将收到已收录回执。',
+        content: publishPlacePhotos.value ? `资料与 ${reviewPhotoCount.value} 张照片将一同公开，投稿人会收到审核通过的回执。` : '公开资料后，投稿人会收到审核通过的回执。',
       })
       if (!choice.confirm || !stillMine() || page !== refreshToken || editorSnapshot() !== submittedEditor)
         return

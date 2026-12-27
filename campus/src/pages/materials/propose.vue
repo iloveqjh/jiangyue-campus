@@ -30,7 +30,7 @@ const notePlaceholders = {
   'service': '例如哪个入口的公告写了开放时间',
   'nearby': '例如什么时候去过，哪些信息还需要核对',
 }
-const statuses = { pending: '待审核', published: '已收录', returned: '已退回', withdrawn: '已撤回' }
+const statuses = { pending: '待审核', published: '审核通过', returned: '已退回', withdrawn: '已撤回' }
 const form = reactive({ kind: 'affair' as MaterialProposal['kind'], title: '', sourceUrl: '', note: '' })
 const places = reactive({ service: emptyPlaceProposalFields(), nearby: emptyPlaceProposalFields() })
 const kindOpen = ref(false)
@@ -762,7 +762,7 @@ function goAccount() {
               修改后重投
             </button>
             <button v-else-if="proposalDestination(item)" class="ny-link" @click="openPublished(item)">
-              查看已收录资料
+              查看资料状态
             </button>
           </view>
           <view v-if="cursor || listError" class="proposal-section list-feedback">
