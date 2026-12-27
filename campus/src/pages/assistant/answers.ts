@@ -264,7 +264,7 @@ function affairFollowUp(question: string) {
 
 function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?: ReturnType<typeof affairField>): string {
   const text = normalizeSearchText(question)
-  const detail = field === 'deadline' ? undefined : field ?? detailQuestion(text)
+  const detail = field === 'deadline' ? undefined : field ?? detailQuestion(text.replace('进图书馆', '进馆'))
   const specPattern = /a[0-6](?!\d)|双面|彩印|彩色|黑白/g
   const specs = [...new Set(text.match(specPattern) ?? [])]
   const sections = item.kind === 'affair' ? [] : item.content.sections ?? []
@@ -310,12 +310,9 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
   const facility = facilityEvidence(text, [item.content.summary, item.content.notes, ...sections.map(s => s.text)]
     .filter((s): s is string => Boolean(s?.trim())))
   if (facility !== undefined)
-    return facility || '这份资料没有明确说明你问的设施或服务，请向服务点核实。'
-  const asksWhen = /啥时|什么时候|几时|何时/.test(text)
+    return facility || `这份资料没有明确说明${/充电宝|移动电源/.test(text) ? '是否提供充电宝' : '你问的设施或服务'}，请向服务点核实。`
   const asksServiceHours = /几点|时间|开门|关门|营业|开放/.test(text)
-    || (item.kind === 'service' && !transport && asksWhen
-      && (/开饭|供餐|开馆|闭馆|[开关][呀啊呢吗？?。！!]*$/.test(text)
-        || (item.content.category === 'express' && /取件|取快递|拿快递|取包裹/.test(text))))
+    || (item.kind === 'service' && !transport && /几时|何时|啥时|什么时候|打烊|收[摊档]|[开关][馆店]|开不开|闭馆|开着|[早午晚][餐饭][呢啊呀吗没?？]*$|开饭|供餐|有饭|能进|能去|还能买/.test(text))
   const days = weekendDays(text)
   if (days.length && (asksServiceHours || /时段|开不开|开吗|开到|供餐|吃.*饭/.test(text)))
     return weekendAnswer(item, days)
@@ -323,10 +320,16 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
     return detailAnswer(item, detail)
   if (item.kind === 'service' && asksServiceHours) {
     const hours = item.content.openingHours
-    const special = /节假日|假期|工作日/.exec(text)?.[0]
-    if (special && !schedulePassage(item)?.includes(special))
-      return `${item.content.name}的资料没有单列${special}开放时段，请向服务方核实。`
-    return schedulePassage(item) || (hours?.length ? hours.map(rule => `${weekdayLabel(rule.weekdays)}：${periodLabel(rule)}`).join('\n') : '资料暂未给出开放时段。')
+    const special = /节假日|假期|工作日|放假/.exec(text)?.[0]
+    const schedule = schedulePassage(item)
+    const missing = special && !schedule?.includes(special) ? `资料没有单列${special}时段，请核实。\n` : ''
+    const note = /现在|还[有开能]|[今明][晚天早]|[点时]半|一刻/.test(text) ? `\n${item.content.notes?.match(/[^。\n]*(?:供应以现场|浮动)[^。\n]*。?/)?.[0] ?? '登记时段仅供参考，以现场实际为准。'}` : ''
+    const meals = text.match(/[早午晚][餐饭]/g)
+    const rows = schedule?.split('\n')
+    // Only split a plain list of meals. Keep exceptions and multi-meal requests together.
+    const period = meals?.length === 1 && rows?.every(line => /^[早午晚]餐/.test(line)) && rows.find(line => line[0] === meals[0]![0])
+    const listed = period || schedule || hours?.map(rule => `${weekdayLabel(rule.weekdays)}：${periodLabel(rule)}`).join('\n')
+    return missing + (listed || '资料暂未给出开放时段。') + note + (text.includes('买') ? '库存未核实。' : '')
   }
   const sectionsRanked = rankSections(text, sections)
   const boarding = transport && boardingDirections(text, sectionsRanked)
@@ -393,18 +396,17 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     if (lines.length > 1)
       return { text: '你想先核对哪条线路？请告诉我准备乘坐的线路号。', sources: [] }
     const line = lines[0]
-    const capability = !line && serviceCapabilityAnswer(q, published, reference, previousSourceId, previousService)
+    if (!line && /[和跟比与].+哪[个家][先开关]/.test(q))
+      return { text: '想先查哪个服务点的时段？', sources: [] }
+    const capability = !line && !credential && serviceCapabilityAnswer(q, published, reference, previousSourceId, previousService)
     if (capability)
       return capability
-    if (previousSourceId && /^(?:那我?|我)?(?:今[早晚天]|明[早晚天]|今天晚上|明天晚上)?[一二两三四五六七八九十\d]{1,3}点(?:半|\d{1,2}分?)?(?:左右)?(?:过去|去|到那[儿里]?)?还?(?:能吃上饭?|吃得上饭?|有饭|供餐|开饭)[吗么呀啊呢?。!]*$/u.test(q)) {
-      const item = byId.get(previousSourceId)
-      const source = item?.kind === 'service' && item.content.category === 'dining' && reference(item)
-      if (item && source)
-        return { text: sourceAnswer(item, '供餐时间', now), sources: [source] }
-    }
-    const followup = !line && contextualQuestion(q)
+    const previous = previousSourceId ? byId.get(previousSourceId) : undefined
+    const meal = previous?.kind === 'service' && previous.content.category === 'dining'
+      && /^(?:那我?|我)?(?:[今明][早晚天]|[今明]天晚上)?[一二两三四五六七八九十\d]{1,3}点(?:半|\d{1,2}分?)?(?:左右)?(?:过去|去|到那[儿里]?)?还?(?:能吃上饭?|吃得上饭?|有饭|供餐|开饭|来得及)[吗么呀啊呢?。!]*$/u.test(q)
+    const followup = !line && (meal ? 'hours' : contextualQuestion(q))
     if (followup) {
-      const item = previousSourceId ? byId.get(previousSourceId) : undefined
+      const item = previous
       const source = item && reference(item)
       if (previousSourceId && !source && followup !== 'arrival')
         return { text: '刚才的资料已无法核对，请重新查询当前的服务点。', sources: [] }
@@ -422,7 +424,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
         return { text: '你想查哪个地点的开放时间？请告诉我地点名称，重名时也请注明校区。', sources: [] }
       return { text: weekendAnswer(item, weekendDays(q)), sources: [source] }
     }
-    const boarding = boardingAnswer(question, published, reference, now, previousSourceId ? byId.get(previousSourceId) : undefined, previousQuestion, previousTrip)
+    const boarding = boardingAnswer(question, published, reference, now, previous, previousQuestion, previousTrip)
     if (boarding)
       return boarding
     // A directory hit may mention the same gate, landmark, or destination.
@@ -460,8 +462,10 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
         }
       }
       const subjects = q.replace(/请问|本学期|现在|请帮我|今天|支持|可以|在哪儿|在哪里|在哪|还能|有没有|怎么|如何|报名吗|[吗？?，,。]/g, ' ').split(/\s+/)
-      for (const word of subjects.filter(t => t.length >= 2)) terms.add(word)
+      for (const word of subjects.filter(t => t.length >= 2 && !/^(?:学校|校园)$/.test(t))) terms.add(word)
       for (const item of published) {
+        if (item.kind === 'service' && item.content.category === 'express' && /快递/.test(q) && q.includes(item.content.name.replace(/校园|驿站/g, '')))
+          terms.add(item.content.name)
         const names = [materialTitle(item), ...(item.content.aliases ?? [])]
         for (const name of names) {
           const term = normalizeSearchText(name)
@@ -523,7 +527,8 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
       return { text: `${first.resourceId ? '已找到这条学习资源，可以点开核对来源和适用章节。' : `${first.title}的辅助学习资料可从下方课程目录打开。`}${pending ? '资料仍待核实，请留意来源。' : first.resourceId ? '' : '可在目录里查看来源和适用章节。'}`, sources }
     }
     const item = byId.get(first.sourceId)
-    return { text: item ? sourceAnswer(item, question, now) : first.snippet, sources }
+    const changeVenue = item?.kind === 'service' && item.content.category !== 'transport' && previousQuestion && /呢[?。]*$/.test(q) && /几点|几时|打烊|营业|闭馆|[开关]门/.test(previousQuestion)
+    return { text: item ? sourceAnswer(item, changeVenue ? `${q}开放时间` : question, now) : first.snippet, sources }
   }
 }
 

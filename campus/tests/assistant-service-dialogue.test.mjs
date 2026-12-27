@@ -123,3 +123,110 @@ test('未指明、重名、撤回与修订不能从别处补出时段', () => {
   assert.doesNotMatch(revised('节假日呢', now, prior).text, /22:00/)
   assert.deepEqual(ids(ask('新教学楼几点关门？', now, prior)), [])
 })
+
+test('保管和代取各自核对凭据，记得地点但不沿用上轮事项', () => {
+  const first = '京东快递最晚几点取件？'
+  const prior = ask(first, now)
+  assert.deepEqual(ids(prior), [express.id])
+  assert.match(prior.text, /19:30/)
+  let previous = followUpContext(first, prior)
+  for (const [q, topic] of [
+    ['我能叫室友顺手拿回去吗', /代领/],
+    ['最多能存几天', /保管/],
+    ['那过期保管要收费吗', /保管.*费/],
+    ['能提前约吗', /预约/],
+    ['下午呢', /15:00/],
+  ]) {
+    assert.equal(isCampusQuestion(q, previous), true, q)
+    const result = ask(q, now, previous)
+    assert.deepEqual(ids(result), [express.id], q)
+    assert.match(result.text, topic, q)
+    if (q !== '下午呢')
+      assert.doesNotMatch(result.text, /09:30|查询取件/, q)
+    previous = followUpContext(q, result)
+  }
+  const other = ask('我想替舍友拿快递，要带什么材料', now)
+  assert.match(other.text, /代领.*材料/)
+})
+
+test('服务点的其他规则、邻铺说明不能推出保管、优惠和支付结论', () => {
+  const coffee = services.find(row => row.id.endsWith('campus-coffee'))
+  const revised = (row, notes) => ({ ...row, revision: 2, content: { ...row.content, notes } })
+  const read = createCampusTurnAnswerer([
+    revised(express, '仅本人领取，禁止代取。包裹保管三天，逾期退回。'),
+    revised(coffee, '自带杯仅限周三优惠一元。隔壁面包店可扫码支付。'),
+    revised(tea, '会员优惠限工作日。'),
+  ])
+  for (const [q, expected] of [
+    ['京东快递最多存多久', /保管三天.*退回/],
+    ['驿站可以让同学取吗', /禁止代取/],
+    ['咖啡自带杯打折不', /仅限周三优惠一元/],
+    ['在咖啡店用扫码支付行吗', /没有写明.*扫码/],
+    ['益禾堂用自己的杯子打折吗', /没有写明.*自带杯.*优惠/],
+  ]) {
+    const answer = read(q, now)
+    assert.match(answer.text, expected, q)
+    assert.doesNotMatch(answer.text, /面包店|会员优惠/, q)
+  }
+})
+
+test('切换营业时段和商家时，支付不覆盖凭证、预约、供餐、打烊或公交', () => {
+  let previous
+  for (const [q, row, expected] of [
+    ['奶茶店接受现金吗', tea, /没有写明.*现金/],
+    ['刷校园卡行吗', tea, /没有写明.*校园卡/],
+    ['打烊是啥时候', tea, /21:30/],
+    ['放假呢', tea, /节假日.*20:30/],
+    ['图书馆可以刷校园卡进馆吗', library, /校园卡进馆/],
+    ['现在能进吗', library, /22:00[\s\S]*(?:实际|实时|当日)/],
+    ['食堂午饭供到啥时候', dining, /13:00/],
+    ['晚饭呢', dining, /16:30/],
+    ['可以刷脸付钱吗', dining, /没有写明.*刷脸/],
+  ]) {
+    assert.equal(isCampusQuestion(q, previous), true, q)
+    const result = ask(q, now, previous)
+    assert.deepEqual(ids(result), [row.id], q)
+    assert.match(result.text, expected, q)
+    previous = followUpContext(q, result)
+  }
+  for (const q of ['公交车可以刷脸付款吗', '907路能刷卡吗']) {
+    const bus = ask(q, now, previous)
+    assert.ok(!ids(bus).includes(dining.id), q)
+    assert.doesNotMatch(bus.text, /食堂/, q)
+  }
+})
+
+test('问时段后换地点只延续事项，未登记的品牌和新主题不借用上一家', () => {
+  const first = '图书馆几点关门？'
+  const context = followUpContext(first, ask(first, now))
+  const q = '那京东快递站呢'
+  assert.equal(isCampusQuestion(q, context), true)
+  const station = ask(q, now, context)
+  assert.deepEqual(ids(station), [express.id])
+  assert.match(station.text, /19:30/)
+  const previous = followUpContext(q, station)
+  for (const next of ['北辰驿站几点开门', '换成星原快递能代领吗', '校外骑手能送外卖到学校门口吗', '学校有没有校园卡挂失说明']) {
+    const response = ask(next, now, previous)
+    assert.deepEqual(ids(response), [], next)
+    assert.doesNotMatch(response.text, /13:00|19:30|京东|食堂/, next)
+  }
+  for (const next of ['我在驿站能取件吗', '学校驿站几点开门', '京东驿站下午几时营业', '那周末能不能取件']) {
+    assert.deepEqual(ids(ask(next, now, previous)), [express.id], next)
+  }
+})
+
+test('当日营业或库存不能仅凭门店的通常时段推断', () => {
+  const shop = services.find(row => row.id.endsWith('jd-shop'))
+  const result = ask('学校小卖部晚上十点还能买到东西吗', now)
+  assert.deepEqual(ids(result), [shop.id])
+  assert.match(result.text, /22:00–22:30/)
+  assert.match(result.text, /浮动|当天/)
+  assert.match(result.text, /库存|有货|在售/)
+  const missed = ask('食堂七点一刻再去还有晚饭没', now)
+  assert.match(missed.text, /19:00/)
+  assert.match(missed.text, /现场/)
+  const combined = ask('食堂的午餐和晚餐都几点开始？', now)
+  assert.match(combined.text, /11:00[\s\S]*16:30/)
+  const revised = { ...dining, content: { ...dining.content, openingText: '午餐 11:15–12:15\n周日暂停供餐' } }
+  assert.match(createCampusTurnAnswerer([revised])('食堂午饭几点开始', now).text, /周日暂停供餐/)
+})

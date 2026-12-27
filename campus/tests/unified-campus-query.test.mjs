@@ -300,6 +300,42 @@ async function floatQuestion(f, question) {
   assert.equal(f.navigation.length, 0, '浮窗直接回答，等待打开来源或明确展开')
   return { home, widget, page, shellKey: homeShell.key }
 }
+for (const entry of ['查校园', '助手', '浮窗']) {
+  test(`${entry}连续提问能换地点和事项，最后打开当前服务原件`, async (t) => {
+    const f = fixture(t)
+    const steps = [
+      ['京东快递下午几点能取', /15:00/],
+      ['我能叫室友顺手拿吗', /没有写明.*代领/],
+      ['那能放几天', /没有写明.*保管/],
+      ['奶茶店几点打烊', /21:30/],
+      ['周日呢', /没有单列.*周日/],
+      ['那咖啡店能带自己的杯子打折吗', /没有写明.*自带杯优惠/],
+    ]
+    const page = entry === '浮窗'
+      ? (await floatQuestion(f, steps[0][0])).page
+      : entry === '查校园' ? f.mount(queryPage, await magnifier(f)) : f.mount(assistantPage)
+    if (entry !== '浮窗') {
+      await page.hooks.onShow()
+      await settle()
+    }
+    for (const [i, [q, expected]] of steps.entries()) {
+      if (i || entry !== '浮窗')
+        await enter(page, q)
+      const nodes = await page.nodes()
+      const body = nodes.findLast(node => node.props?.class === (entry === '浮窗' ? 'compact-answer' : 'body'))
+      assert.ok(body, q)
+      assert.match(label(body), expected, q)
+    }
+    const link = await sourceLink(page, '校园咖啡店')
+    assert.ok(link)
+    await link.props.onClick()
+    await settle()
+    const target = f.navigation.at(-1)
+    assert.equal(target.pathname, '/pages/services/detail')
+    assert.equal(target.searchParams.get('id'), 'material_initial_campus-coffee')
+  })
+}
+
 for (const question of ['907', '去高铁站在哪等车']) {
   test(`首页放大镜提交「${question}」，打开同一条 907 校园资料，返回后不重跳`, async (t) => {
     const f = fixture(t)
