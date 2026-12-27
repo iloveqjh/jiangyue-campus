@@ -44,9 +44,9 @@ function text(node) {
   return descendants(node).map(child => child.type !== Comment && typeof child.children === 'string' ? child.children.trim() : '').join('')
 }
 
-function fixture(t, page = 'profile') {
+function fixture(t, page = 'profile', mode = 'local') {
   setActivePinia(createPinia())
-  globalThis.__campusTestCommunityRepository = createLocalCommunityRepository()
+  globalThis.__campusTestCommunityRepository = { ...createLocalCommunityRepository(), mode }
   globalThis.__campusTestHooks = {}
   const routes = []
   globalThis.uni = { getStorageSync: () => '', navigateTo: ({ url }) => routes.push(url) }
@@ -211,3 +211,26 @@ test('从我的编辑资料，换号清空草稿后可原地重新读取，旧�
   assert.equal(profile.form.nickname, '合成乙')
   assert.equal(profile.fieldsDisabled, false)
 })
+
+for (const mode of ['local', 'cloud']) {
+  test(`填写社区资料前就能分清头像昵称的展示范围与学生认证 · ${mode}`, async (t) => {
+    const { profile, renderedNodes } = fixture(t, 'edit', mode)
+    for (const entry of ['required', 'setup', 'edit']) {
+      profile.required = entry === 'required'
+      profile.setup = entry === 'setup'
+      const nodes = await renderedNodes()
+      const picker = nodes.findIndex(node => node.type === 'button' && node.props?.class === 'avatar-action')
+      assert.ok(picker > 0)
+      const before = nodes.slice(0, picker).map(node => node.props?.description ?? (node.type === 'text' ? text(node) : '')).join('')
+      if (mode === 'local') {
+        assert.match(before, /本机演示.*这台设备/, entry)
+        assert.doesNotMatch(before, /公开|校园帖子/)
+      }
+      else {
+        assert.match(before, /头像和昵称.*帖子.*评论/, entry)
+        assert.doesNotMatch(before, /本机演示|仅存本机/)
+      }
+      assert.match(text(nodes[0]), /不代表学校认证.*课表/)
+    }
+  })
+}

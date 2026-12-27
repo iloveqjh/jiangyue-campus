@@ -41,9 +41,9 @@ const fieldsDisabled = computed(() => initializing.value || !profileRead.value |
 const avatarBusy = computed(() => saving.value || avatarPreparing.value || avatarPicking.value)
 const canChooseAvatar = computed(() => !fieldsDisabled.value && !avatarBusy.value && !nativeSetupUnavailable.value
   && store.accountState === 'active' && !store.ownDataBusy && (store.backendMode === 'local' || !!avatarCapability.value))
-const headerDescription = nativeAvatar && nativeNickname
-  ? '发帖或评论前，请选择微信头像和昵称。保存后可以自行更换。'
-  : '发帖或评论前，请先设置公开头像和昵称。'
+const profileScope = store.backendMode === 'local'
+  ? '本机演示。资料只保存在这台设备上，不会发给其他同学。'
+  : '头像和昵称会显示在校园帖子和评论旁，请只填写愿意公开的信息。'
 let visible = true
 let viewRevision = 0
 let loadRequest = 0
@@ -342,8 +342,9 @@ async function save(event?: { detail?: { value?: { nickname?: string } } }) {
 
 <template>
   <view class="edit-page">
-    <CampusHeader v-if="required || setup" title="完善头像和昵称" :description="required ? headerDescription : undefined" />
+    <CampusHeader v-if="required || setup" title="完善头像和昵称" :description="profileScope" />
     <form class="form-body" @submit="save">
+      <text v-if="!required && !setup" class="privacy-note scope-note">{{ profileScope }}</text>
       <view class="identity-preview">
         <view class="avatar" aria-hidden="true">
           <image v-if="avatarSource && !avatarImageFailed" :src="avatarSource" class="avatar-image" mode="aspectFill" @error="avatarImageFailed = true" />
@@ -394,7 +395,7 @@ async function save(event?: { detail?: { value?: { nickname?: string } } }) {
           <text class="label">班级 <text class="optional">选填</text></text><input v-model="form.className" class="ny-field" :disabled="fieldsDisabled" :maxlength="40" placeholder="填写班级" aria-label="班级，选填">
         </view>
       </view>
-      <text class="privacy-note">{{ required ? '头像和昵称会展示在校园帖子与评论旁。' : '头像和昵称会展示在帖子与评论旁。仅填写愿意公开的信息，不代表学校认证。' }}</text>
+      <text class="privacy-note">社区资料不代表学校认证，也不会更改你的课表。</text>
       <button class="ny-button" :disabled="avatarBusy || fieldsDisabled || nativeSetupUnavailable" form-type="submit">
         {{ initializing ? '正在读取资料…' : saving ? '正在保存…' : '保存资料' }}
       </button>
@@ -428,6 +429,7 @@ async function save(event?: { detail?: { value?: { nickname?: string } } }) {
 .field-note { display: block; margin-top: 10rpx; }
 .field-error { display: block; margin-top: 12rpx; color: var(--ny-danger); font-size: 24rpx; }
 .privacy-note { display: block; margin: 16px 0; color: var(--ny-ink-secondary); font-size: 13px; line-height: 1.6; }
+.scope-note { margin-top: 0; }
 .error-note { margin-top: 24rpx; color: var(--ny-danger); font-size: 25rpx; }
 .error-note button { margin-top: 20rpx; }
 </style>
