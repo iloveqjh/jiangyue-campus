@@ -94,3 +94,123 @@ test('从失物频道发布后打开原帖，再从我的任务找任务；未�
   publisher.hooks.onShow()
   assert.equal(publisher.vm.draftChannel.value, 'task')
 })
+
+function courseDraft(t) {
+  const records = new Map()
+  const choices = []
+  const prompts = []
+  const storage = key => JSON.parse(JSON.stringify(records.get(key) ?? ''))
+  globalThis.uni = {
+    getStorageSync: storage,
+    setStorageSync: (key, value) => records.set(key, JSON.parse(JSON.stringify(value))),
+    removeStorageSync: key => records.delete(key),
+    showToast() {},
+    showModal(options) {
+      prompts.push(options)
+      return new Promise(resolve => choices.push(confirm => resolve({ confirm, cancel: !confirm })))
+    },
+  }
+  globalThis.__campusTestCommunityRepository = createLocalCommunityRepository()
+  setActivePinia(createPinia())
+  const store = useCommunityStore()
+  function editor(context) {
+    const props = reactive({ context, availableContexts: [], contextSelectable: true })
+    const hooks = {}
+    globalThis.__campusTestHooks = hooks
+    const scope = effectScope()
+    const vm = scope.run(() => Composer.setup(props, {
+      expose() {},
+      emit(event) {
+        if (event === 'contextConsumed')
+          props.context = undefined
+      },
+    }))
+    t.after(() => scope.stop())
+    return { vm, props, hooks, stop: () => scope.stop(), saved: () => storage(vm.draftStorageKey.value) }
+  }
+  return { store, editor, choices, prompts }
+}
+
+const firstCourse = { type: 'course', id: 'course:甲', title: '课程甲' }
+const otherCourse = { type: 'course', id: 'course:乙', title: '课程乙' }
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('只有图片的草稿也需询问，确认期间已修改的内容不被重新关联', async (t) => {
+  const { store, editor, choices, prompts } = courseDraft(t)
+  await store.initialize()
+  const tab = editor(firstCourse)
+  await settle()
+  tab.vm.form.mediaAssetIds = ['synthetic-image']
+  const draft = tab.saved()
+  tab.props.context = otherCourse
+  await settle()
+  assert.equal(prompts.length, 1)
+  assert.deepEqual(tab.saved(), draft)
+  tab.vm.form.content = '另写的说明'
+  choices.shift()(true)
+  await settle()
+  assert.deepEqual(tab.saved().input.context, firstCourse)
+  assert.deepEqual(tab.saved().input.mediaAssetIds, ['synthetic-image'])
+  assert.equal(tab.saved().input.content, '另写的说明')
+})
+
+test('从另一门课进入发布时，先保护原关联和请求号，只有确认后才改动', async (t) => {
+  const { store, editor, choices, prompts } = courseDraft(t)
+  await store.initialize()
+  const tab = editor(firstCourse)
+  await settle()
+  tab.vm.form.content = '甲课要用哪个版本？'
+  const draft = tab.saved()
+  assert.deepEqual(draft.input.context, firstCourse)
+  tab.props.context = { ...firstCourse }
+  await settle()
+  assert.equal(prompts.length, 0)
+  tab.props.context = { ...otherCourse }
+  await settle()
+  assert.deepEqual(tab.saved(), draft)
+  assert.match(prompts[0].content, /课程甲.*课程乙/)
+  choices.shift()(false)
+  await settle()
+  assert.deepEqual(tab.saved(), draft)
+  tab.props.context = { ...otherCourse }
+  await settle()
+  choices.shift()(true)
+  await settle()
+  const changed = tab.saved()
+  assert.deepEqual(changed.input.context, otherCourse)
+  assert.equal(changed.input.content, draft.input.content)
+  assert.notEqual(changed.requestId, draft.requestId)
+  assert.equal((await globalThis.__campusTestCommunityRepository.listPosts()).items.length, 0)
+})
+
+test('冷开发布先读无关联草稿，离开后迟到的换课确认不改正文或归属', async (t) => {
+  const { store, editor, choices, prompts } = courseDraft(t)
+  await store.initialize()
+  const first = editor()
+  first.vm.form.content = '这份尚未发布的笔记不属于课程讨论'
+  const original = first.saved()
+  first.stop()
+  const reopened = editor(otherCourse)
+  await settle()
+  assert.deepEqual(reopened.saved(), original)
+  assert.equal(reopened.vm.selectedContext.value, undefined)
+  assert.match(prompts[0].content, /课程乙/)
+  reopened.hooks.onHide()
+  choices.shift()(true)
+  await settle()
+  assert.deepEqual(reopened.saved(), original)
+  assert.equal(reopened.vm.selectedContext.value, undefined)
+})
+
+test('课程入口先等当前身份的草稿读取，手动取消关联后不反复套用来源', async (t) => {
+  const { store, editor, prompts } = courseDraft(t)
+  const tab = editor(firstCourse)
+  await store.initialize()
+  await settle()
+  assert.equal(tab.vm.selectedContext.value?.id, firstCourse.id)
+  tab.vm.form.content = '复习建议'
+  tab.vm.removeContext()
+  await settle()
+  assert.equal(tab.saved().input.context, undefined)
+  assert.equal(prompts.length, 0)
+})

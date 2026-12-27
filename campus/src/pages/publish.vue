@@ -42,8 +42,9 @@ function clearPublishedDraft() {
 <template>
   <CommunityComposer
     ref="composer"
-    v-model:context="draftContext" :draft-channel="draftChannel"
+    :context="draftContext" :draft-channel="draftChannel"
     :available-contexts="availableContexts" context-selectable
+    @context-consumed="draftContext = undefined"
     @published="clearPublishedDraft"
   />
 </template>

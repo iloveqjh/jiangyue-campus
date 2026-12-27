@@ -33,11 +33,8 @@ const props = withDefaults(defineProps<{
   contextSelectable: false,
 })
 const emit = defineEmits<{
-  'update:context': [
-        context: CampusContext | undefined,
-  ]
-  'published': [
-  ]
+  contextConsumed: []
+  published: []
 }>()
 const draftStorageKey = ref('')
 const draftStorageIssue = ref('')
@@ -63,21 +60,8 @@ const reviewLoading = ref(false)
 const reviewError = ref('')
 const reviewedPost = ref<CommunityPost>()
 const availableTypes = computed(() => props.postId ? POST_TYPES.filter(item => item.value === existing?.type) : POST_TYPES)
-const editContext = ref<CampusContext | undefined>(existing?.context ? { ...existing.context } : undefined)
-const restoredContext = ref<CampusContext>()
+const selectedContext = ref<CampusContext | undefined>(existing?.context ? { ...existing.context } : undefined)
 const contextPickerOpen = ref(false)
-const selectedContext = computed<CampusContext | undefined>({
-  get: () => props.postId ? editContext.value : normalizeCampusContext(props.context) ?? restoredContext.value,
-  set: (value) => {
-    if (props.postId) {
-      editContext.value = value
-    }
-    else {
-      restoredContext.value = value
-      emit('update:context', value)
-    }
-  },
-})
 const form = reactive<PostInput>({
   type: existing?.type ?? activeDraftChannel.value ?? 'dynamic',
   content: existing?.content ?? '',
@@ -262,7 +246,7 @@ function resetDraftForm(channel?: PostType) {
     delete form.mediaAssetIds
     delete form.storeId
     retainedMediaIds.value = []
-    restoredContext.value = undefined
+    selectedContext.value = undefined
     recoveredDraft = undefined
     persistedDraft = undefined
     pendingMediaRequestId.value = ''
@@ -385,6 +369,37 @@ watch([() => ({ ...form }), () => selectedContext.value], () => {
   retainDraft({ ...form, context: selectedContext.value })
 }, { flush: 'sync' })
 watch(currentDraftStorageKey, restoreDraft, { immediate: true, flush: 'sync' })
+
+// A course link is a one-time request. Read the owner's draft first, including
+// when this tab is cached and its channel and course change together.
+watch([() => props.context, draftStorageBlocked], async ([incoming, blocked]) => {
+  if (!incoming || blocked || props.postId)
+    return
+  emit('contextConsumed')
+  const course = normalizeCampusContext(incoming)
+  const original = selectedContext.value
+  if (!course || original?.id === course.id || props.draftChannel !== activeDraftChannel.value || store.submitting || preparingMedia.value)
+    return
+  if (form.content.trim() || form.mediaAssetIds?.length || form.storeId || form.location || form.eventTime || form.reward || form.deadline) {
+    const scope = mediaScope.value
+    const revision = viewRevision
+    const before = postDraftFingerprint({ ...form, context: original })
+    const choice = await uni.showModal({
+      title: '更改草稿关联？',
+      content: `这份草稿${original ? `已关联「${original.title}」` : '还未关联课程'}。要关联到「${course.title}」吗？正文和图片会保留。`,
+      cancelText: '保留原稿',
+      confirmText: '更改关联',
+    }).catch(() => {
+      if (isViewCurrent(revision, scope))
+        uni.showToast({ title: '原稿已保留，可在关联课程中更改', icon: 'none' })
+    })
+    if (!choice?.confirm || !isViewCurrent(revision, scope) || store.submitting || preparingMedia.value
+      || before !== postDraftFingerprint({ ...form, context: selectedContext.value })) {
+      return
+    }
+  }
+  selectedContext.value = course
+}, { flush: 'post', immediate: true })
 if (!props.postId)
   readLegacyDraft()
 function ownsStoredPhotoDraft(requestId: string) {
