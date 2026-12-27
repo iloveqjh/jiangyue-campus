@@ -1066,7 +1066,7 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
     "mode": "本地",
     "entry": "助手 → 查询或提问 → 来源，或助手动作",
     "step": "问 907 候车点、票价和返程，打开原资料再返回。换问图书馆，追问周末和预约。试慢加载、连点和通知草稿。",
-    "expect": "候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
+    "expect": "候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，资料改版后旧轮提示重问，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
     "code": [
       {
         "name": "index.vue",
@@ -1113,6 +1113,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "assistant-service-dialogue.test.mjs",
         "path": "campus/tests/assistant-service-dialogue.test.mjs"
+      },
+      {
+        "name": "assistant-material-sources.test.mjs",
+        "path": "campus/tests/assistant-material-sources.test.mjs"
       },
       {
         "name": "assistant-source-selection.test.mjs",

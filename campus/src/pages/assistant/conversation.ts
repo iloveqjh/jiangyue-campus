@@ -20,7 +20,7 @@ interface ConversationTurn {
   context?: PreviousQuestion
   surface: 'full' | 'compact'
   reply?: AgentReply
-  shownIds?: string[]
+  shownSources?: { id: string, revision?: number }[]
   taskText?: string
 }
 
@@ -48,13 +48,15 @@ export const useAssistantConversation = defineStore('assistant-conversation', ()
   const current = shallowRef<ConversationTurn>()
   const earlier = shallowRef<ConversationTurn[]>([])
   const agentReply = shallowRef<AgentReply>()
+  const revisions = computed(() => new Map(materials.items.map(item => [item.id, item.revision])))
+  const revisionOf = (source: SearchResult) => source.type === 'course-resource' ? undefined : revisions.value.get(source.sourceId)
   const answerer = computed(() => createCampusTurnAnswerer(materials.items, kind => academicDestination(kind, academic, account), courseResourceCatalog.groups, liveCourseResourceLinks, courseResourceCatalog.status === 'unavailable'))
   let count = 0
 
   function start(question: string, context: PreviousQuestion | undefined, surface: ConversationTurn['surface'], displayed: SearchResult[]) {
     if (current.value) {
-      const shownIds = displayed.map(source => source.id)
-      earlier.value = [...earlier.value.slice(-5), { ...current.value, reply: agentReply.value, shownIds }]
+      const shownSources = displayed.map(source => ({ id: source.id, revision: revisionOf(source) }))
+      earlier.value = [...earlier.value.slice(-5), { ...current.value, reply: agentReply.value, shownSources }]
     }
     agentReply.value = undefined
     draft.value = ''
@@ -76,11 +78,11 @@ export const useAssistantConversation = defineStore('assistant-conversation', ()
       || answerer.value(turn?.question ?? '', now, turn?.context)
     // Recheck old citations against live data. A new match must never replace
     // a withdrawn card or lend its text to an earlier turn.
-    const ids = turn?.shownIds
-    if (!ids)
+    const shown = turn?.shownSources
+    if (!shown)
       return answer
-    const sources = answer.sources.filter(source => ids.includes(source.id))
-    if (sources.length !== ids.length || sources.length !== answer.sources.length)
+    const sources = answer.sources.filter(source => shown.some(entry => entry.id === source.id && entry.revision === revisionOf(source)))
+    if (sources.length !== shown.length || sources.length !== answer.sources.length)
       return { text: '资料有更新，请重新提问确认。', sources }
     return answer
   }

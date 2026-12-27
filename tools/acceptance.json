@@ -289,7 +289,7 @@
     "mode": "本地",
     "entry": "助手 → 查询或提问 → 来源，或助手动作",
     "step": "问 907 候车点、票价和返程，打开原资料再返回。换问图书馆，追问周末和预约。试慢加载、连点和通知草稿。",
-    "expect": "候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
+    "expect": "候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，资料改版后旧轮提示重问，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
     "code": [
       "src/pages/assistant/index.vue",
       "src/pages/assistant/turns.ts",
@@ -304,6 +304,7 @@
       "tests/assistant-request-scope.test.mjs",
       "tests/campus-boarding.test.mjs",
       "tests/assistant-service-dialogue.test.mjs",
+      "tests/assistant-material-sources.test.mjs",
       "tests/assistant-source-selection.test.mjs",
       "tests/assistant-cloud-reading.test.mjs",
       "scripts/evaluate-assistant-live.mjs",

@@ -73,6 +73,40 @@ test('JY-19 历史轮只保留当时展示且仍有效的来源，后续独立�
   assert.equal(view.earlier.value.length, 0)
 })
 
+test('同一资料更新修订号时，旧轮不能借用新的时段和原件，重新问则使用当前资料', async (context) => {
+  const item = {
+    id: 'reading-point',
+    applicableTo: '北区',
+    revision: 1,
+    state: 'published',
+    kind: 'service',
+    content: { id: 'reading-point', name: '青竹阅读室', category: 'study', summary: '开放时段', dataStatus: 'verified', openingText: '08:30–17:45' },
+  }
+  let items = [item]
+  globalThis.uni = { getStorageSync: () => '', setStorageSync() {} }
+  globalThis.__campusTestMaterialsRepository = {
+    mode: 'local',
+    workshop: true,
+    listPublished: async () => ({ items, hasMore: false }),
+  }
+  setActivePinia(createPinia())
+  const { view } = component(AssistantPage, context)
+  await view.ask('青竹阅读室几点关门？')
+  await view.ask('校历怎么打开？')
+  const historical = () => view.earlier.value[0].answer
+  assert.match(historical().text, /17:45/)
+  assert.equal(historical().sources[0]?.sourceId, item.id)
+  items = [{ ...item, revision: 2, content: { ...item.content, openingText: '10:15–16:20' } }]
+  await view.materials.refresh()
+  assert.match(historical().text, /更新|变化|重新/)
+  assert.doesNotMatch(historical().text, /17:45|16:20/)
+  assert.deepEqual(historical().sources, [])
+  await view.ask('青竹阅读室几点开门？')
+  assert.match(view.answer.value.text, /10:15/)
+  assert.equal(view.answer.value.sources[0]?.sourceId, item.id)
+  assert.deepEqual(historical().sources, [])
+})
+
 test('同名的简短来源按钮按适用区域区分，普通来源不重复标注', async () => {
   const { shortSourceTitle } = await import('../src/pages/assistant/conversation.ts')
   const east = { id: 'e', title: '拾光服务点', metadata: ['办事', '东区', '核对 2026-11-28'] }
