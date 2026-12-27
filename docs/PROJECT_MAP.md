@@ -323,13 +323,13 @@
 
 **本地**　助手 → 查询或提问 → 来源，或助手动作
 
-问 907 候车点、票价和返程，打开原资料再返回。试慢加载、连续点击和通知草稿。
+问 907 候车点、票价和返程，打开原资料再返回。换问图书馆，追问周末和预约。试慢加载、连点和通知草稿。
 
 **预期**　候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。
 
 **实现**　[index.vue](../campus/src/pages/assistant/index.vue) · [turns.ts](../campus/src/pages/assistant/turns.ts) · [campus-scope.ts](../campus/src/pages/assistant/campus-scope.ts) · [boarding.ts](../campus/src/pages/assistant/boarding.ts) · [campus-area.mjs](../campus/cloudfunctions/communityApi/lib/campus-area.mjs) · [agent.ts](../campus/src/pages/assistant/agent.ts) · [index.vue](../campus/src/pages/assistant-motion/index.vue) · [campus-agent.js](../campus/cloudfunctions/communityApi/lib/campus-agent.js)
 
-**复查**　[assistant-request-scope.test.mjs](../campus/tests/assistant-request-scope.test.mjs) · [campus-boarding.test.mjs](../campus/tests/campus-boarding.test.mjs) · [assistant-source-selection.test.mjs](../campus/tests/assistant-source-selection.test.mjs) · [assistant-cloud-reading.test.mjs](../campus/tests/assistant-cloud-reading.test.mjs) · [evaluate-assistant-live.mjs](../campus/scripts/evaluate-assistant-live.mjs) · [replay-local-answers.mjs](../tools/replay-local-answers.mjs)
+**复查**　[assistant-request-scope.test.mjs](../campus/tests/assistant-request-scope.test.mjs) · [campus-boarding.test.mjs](../campus/tests/campus-boarding.test.mjs) · [assistant-service-dialogue.test.mjs](../campus/tests/assistant-service-dialogue.test.mjs) · [assistant-source-selection.test.mjs](../campus/tests/assistant-source-selection.test.mjs) · [assistant-cloud-reading.test.mjs](../campus/tests/assistant-cloud-reading.test.mjs) · [evaluate-assistant-live.mjs](../campus/scripts/evaluate-assistant-live.mjs) · [replay-local-answers.mjs](../tools/replay-local-answers.mjs)
 
 **[问题记录](REVIEW.md)**　JY-18 · JY-01 · JY-19 · JY-20 · JY-03 · JY-10 · JY-11 · JY-12 · JY-16
 

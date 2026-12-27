@@ -4,7 +4,7 @@ import type { CampusAnswer } from './answers'
 import { normalizeSearchText } from '../../utils/campus-query'
 
 type Service = Extract<CampusMaterial, { kind: 'service' }>
-type Capability = 'print' | 'order' | 'delivery'
+type Capability = 'print' | 'order' | 'delivery' | 'payment' | 'reservation'
 
 // Carry the question and selected record, never an answer or a copied passage.
 export interface ServiceContext {
@@ -16,6 +16,9 @@ export interface ServiceContext {
 const printing = /打印|复印|文印|彩印|黑白印|印(?:[下点图]|出来)|[打印][一二两三四五六七八九十几\d]*[份张页]|打(?:图|作业|材料)|a[0-6](?!\d)|双面印/i
 const delivery = /配送|外卖|送餐|送饭|送[到至进上来不]|给.{0,6}送|往.{0,8}送|[饭菜餐].{0,6}送|送.{0,8}(?:宿舍|寝室|楼下|楼上|门口|生活区)|送一[趟份]/
 const ordering = /点[餐单]|点[好饭菜]|订[餐饭]|预订|预定|下单|订一份|点一?份[饭菜餐]/
+const payment = /支付(?!宝)|付[款钱]|(?:手机|微信|支付宝|扫码|现金|刷卡).{0,3}(?:付|结[账帐]|买单)|[刷收]微信(?!号|小程序|公众号|通知|登录)|[用刷收]支付宝|[刷插]卡|用微信[嘛吗么？?呀啊]*$/
+const reservation = /预约|预?[订定]座|占座/
+const changePayment = /^(?:那么?|换成|用)?(?:微信|支付宝|现金|刷卡|校园卡|手机|扫码)(?:呢|行吗|可以吗|能用吗|行不行)[？?。]*$/
 const express = /驿站|快递[点站]|取件(?:点|处|柜台|的?地[儿方])|[取拿领]快递|[取拿领](?:个|完)?(?:包裹|快递)|[取拿]件/
 const canteen = /食堂|餐厅|档口|饭堂|打饭(?:窗口|的?地方)/
 const referenceWords = /那[里儿边家个]|这[里儿边家个]|他们|他家|刚[才刚]|顺[便带]|一[起块]|也[能可]|顺路|取件时/
@@ -34,6 +37,10 @@ function capabilityText(value: string) {
 function recognize(q: string): Capability | undefined {
   if (printing.test(q))
     return 'print'
+  if (reservation.test(q))
+    return 'reservation'
+  if (payment.test(q))
+    return 'payment'
   if (delivery.test(q))
     return 'delivery'
   if (ordering.test(q))
@@ -46,7 +53,7 @@ function candidates(q: string, rows: Service[]) {
     row,
     length: Math.max(0, ...[row.content.name, ...(row.content.aliases ?? [])]
       .map(capabilityText)
-      .filter(name => name.length >= 2 && (express.test(name) || canteen.test(name) || name === capabilityText(row.content.name)) && q.includes(name))
+      .filter(name => name.length >= 2 && !/^(?:早餐|午餐|晚餐|吃饭|购物|打印|文印|复印)$/.test(name) && q.includes(name))
       .map(name => name.length)),
   }))
   const best = Math.max(0, ...named.map(match => match.length))
@@ -59,8 +66,8 @@ function candidates(q: string, rows: Service[]) {
   return []
 }
 
-function relevantEvidence(row: Service, capability: Capability) {
-  const match = capability === 'print' ? /打印|复印|文印|彩印|印制|印刷/ : capability === 'delivery' ? delivery : ordering
+function relevantEvidence(row: Service, capability: Capability, specific?: RegExp) {
+  const match = { print: /打印|复印|文印|彩印|印制|印刷/, delivery, order: ordering, payment, reservation }[capability]
   const { summary, notes, sections = [] } = row.content
   // A direction to a neighbouring business cannot establish this provider's services.
   const anotherProvider = /(?:隔壁|对面|旁边|附近|校外|其他|别家|另一家)(?:的|有家|有)?[^，。；\n]{0,8}(?:店|铺|商家|餐厅|食堂|窗口|档口|平台|驿站)/
@@ -74,7 +81,8 @@ function relevantEvidence(row: Service, capability: Capability) {
       }
       if (part)
         passages.push(part)
-      part = match.test(sentence) && !anotherProvider.test(sentence) ? sentence : ''
+      const subject = capability === 'payment' ? sentence.split(/[，,]/).find(clause => match.test(clause)) : sentence
+      part = subject && match.test(subject) && !anotherProvider.test(subject) ? sentence : ''
     }
     if (part)
       passages.push(part)
@@ -83,7 +91,7 @@ function relevantEvidence(row: Service, capability: Capability) {
     if ((match.test(section.title) || match.test(section.text)) && !anotherProvider.test(`${section.title}${section.text}`))
       passages.push(section.text)
   }
-  return [...new Set(passages.map(s => s.trim()).filter(Boolean))]
+  return [...new Set(passages.map(s => s.trim()).filter(s => s && (!specific || specific.test(s))))]
 }
 
 function explain(row: Service, q: string, context: ServiceContext): string {
@@ -91,12 +99,22 @@ function explain(row: Service, q: string, context: ServiceContext): string {
   const label = row.content.name
   const next = row.content.phone
     ? `可拨打资料登记的电话 ${row.content.phone}，向${label}确认后再去。`
-    : `可以向${capability === 'print' ? '服务点工作人员' : '食堂档口'}确认。`
+    : `可以向${canteen.test(label) && capability !== 'print' ? '食堂档口' : '服务点工作人员'}确认。`
   if (row.content.dataStatus === 'pending' || row.content.dataStatus === 'demo')
     return `${label}的这份资料${row.content.dataStatus === 'pending' ? '仍待核实' : '为演示资料'}，请先向现场工作人员核实。`
   if (askContact.test(q))
     return row.content.phone ? `${label}的联系电话是 ${row.content.phone}。可以直接询问这项服务。` : `${label}的资料没有登记联系电话。${next}`
-  const evidence = relevantEvidence(row, capability)
+  const focus = capability === 'payment'
+    ? /支付宝|微信|现金|刷卡|校园卡|手机|扫码/.exec(subject.replace(/(?:没带|忘带|没有)校园卡/g, ''))?.[0]
+    : capability === 'reservation' ? /借书|座位|研讨室|入馆/.exec(subject)?.[0] : undefined
+  const specific = focus === '手机' ? /手机|微信|支付宝|扫码/ : focus && new RegExp(focus)
+  const evidence = relevantEvidence(row, capability, specific || undefined)
+  if (capability === 'payment' || capability === 'reservation') {
+    if (evidence.length)
+      return `${label}的资料写道：“${evidence.join('”\n“')}”`
+    const request = capability === 'payment' ? `${focus ?? '这种方式'}支付` : `${focus ?? ''}预约要求`
+    return `${label}的现有资料没有写明${request}。${next}`
+  }
   const specs = [...new Set(subject.match(printSpecs) ?? [])]
   const wantsDorm = /宿舍|寝室|公寓|宿楼|楼[上下]|门口/.test(subject)
   const shipment = row.content.category === 'express' ? '送件' : '送餐'
@@ -128,6 +146,8 @@ function explain(row: Service, q: string, context: ServiceContext): string {
 export function serviceCapabilityFollowup(q: string, context?: ServiceContext): boolean {
   if (!context || (/取件|营业|开门|关门|开饭|供餐|早餐|午餐|晚餐/.test(q) && !recognize(q)))
     return false
+  if (context.capability === 'payment' && changePayment.test(q))
+    return true
   const selectsVenue = (!context.materialId || /呢[？?。]*$/.test(q)) && (express.test(q) || canteen.test(q))
   if (!context.materialId && context.capability === 'delivery' && (parcel.test(q) || food.test(q)))
     return true
@@ -143,14 +163,18 @@ export function asksServiceCapability(q: string, hasPrevious: boolean) {
 
 export function serviceCapabilityAnswer(question: string, published: CampusMaterial[], reference: (row: CampusMaterial) => SearchResult | undefined, previousId?: string, previous?: ServiceContext): CampusAnswer | undefined {
   const q = capabilityText(question)
-  const rows = published.filter((row): row is Service => row.kind === 'service')
-  const anchored = express.test(q) || canteen.test(q)
-  const oldId = previous?.materialId || previousId
-  const old = oldId ? rows.find(row => row.id === oldId && (previous || row.content.category === 'express' || row.content.category === 'dining')) : undefined
+  const rows = published.filter((row): row is Service => row.kind === 'service' && row.content.category !== 'transport')
   const named = candidates(q, rows)
-  const direct = recognize(q)
+  const anchored = named.length > 0 || express.test(q) || canteen.test(q)
+  const oldId = previous?.materialId || previousId
+  const old = oldId ? rows.find(row => row.id === oldId) : undefined
+  const direct = previous?.capability === 'payment' && changePayment.test(q) ? 'payment' : recognize(q)
   const followup = serviceCapabilityFollowup(q, previous)
   if (!direct && !followup)
+    return
+  if (direct === 'print' && /教室/.test(q) && !/打印|复印|文印|彩印/.test(q))
+    return
+  if (!anchored && /[馆店铺站厅场院]|服务点/.test(q) && !referenceWords.test(q) && direct !== 'delivery')
     return
   if (direct === 'delivery' && parcel.test(q) && !anchored)
     return { text: '你想核对哪家驿站或快递公司的配送范围？可以告诉我名称。', sources: [], serviceContext: { capability: direct, subject: q } }
@@ -164,7 +188,7 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
   if (direct === 'delivery' && !anchored && !previous && !referenceWords.test(q) && !old && !/[食餐饭菜]|外卖|宿舍|寝室/.test(q))
     return
   const capability = direct ?? previous!.capability
-  const sameTopic = previous && previous.capability === capability && !named.some(row => row.id !== oldId)
+  const sameTopic = previous && previous.capability === capability && capability !== 'payment' && capability !== 'reservation' && !named.some(row => row.id !== oldId)
   const context: ServiceContext = { capability, subject: sameTopic || !direct ? `${previous!.subject} ${q}`.slice(-200) : q }
   const venues = named.length || anchored ? named : old ? [old] : []
   if (venues.length !== 1) {
@@ -176,6 +200,8 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
       text = '刚才的服务点已没有可核对的现行资料。请补充服务点名称。'
     else if (anchored)
       text = '目前没有查到这个服务点的现行资料，能补充它的名称或校区吗？'
+    else if (capability === 'reservation' || capability === 'payment')
+      text = '你想问哪个服务点？请补充地点名称。'
     else if (capability === 'print')
       text = '你想问哪家服务点能否打印？可以告诉我名称。'
     else if (capability === 'order' || food.test(context.subject))

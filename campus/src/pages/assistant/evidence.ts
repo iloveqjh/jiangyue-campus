@@ -5,7 +5,7 @@ import { credentialQuestion, mentionsCredential } from '../../../cloudfunctions/
 // A matching title identifies the record. A student's specific question still needs
 // a supporting field or passage inside that record.
 interface WechatChannelQuestion { kind: 'account' | 'delivery', frequency?: RegExp, subject?: RegExp }
-export type DetailQuestion = 'documents' | 'steps' | 'cost' | 'location' | 'proxy' | CredentialQuestion | WechatChannelQuestion | { kind: 'expense', subject: string }
+export type DetailQuestion = 'documents' | 'steps' | 'cost' | 'location' | 'proxy' | 'phone' | CredentialQuestion | WechatChannelQuestion | { kind: 'expense', subject: string }
 
 export function detailQuestion(q: string): DetailQuestion | undefined {
   const credential = credentialQuestion(q)
@@ -20,8 +20,10 @@ export function detailQuestion(q: string): DetailQuestion | undefined {
     if (/微信号|公众号|公开微信|官方微信/.test(q))
       return { kind: 'account' }
   }
-  if (/代办|代领|(?:同学|室友|舍友|朋友|别人)(?:帮|替)我(?:去|过去)?[办领拿]|一定要本人|必须本人/.test(q))
+  if (/代[办领取拿]|(?:同学|室友|舍友|朋友|别人)(?:帮|替)我(?:去|过去)?[办领拿取]|一定要本人|必须本人/.test(q))
     return 'proxy'
+  if (/电话|怎么联系|联系方式/.test(q))
+    return 'phone'
   const expense = /(住宿|交通|车旅)(?:费|费用)?(?:谁来?(?:掏钱|出钱|承担|负责|出)|要自理|自理)/.exec(q)
   if (expense)
     return { kind: 'expense', subject: expense[1]! }
@@ -36,11 +38,11 @@ export function detailQuestion(q: string): DetailQuestion | undefined {
 }
 
 const details = {
-  proxy: { label: '是否允许他人代办或代领', evidence: /代办|代领|本人(?:亲自|到场)|[须由限]本人办理|委托他人/ },
+  proxy: { label: '是否允许他人代办或代领', evidence: /代[办领取拿]|本人(?:亲自|到场)|[须由限]本人(?:办理|领取|取件)|委托他人/ },
   documents: { label: '办理材料', evidence: /携带|需带|带上|带齐|出示|(?:提交|上传)[^，。；\n]{0,15}(?:证|表|材料|复印件|信息|说明|文件|作品|附件)|所需材料|无需材料/ },
   steps: { label: '办理步骤', evidence: /办理流程|依次|第一步|登录|填写|提交|领取|办理手续/ },
   cost: { label: '收费金额或标准', evidence: /免费|免收|不收费|不收取|[\d一二两三四五六七八九十]+(?:\.\d+)?\s*(?:元|块钱)|另行收费|收费标准待/ },
-  location: { label: '具体位置', evidence: /位于|坐落|在[^。\n]{0,22}(?:[层楼门侧旁室栋座街]|路口)|[一二三四五六七八九十\d]+(?:[楼层室]|号门)/ },
+  location: { label: '具体位置', evidence: /位于|坐落|在[^。\n]{0,22}(?:[层楼门侧旁室栋座街]|路口)|[一二三四五六七八九十\d]+\s*(?:[楼层室]|号门)/ },
 }
 
 function evidenceTexts(item: CampusMaterial): string[] {
@@ -84,6 +86,10 @@ function credentialAnswer(item: CampusMaterial, request: CredentialQuestion): st
 }
 
 export function detailAnswer(item: CampusMaterial, kind: DetailQuestion): string {
+  if (kind === 'phone') {
+    const phone = item.kind === 'service' && item.content.dataStatus !== 'pending' && item.content.dataStatus !== 'demo' && item.content.phone
+    return phone ? `${item.content.name}的联系电话是 ${phone}。` : '这份资料没有可核实的联系电话。'
+  }
   if (typeof kind === 'object' && 'kind' in kind) {
     if (kind.kind === 'expense') {
       const text = evidenceTexts(item).flatMap(part => part.split(/[。！？；;\n]/u)).find(line => line.split(/[，,]/u).some(clause => clause.includes(kind.subject) && /自理|承担|报销|自费|由.{1,12}(?:支付|负责)|免[收费]/.test(clause)))
@@ -151,8 +157,13 @@ export function asksLiveArrival(q: string): boolean {
 
 // Only subjectless follow-ups may inherit a record. Arbitrary words between the
 // weekday and the action could name a different place, which needs its own search.
-export function contextualQuestion(q: string): 'weekend' | 'arrival' | undefined {
+export function contextualQuestion(q: string): 'weekend' | 'arrival' | 'hours' | 'phone' | undefined {
   const plain = q.replace(/^(?:请问|我有点赶[，,]|我赶时间[，,])/, '').replace(/[呢吗么呀啊吧？?。！!]+$/, '')
+  const bare = plain.replace(/^(?:那家|那边|那里|这里|它|这家|这边|刚才那家|那么?)的?/, '')
+  if (/^(?:联系)?电话(?:号码?|是多少)?$|^(?:怎么联系|联系方式)$/.test(bare))
+    return 'phone'
+  if (/^(?:节假日|假期|工作日)$|^(?:节假日|假期|工作日|平时)?(?:早上|上午|中午|下午|晚上|最早|最晚)?(?:几点|几时|什么时候|啥时候|开放时间|营业时间|开到几点|几点钟)(?:[开关]|开门|关门|开馆|闭馆|打烊|营业|开放|开始|结束|休息)?$/.test(bare))
+    return 'hours'
   if (/^(?:那么?|那家|那里|这里|它)?(?:周末|双休日|(?:周|星期|礼拜)[六日天])(?:早上|上午|中午|下午|晚上|傍晚)?(?:[一二两三四五六七八九十\d]{1,3}点(?:半|\d{1,2}分?)?|\d{1,2}:\d{2})(?:左右)?(?:还能吃上饭|还开着|有饭|供餐|营业|能去)?$/u.test(plain))
     return 'weekend'
   if (/^(?:那么?|那家|那里|这里|它)?(?:周末|双休日|(?:周|星期|礼拜)[六日天])(?:[的也还能]|早上|上午|中午|下午|晚上|晚餐|早餐|午餐|可以|吃上饭|吃饭|有饭|供餐|开到|那么晚|几点|营业时间|开放时间|营业|开门|关门|开放|开不开|开)*$/.test(plain))

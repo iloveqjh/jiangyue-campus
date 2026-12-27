@@ -231,14 +231,14 @@ function affairField(question: string): ReturnType<typeof detailQuestion> | 'dea
   const expense = /^(?:有没有说|说了没|有说)?(住宿?|路|交通|车旅)(?:的?费用?|钱)?(?:有没有说|有说)?(?:谁来?(?:[掏付出]钱?|承担|负责)|(?:也?是|[得要])?(?:咱们?|我们)?(?:自己|自个儿?)?(?:[掏付出]钱?|自理))$/u.exec(q)
   if (expense)
     return { kind: 'expense', subject: expense[1] === '路' ? '交通' : expense[1]!.startsWith('住') ? '住宿' : expense[1]! }
-  if (/^(?:到底|我?还|到底还|办下来)?(?:收不收费|要收费|(?:工本费|手续费)多少|要不要钱|(?:需不需要|需要|[得要用])?[交缴给付花]?(?:多少)?(?:工本费|手续费|钱))$/u.test(q))
+  if (/^(?:到底|我?还|到底还|办下来)?(?:收不收费|要?收费|(?:工本费|手续费)多少|要不要钱|(?:需不需要|需要|[得要用])?[交缴给付花]?(?:多少)?(?:工本费|手续费|钱))$/u.test(q))
     return 'cost'
   if (/^(?:现场|当天|决赛|比赛)?(?:我?要|定)?[去到在]哪一?个(?:报告厅|会场|教室|场馆)$/u.test(q)
     || /^(?:决赛|比赛|活动)?是?在哪[儿里]?(?:举行|举办|办|比|比赛)$/u.test(q)
     || /^(?:我该|要|得)?[去找在]?(?:哪一?个|几号)窗口?(?:办|办理|盖章?)?$/u.test(q)) {
     return 'location'
   }
-  if (/^(?:能不能|可不可以|可以|能|允许)?[叫让找]?(?:(?:同学|室友|舍友|朋友|别人)(?:跑一趟,?能?)?[帮替]我(?:去|过去)?[办领拿]|(?:委托|找)?(?:别人|他人|人)?代[办领]|(?:必须|一定要)本人(?:到场|去)?)$/u.test(q))
+  if (/^(?:能不能|可不可以|可以|能|允许)?[叫让找]?(?:(?:同学|室友|舍友|朋友|别人)(?:跑一趟,?能?)?[帮替]我(?:去|过去)?[办领拿取]|(?:委托|找)?(?:别人|他人|人)?代[办领取拿]|(?:必须|一定要)本人(?:到场|去)?)$/u.test(q))
     return 'proxy'
   if (/^(?:到底|还)?(?:要|得|需要)?[带交][点些上]?(?:什么|啥|哪些)(?:材料|证件|东西)?(?:去|过去)?$/u.test(q))
     return 'documents'
@@ -320,6 +320,9 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
     return detailAnswer(item, detail)
   if (item.kind === 'service' && asksServiceHours) {
     const hours = item.content.openingHours
+    const special = /节假日|假期|工作日/.exec(text)?.[0]
+    if (special && !schedulePassage(item)?.includes(special))
+      return `${item.content.name}的资料没有单列${special}开放时段，请向服务方核实。`
     return schedulePassage(item) || (hours?.length ? hours.map(rule => `${weekdayLabel(rule.weekdays)}：${periodLabel(rule)}`).join('\n') : '资料暂未给出开放时段。')
   }
   const sectionsRanked = rankSections(text, sections)
@@ -351,9 +354,11 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
       const item = byId.get(previousSourceId)
       if (!item)
         return { text: '刚才的资料已无法核对。请重新查找这项事务或比赛的当前通知。', sources: [] }
-      const source = item.kind === 'affair' && reference(item)
+      const field = affairField(q)
+      const serviceField = item.kind === 'service' && item.content.category !== 'transport' && !previousService && field && field !== 'deadline'
+      const source = (item.kind === 'affair' || serviceField) && reference(item)
       if (source)
-        return { text: sourceAnswer(item, q, now, affairField(q)), sources: [source] }
+        return { text: sourceAnswer(item, q, now, field), sources: [source] }
     }
     const named = stableResourceLinks ? namedLearningResources(q, groups) : []
     const learning = Boolean(named.length) || /资料|复习|练习|网课|教材|笔记|学习资源/.test(q)
@@ -398,10 +403,17 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     if (followup) {
       const item = previousSourceId ? byId.get(previousSourceId) : undefined
       const source = item && reference(item)
+      if (previousSourceId && !source && followup !== 'arrival')
+        return { text: '刚才的资料已无法核对，请重新查询当前的服务点。', sources: [] }
       if (followup === 'arrival') {
         if (item?.kind === 'service' && item.content.category === 'transport' && source)
           return { text: sourceAnswer(item, q, now), sources: [source], tripContext: previousTrip?.materialId === item.id ? previousTrip : undefined }
         return { text: '你在等哪条线路？请告诉我车次或站点名称。', sources: [] }
+      }
+      if (followup === 'hours' || followup === 'phone') {
+        if (!item || !source || item.kind !== 'service' || item.content.category === 'transport')
+          return { text: '你想查哪个服务点？请告诉我地点名称。', sources: [] }
+        return { text: followup === 'phone' ? detailAnswer(item, 'phone') : sourceAnswer(item, `${q}开放时间`, now), sources: [source] }
       }
       if (!item || !source)
         return { text: '你想查哪个地点的开放时间？请告诉我地点名称，重名时也请注明校区。', sources: [] }
@@ -416,6 +428,10 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     let results = matchingResults(question)
     if (!results.length) {
       const terms = new Set<string>()
+      // A procedure can be named as “证件补办” or asked as “补办证件”.
+      const procedure = /补办(\p{Script=Han}{1,8}?[卡证])/u.exec(q)?.[1]
+      if (procedure)
+        terms.add(`${procedure}补办`)
       const contest = /^([\p{Script=Han}\da-z×·]{2,36})[这那][场个]?(?:比赛|竞赛|赛事|黑客松)/u.exec(q)?.[1]
       if (contest)
         terms.add(contest)

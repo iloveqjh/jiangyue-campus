@@ -6,10 +6,10 @@ import type { TripContext } from './boarding'
 import type { CampusContext } from './campus-scope'
 import type { ProductContext } from './product-guide'
 import type { ServiceContext } from './service-capability'
-import { campusChoice } from '../../../cloudfunctions/communityApi/lib/campus-area.mjs'
 import { campusBoundaryReply } from '../../../cloudfunctions/communityApi/lib/campus-request-scope.mjs'
 import { academicGuidance } from './academic-guidance'
 import { createCampusAnswerer } from './answers'
+import { localCampusChoice } from './campus-scope'
 import { productFollowUpAnswer, productFollowUpKind } from './product-guide'
 
 export interface PreviousQuestion { question: string, sourceIds: string[], tripContext?: TripContext, campusContext?: CampusContext, serviceContext?: ServiceContext, productContext?: ProductContext, academicKind?: AcademicKind }
@@ -51,7 +51,7 @@ export function createCampusTurnAnswerer(directory: CampusMaterial[], access?: A
     }
     if (previous && previous.sourceIds.length > 1) {
       // A short reply naming a campus selects among the previous candidates only.
-      if (campusChoice(question)) {
+      if (localCampusChoice(question)) {
         const candidates = directory.filter(row => previous.sourceIds.includes(row.id))
         return createCampusAnswerer(candidates, access, groups, stableResourceLinks, resourcesUnavailable)(question, now, undefined, previous.question, undefined, previous.campusContext, previous.serviceContext)
       }

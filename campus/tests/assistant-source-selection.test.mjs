@@ -70,6 +70,13 @@ test('JY-19 旧选择仅取原先有效候选，新问题仍可查询后来发�
   assert.deepEqual(ids(updated('西区', now, again)), ['another', 'west'])
   assert.deepEqual(ids(updated('西区的拾光服务点在哪？', now, choices)), ['another', 'west'])
   assert.deepEqual(ids(createCampusTurnAnswerer([east, other])('西区', now, choices)), [])
+  const choice = '我说西区那边'
+  assert.equal(isCampusQuestion(choice, choices), true)
+  const selected = updated(choice, now, choices)
+  assert.deepEqual(ids(selected), ['west'])
+  assert.deepEqual(ids(updated('换成东区呢', now, followUpContext(choice, selected))), ['east'])
+  assert.deepEqual(ids(createCampusTurnAnswerer([east, other])(choice, now, choices)), [])
+  assert.deepEqual(ids(updated('不是西区', now, choices)), [])
 })
 
 test('JY-18 校区取适用范围，不把地名尾字、服务说明、普通分区当成独立校区', () => {

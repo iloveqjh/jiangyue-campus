@@ -9,6 +9,10 @@ export interface CampusContext {
 
 const onlyCampus = /^(?:如果|那么|是在|那边|那家|那个|我说错了|我问错了|我指的是|我说的是|指的是|换到|换成|改问|我是|我在|我问|学校|[去从那在是选的呢吧啊呀，,。？！?])*$/u
 
+export function localCampusChoice(q: string) {
+  return campusChoice(q.replace(/\s+/g, '').replace(/^(?:我说(?:的是)?|换到|换成|改问)/, ''))
+}
+
 export function createCampusScopes(published: CampusMaterial[]) {
   const subjects = published.flatMap(row => [row.kind === 'affair' ? row.content.title : row.content.name, ...(row.content.aliases ?? [])])
   const scopes = new Map(published.map(row => [row.id, campusNames(row.applicableTo)]))
@@ -17,7 +21,7 @@ export function createCampusScopes(published: CampusMaterial[]) {
     lookup(question: string, previousQuestion = '', previous?: CampusContext) {
       const q = question.normalize('NFKC').replace(/\s+/g, '')
       const known = previous ? [...new Set([...names, previous.campus])] : names
-      const choice = campusChoice(q)
+      const choice = localCampusChoice(q)
       let requested = choice ? [choice] : campusNames(q, known, subjects)
       if (!requested.length) {
         // Keep the earlier campus selectable even after its last record is
