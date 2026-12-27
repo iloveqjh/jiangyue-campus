@@ -25,12 +25,21 @@ const navigationShadowTint: Record<string, string> = {
   yellow: '195 154 24',
 }
 
+// Expose runtime defaults to Rollup so a WeChat build can drop unused repositories.
+function wechatRepositoryDefaults(mode: string) {
+  if (process.env.UNI_PLATFORM !== 'mp-weixin')
+    return
+  const env = loadEnv(mode, process.cwd(), ['VITE_COMMUNITY_BACKEND', 'VITE_MATERIALS_WORKSHOP'])
+  const defaults: Record<string, string> = {}
+  if (!env.VITE_COMMUNITY_BACKEND)
+    defaults['import.meta.env.VITE_COMMUNITY_BACKEND'] = JSON.stringify('local')
+  if (env.VITE_MATERIALS_WORKSHOP === undefined)
+    defaults['import.meta.env.VITE_MATERIALS_WORKSHOP'] = JSON.stringify('0')
+  return defaults
+}
+
 export default defineConfig(({ mode }) => ({
-  // The runtime already defaults to local. Make that default visible to Rollup
-  // so an unconfigured WeChat build does not include both repository families.
-  define: process.env.UNI_PLATFORM === 'mp-weixin' && !loadEnv(mode, process.cwd(), 'VITE_COMMUNITY_BACKEND').VITE_COMMUNITY_BACKEND
-    ? { 'import.meta.env.VITE_COMMUNITY_BACKEND': JSON.stringify('local') }
-    : undefined,
+  define: wechatRepositoryDefaults(mode),
   css: process.env.UNI_PLATFORM === 'mp-weixin'
     ? {
         postcss: {
