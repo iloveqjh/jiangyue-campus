@@ -12,7 +12,7 @@ const Detail = (await import(compileComponent('../src/pages/shops/detail.vue', {
     export const shopPreviewEnabled = false, shopPreviewPhotos = [], shopPreviewActorEvent = '';
     export const getShopPreviewActor = () => 'guest';
     export const shopDetailUrl = id => '/pages/shops/detail?id=' + id;
-    export const shopMutationRequest = () => ({ clear() {} });
+    export const shopMutationRequest = () => ({ clear() {}, id: () => 'synthetic_review_submit' });
     export const shopPhotoUrl = () => undefined;
   `),
   '../../repositories/community': dataModule('export const getCommunityRepository = () => ({ listPosts: query => globalThis.__shopReviewPages.getPosts(query) })'),
@@ -80,6 +80,66 @@ function mount(context, getStore, query = {}, getReplies, getPosts = async () =>
 function pageText(node) {
   return [node.text, ...node.children.map(pageText)].join(' ')
 }
+
+test('撤回后返回保留可复制的旧稿，重新写评价才允许使用撤回后的版本号', async (context) => {
+  // Vue checks focus while updating a textarea's v-model in this Node renderer.
+  if (!globalThis.document) {
+    globalThis.document = { activeElement: null }
+    context.after(() => {
+      delete globalThis.document
+    })
+  }
+  let mine = { ...row('my_review'), mine: true }
+  const submitted = []
+  const view = mount(context, async () => detail([], { myReview: mine, canWrite: true }))
+  globalThis.__shopReviewPages.repo.submit = async (input) => {
+    submitted.push(input)
+    mine = { ...mine, ...input, status: 'public', revision: mine.revision + 1 }
+  }
+  const copies = []
+  globalThis.uni.setClipboardData = ({ data }) => copies.push(data)
+  await tick()
+  const { state } = view
+  await state.startEdit()
+  state.content = '正常修改'
+  state.submit()
+  await tick()
+  assert.equal(submitted[0].expectedRevision, 1)
+  assert.match(pageText(view.root), /评价已提交/)
+
+  await state.startEdit()
+  assert.equal(state.content, '正常修改')
+  state.content = '撤回前没发的文字'
+  view.hide()
+  mine = { ...mine, status: 'withdrawn', revision: 3 }
+  view.show()
+  state.submit()
+  assert.equal(submitted.length, 1)
+  await tick()
+  assert.match(pageText(view.root), /我的评价已撤回/)
+  assert.doesNotMatch(pageText(view.root), /评价已提交|提交审核/)
+  assert.match(pageText(view.root), /撤回前没发的文字/)
+  assert.match(pageText(view.root), /旧稿无法提交/)
+  assert.match(pageText(view.root), /复制旧稿/)
+  assert.match(pageText(view.root), /重新写评价/)
+  state.copyDraft()
+  assert.deepEqual(copies, ['撤回前没发的文字'])
+  state.submit()
+  await tick()
+  assert.equal(submitted.length, 1)
+
+  await state.startEdit()
+  assert.equal(state.score, 0)
+  assert.equal(state.content, '')
+  assert.doesNotMatch(pageText(view.root), /复制旧稿|撤回前没发的文字/)
+  state.score = 5
+  state.content = '重新填写的评价'
+  state.submit()
+  await tick()
+  assert.equal(submitted.length, 2)
+  assert.equal(submitted[1].expectedRevision, 3)
+  assert.equal(submitted[1].content, '重新填写的评价')
+})
 
 test('残缺门店链接不发空请求，切换身份后仍能回目录，换成有效链接后正常加载', async (context) => {
   const view = mount(context, async () => detail([]), { id: undefined, write: '1' })

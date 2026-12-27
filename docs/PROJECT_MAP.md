@@ -300,13 +300,13 @@
 
 **店铺预览**　独立店铺预览服务 → 门店详情 → 写评价、我的评价、评价处理
 
-检查旧链接、照片顺序、撤评后分数、消息定位和列表翻页。
+检查旧链接、照片顺序、消息定位和列表翻页。编辑中去「我的评价」撤回，再返回重写。
 
-**预期**　无效入口有结束状态，翻页失败保留已加载数据，撤回评价后评分与消息对应正确。
+**预期**　无效入口有结束状态，翻页失败保留已加载数据。撤评后评分和消息更新，旧稿只能复制，重写从空白开始。
 
 **实现**　[detail.vue](../campus/src/pages/shops/detail.vue) · [manage.vue](../campus/src/pages/shops/manage.vue) · [shops.js](../campus/cloudfunctions/communityApi/lib/shops.js)
 
-**复查**　[shops.test.js](../campus/cloudfunctions/communityApi/test/shops.test.js) · [verify-shops-preview.cjs](../campus/scripts/verify-shops-preview.cjs)
+**复查**　[shops.test.js](../campus/cloudfunctions/communityApi/test/shops.test.js) · [shop-review-pages.test.mjs](../campus/tests/shop-review-pages.test.mjs) · [verify-shops-preview.cjs](../campus/scripts/verify-shops-preview.cjs)
 
 **[问题记录](REVIEW.md)**　JY-06 · JY-13
 

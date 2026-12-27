@@ -29,6 +29,7 @@ const notices = ref('')
 const actionError = ref('')
 const busy = ref(false)
 const editor = ref(false)
+const editRevision = ref(0)
 const score = ref(0)
 const content = ref('')
 const photos = ref<string[]>([])
@@ -64,6 +65,7 @@ const reviews = computed(() => {
   return pinned ? [rows.find(item => item.id === pinned.id) ?? pinned, ...rows.filter(item => item.id !== pinned.id)] : rows
 })
 const mine = computed(() => detail.value?.myReview ?? reviews.value.find(review => review.mine))
+const staleDraft = computed(() => editor.value && editRevision.value !== (mine.value?.revision ?? 0))
 const correction = computed(() => detail.value?.store.primaryMaterial ?? detail.value?.store.materialRefs?.[0])
 const rating = computed(() => detail.value?.rating)
 const reviewStatus: Record<ShopReview['status'], string> = {
@@ -280,6 +282,7 @@ onLoad((query) => {
 })
 onShow(() => {
   visible = true
+  notices.value = ''
   const reviewId = photoReviewId
   photoReviewId = undefined
   void refresh(reviewId)
@@ -302,7 +305,9 @@ onUnload(() => {
 onShareAppMessage(() => ({ title: detail.value?.store.name || '江粤探店', path: detail.value ? shopDetailUrl(detail.value.store.id) : '/pages/shops/index' }))
 
 async function startEdit() {
-  const review = mine.value
+  editRevision.value = mine.value?.revision ?? 0
+  const review = mine.value?.status === 'withdrawn' ? undefined : mine.value
+  notices.value = ''
   score.value = review?.score ?? 0
   content.value = review?.content ?? ''
   photos.value = detail.value?.imagesEnabled ? [...(review?.photos ?? [])] : []
@@ -326,6 +331,9 @@ async function startEdit() {
         actionError.value = textError(cause)
     }
   }
+}
+function copyDraft() {
+  uni.setClipboardData({ data: content.value })
 }
 function togglePhoto(id: string) {
   if (photos.value.includes(id))
@@ -398,7 +406,9 @@ async function action(work: () => Promise<unknown>, message: string, then?: () =
   }
 }
 function submit() {
-  const input = { storeId: storeId.value, score: score.value, content: content.value.trim(), expectedRevision: mine.value?.revision ?? 0, photos: photos.value }
+  if (!editor.value || loading.value || staleDraft.value || !detail.value?.canWrite)
+    return
+  const input = { storeId: storeId.value, score: score.value, content: content.value.trim(), expectedRevision: editRevision.value, photos: photos.value }
   void action(() => shopRepository.submit({ ...input, requestId: mutation.id(['submit', input]) }), '评价已提交。', () => {
     editor.value = false
   }, mine.value?.id)
@@ -576,7 +586,19 @@ function showPhoto(url: string, review: ShopReview) {
           <text v-if="mine && mine.status !== 'public'" class="shop-muted">我的评价{{ reviewStatus[mine.status] }}{{ mine.status === 'pending' && mine.visible ? '，上次通过的版本仍公开。' : '。' }}</text>
           <text v-if="notices" class="shop-muted" role="status">{{ notices }}</text>
           <text v-if="actionError" class="shop-error" role="alert">{{ actionError }}</text>
-          <view v-if="editor" class="shop-entry">
+          <view v-if="staleDraft" class="shop-entry">
+            <text class="shop-text" role="status">旧稿无法提交。{{ content.trim() ? '重写会清空旧稿，请先复制要保留的文字。' : '请重新填写评价。' }}</text>
+            <text v-if="content.trim()" class="shop-text" user-select>{{ content }}</text>
+            <view class="shop-actions">
+              <button v-if="content.trim()" class="shop-button" @click="copyDraft">
+                复制旧稿
+              </button>
+              <button v-if="detail.canWrite" class="shop-button shop-primary" :disabled="loading || busy || addingPhotos" @click="startEdit">
+                {{ mine?.status === 'withdrawn' ? '重新写评价' : '重新编辑' }}
+              </button>
+            </view>
+          </view>
+          <view v-else-if="editor" class="shop-entry">
             <text class="shop-text">给这家分店评分</text>
             <view class="shop-actions" aria-label="选择评分">
               <button v-for="n in 5" :key="n" class="shop-button" :class="{ 'shop-primary': score === n }" :aria-pressed="score === n" @click="score = n">
@@ -601,7 +623,7 @@ function showPhoto(url: string, review: ShopReview) {
               </button>
             </view>
             <view class="shop-actions">
-              <button class="shop-button shop-primary" :disabled="busy || addingPhotos || !score || !content.trim()" @click="submit">
+              <button class="shop-button shop-primary" :disabled="loading || busy || addingPhotos || !score || !content.trim()" @click="submit">
                 提交审核
               </button>
               <button class="shop-button" :disabled="busy || addingPhotos" @click="editor = false">
