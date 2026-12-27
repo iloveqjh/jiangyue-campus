@@ -408,3 +408,61 @@ test('student input events retain the visible product topic in DeepSeek mode; lo
   assert.equal((await controls()).filter(v => v.props?.class?.includes('task-action')).length, 0)
   assert.equal(calls.length, 4)
 })
+
+test('本机课表的单次改动能接着问撤销和影响范围，保留全班排课限制', async () => {
+  for (const q of ['这周的实验课停一回，怎么处理？', '老师说这节换教室，后面几周照旧，课表咋改？', '想在本机课表里停掉一回课，在哪点？']) {
+    const result = answer(q, now)
+    assert.equal(result.product?.topicId, 'timetable-occurrence', q)
+    assert.match(result.text, /只改这一次.*停这一次/)
+  }
+  const context = historical('timetable-occurrence')
+  assert.match(answer('我刚才选错日期了，怎么把它恢复？', now, context).text, /撤销本次调整/)
+  for (const question of ['改完同班的其他人也跟着变吗？', '这样会把学校排的课改了吗？']) {
+    const result = answer(question, now, context)
+    assert.match(result.text, /只影响本机.*不会修改学校排课/)
+    assert.equal(result.product?.route, '/pages/timetable/index?source=legacy')
+    assert.equal(await askCampusAgent(() => assert.fail('调课范围不应请求云端'), question, context), undefined)
+  }
+  assert.equal(answer('把全班的课表都改了', now, context).product, undefined)
+  assert.equal(answer('那我室友的课表呢？', now, context).product, undefined)
+})
+
+test('追问的每一步只使用对应手册里有依据的原句', () => {
+  for (const [topicId, questions] of [
+    ['personal-agenda', [['只有全天怎么办？', '关掉「全天」']]],
+    ['common-availability', [['我选好时间了，还得把什么给他？', '答复码交回发起人'], ['统计怎么没更新？', '收取答复']]],
+    ['material-feedback', [['普通同学能看到吗？', '仅提交者与维护者可见'], ['等待维护者处理是已经回复了吗？', '还没回复']]],
+    ['my-messages', [['怎么一进去未读就没了？', '标记为已读']]],
+    ['student-affairs', [['不想关注了呢？', '移出近期'], ['通知改了以后去哪看？', '查看修订']]],
+    ['community-help', [['对方邀请我了，还要确认吗？', '确认接下'], ['酬谢有担保吗？', '担保']]],
+  ]) {
+    let previous = historical(topicId)
+    for (const [question, phrase] of questions) {
+      const result = answer(question, now, previous)
+      assert.equal(result.product?.topicId, topicId, question)
+      assert.ok(result.text.includes(phrase), question)
+      assert.ok(guide.topics.find(t => t.id === topicId).body.includes(result.text), question)
+      assert.ok(result.text.length < guide.topics.find(t => t.id === topicId).body.length, question)
+      previous = { question, sourceIds: [], productContext: result.product }
+    }
+  }
+})
+
+test('产品追问不能沿用到新问题、隐私范围或已更新的手册', () => {
+  for (const [topicId, question] of [
+    ['material-feedback', '校园墙上的帖子其他同学能看到吗？'],
+    ['material-feedback', '别人能看到我的帖子吗？'],
+    ['student-affairs', '不想关注这个社团了'],
+    ['student-affairs', '室友成绩改了怎么查？'],
+    ['common-availability', '换个事，统计学的教材去哪找？'],
+    ['common-availability', '我填好的助学申请交给谁？'],
+    ['community-help', '对方邀请我参加社团了'],
+    ['timetable-occurrence', '明天学校课程有没有变化？'],
+    ['community-help', '怎么查我收藏的校园帖子？'],
+  ]) {
+    assert.equal(productFollowUpKind(question, historical(topicId).productContext), undefined, question)
+  }
+  const stale = historical('common-availability')
+  stale.productContext.revision--
+  assert.match(answer('统计没更新怎么办？', now, stale).text, /手册已更新/)
+})

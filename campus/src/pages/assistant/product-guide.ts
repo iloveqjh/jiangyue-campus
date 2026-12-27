@@ -8,7 +8,7 @@ export { clearlyAsksProductUI, mayConsultProductGuide }
 const tabPages = new Set(['/pages/index', '/pages/campus', '/pages/publish', '/pages/assistant/index', '/pages/profile'])
 
 type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
-type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'stuck' | 'unsupported'
+type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'stuck' | 'unsupported' | keyof typeof articleSteps
 type FollowUpHint = string | { text: string, route?: string }
 export type ProductTopic = typeof guide.topics[number] & { followUp?: Partial<Record<FollowUpStep, FollowUpHint>> }
 
@@ -87,6 +87,18 @@ function localWorkflow(q: string) {
   }
   if (/资料纠错|反馈资料错误/.test(q) && /处理|回[复执]|维护者|写/.test(q))
     return 'material-feedback'
+  if (/互助任务|任务帖/.test(q) && /在哪申请|怎么申请|如何申请/.test(q))
+    return 'community-help'
+  if (/收藏.{0,6}帖子.{0,4}取消/.test(q))
+    return 'my-favorites'
+  if (!/学校|教务|审批|全班|别人|同学|同步|导入|公告|通知/.test(q)) {
+    if (/课|[这那][堂节]/.test(q) && /停掉?一[次回]|停课.{0,16}(?:恢复|找回)|[换改].{0,8}教室.{0,8}(?:照旧|不变)/.test(q))
+      return 'timetable-occurrence'
+    if (/自己.{0,4}空白?课表|专业列表.{0,8}没.{0,8}自己|没开通社区.{0,12}课排/.test(q))
+      return 'timetable'
+    if (/每周.{0,3}记.{0,18}(?:重复|填.{0,2}遍)/.test(q))
+      return 'personal-agenda'
+  }
   if (/顺便|另外|同时(?!段)|还想问|教务|学校|老师|考试|申请|审批|通知|公告|报名|考勤|缺勤|代签|补签|自动|替我|导出|批量|发给|打印|同步|隐私|私人|电话|学号|成绩|同桌|室友|舍友|他人|别人|同学的|[他她]的|几[点号]|什么时候|哪天(?!能看)/.test(q))
     return
   if (!/浏览器|微信|官网|网页|网站|快递|作业|论文|删除|付款|选修|退课|选课|公交|\d{3}/.test(q)) {
@@ -255,7 +267,7 @@ function asksNextStep(q: string) {
 }
 
 function asksToUndoChange(q: string) {
-  const action = q.replace(/^我?(?:已经|刚才|刚刚|刚)?(?:手滑|不小心)?(?:[改停点选填弄]错了?|改完了?|停了)?,?/, '')
+  const action = q.replace(/^我?(?:已经|刚才|刚刚|刚)?(?:手滑|不小心)?(?:[改停点选填弄]错(?:日期)?了?|改完了?|停了)?,?/, '').replace('把它', '')
   return /^(?:还?能|怎么|怎样|如何|能不能|可以|想)?(?:撤销|撤回|还原|恢复|改回[去来]?)(?:这次调整|原来的安排|原来那样|原来|原样)?$/.test(action)
 }
 
@@ -270,11 +282,35 @@ function asksAboutPreviousSemester(q: string) {
   return (!state && earlier !== state) || /^(?:(?:会不会|会)?(?:丢[失掉]?|没有?|不见|被?覆盖)了?|还在(?:不在)?|在哪|还有)$/.test(state)
 }
 
+// A short question can ask about one sentence of the current guide. Quote it
+// from the checked revision so changes to the article cannot leave stale text.
+const articleSteps = {
+  scope: ['timetable-occurrence', /^(?:这样|改完)?会?把?(?:学校|教务|同班|其他同学|别人).{0,8}[改变][动了]?$/, '只影响本机'],
+  time: ['personal-agenda', /全天.{0,3}怎么[关办改]|几点.{0,6}一整天/, '全天'],
+  send: ['common-availability', /[选填]好时间.{0,9}[给交]|答复码给谁/, '答复码'],
+  collect: ['common-availability', /(?:统计|汇总).{0,3}没(?:变|更新)/, '收取答复'],
+  audience: ['material-feedback', /^(?:我[交提].{0,6})?(?:普通同学|其他人|别人).{0,4}看[到见]?$/, '仅提交者'],
+  pending: ['material-feedback', /等待维护者处理/, '还没回复'],
+  read: ['my-messages', /进.{0,6}未读.{0,5}(?:没了|消失)/, '标记为已读'],
+  unfollow: ['student-affairs', /(?:不想|取消|不再)关注(?:这条)?了?$/, '移出近期'],
+  revision: ['student-affairs', /(?:通知|它).{0,3}改了?.{0,6}哪.{0,2}看/, '查看修订'],
+  accept: ['community-help', /对方邀请我.{0,3}(?:接|还要|确认)/, '确认接下'],
+  reward: ['community-help', /酬谢.{0,6}担保/, '担保'],
+} as const
+
+function articleStep(kind: string): kind is keyof typeof articleSteps {
+  return Object.hasOwn(articleSteps, kind)
+}
+
 // Short steps inherit their subject from the current article. A new task goes back to the normal answerer.
 export function productFollowUpKind(question: string, context?: ProductContext): FollowUpKind | undefined {
   const q = question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!.。！]+$/u, '').replace(/^(?:那么?|所以)[，,]?/u, '').replace(/干嘛$/, '做什么').replace(/[呢呀啊吗嘛]$/u, '')
-  if (/顺便|另外|还有个?问题|还想(?:问|查)|再帮我查/.test(q))
+  if (/顺便|另外|还有个?问题|还想(?:问|查)|再帮我查|换个|再问个/.test(q))
     return
+  for (const step in articleSteps) {
+    if (articleStep(step) && articleSteps[step][0] === context?.topicId && articleSteps[step][1].test(q))
+      return step
+  }
   if (context?.topicId === 'my-messages' && asksToMarkInboxRead(q))
     return 'markAllRead'
   if (context?.topicId === 'calendar' && asksWhereToSeeSelectedDay(q))
@@ -305,6 +341,10 @@ export function productFollowUpKind(question: string, context?: ProductContext):
 }
 
 function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
+  if (kind && articleStep(kind)) {
+    const sentence = topic.body.split('。').find(line => line.includes(articleSteps[kind][2]))?.trim()
+    return sentence && `${sentence}。`
+  }
   if (kind === 'addCourse') {
     const next = topic.followUp?.next
     return next?.match(/[^。！？]*「添加个人课程」.*/u)?.[0]
