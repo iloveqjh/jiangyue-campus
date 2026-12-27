@@ -41,8 +41,11 @@ export function suggestedProductTopicFor(question: string) {
 
 // Keep these paraphrases on the answer path. The model's scope checks also use
 // productTopicFor and suggestedProductTopicFor, so neither should learn from them.
+const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,6}(?:点不动|出错).{0,16}截图/
+
 export function unrelatedToLocalGuide(q: string) {
   return /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
+    || (appFeedback.test(q) && !guide.topics.some(item => item.id === 'product-feedback'))
     || /(?:帖子?|回复|评论).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学)的(?:寻物|招领)帖|(?:作业|道题|习题|课后题)的?答案/.test(q)
 }
 
@@ -66,13 +69,33 @@ export function nextLessonLookup(q: string) {
 function localWorkflow(q: string) {
   if (nextLessonLookup(q) === 'local')
     return { id: 'timetable', body: '首页显示「下一节课」或「下次上课」时，可以直接看日期、时间和教室。也可以打开下方课表，选对应的教学周和日期，点课程核对本次安排。还没建表时先选择专业或创建空课表。' }
+  // The assistant, a community post and a support request each have their own draft.
+  if (appFeedback.test(q))
+    return 'product-feedback'
+  if (/(?:浮窗|小窗|悬浮).{0,24}(?:助手页|展开|接着问|继续问)/.test(q) && /小粤|助手|展开对话/.test(q))
+    return 'assistant-search'
+  if (/发帖|帖子|发动态|发布页/.test(q) && /(?:草稿|保存|仅).{0,5}本机/.test(q) && !/收藏|私密|评论|回复/.test(q))
+    return 'publishing-messages'
+  if (!/推送|微信|手机|他人|别人的/.test(q)) {
+    if (/一键已读/.test(q) || (/消息|互动提醒/.test(q) && asksToMarkInboxRead(q))) {
+      const inbox = guide.topics.find(item => item.id === 'my-messages')
+      if (inbox?.followUp?.markAllRead)
+        return { id: inbox.id, body: inbox.followUp.markAllRead }
+    }
+    if (/小程序.{0,8}系统通知|回我的评论.{0,8}消息|消息.{0,8}(?:分类|互动)/.test(q))
+      return 'my-messages'
+  }
+  if (/资料纠错|反馈资料错误/.test(q) && /处理|回[复执]|维护者|写/.test(q))
+    return 'material-feedback'
   if (/顺便|另外|同时(?!段)|还想问|教务|学校|老师|考试|申请|审批|通知|公告|报名|考勤|缺勤|代签|补签|自动|替我|导出|批量|发给|打印|同步|隐私|私人|电话|学号|成绩|同桌|室友|舍友|他人|别人|同学的|[他她]的|几[点号]|什么时候|哪天(?!能看)/.test(q))
     return
   if (!/浏览器|微信|官网|网页|网站|快递|作业|论文|删除|付款|选修|退课|选课|公交|\d{3}/.test(q)) {
     if (/底栏|(?:下[边方]|底部)的?[五5]个?(?:标签|栏目|入口|图标)/.test(q) && /什么用|干嘛|负责什么|做什么|有[啥何]用/.test(q))
       return 'getting-started'
-    if (/[首主]页.{0,10}(?:重新?排|还原|恢复默认|回到原样)/.test(q))
+    if (/[首主]页.{0,10}(?:重新?排|还原|恢复默认|回到原样|变回|校园动态.{0,3}藏)/.test(q)
+      || /(?:常用工具|首页.{0,5}快捷).{0,10}(?:满|挪|占[了满]|换一个)/.test(q)) {
       return 'home-layout'
+    }
     if (/(?:回答|答案|答复|回复).{0,8}(?:出处|原文|来源|引用的资料)/.test(q) && /看|核对|点开|打开|有.{0,6}吗/.test(q))
       return { id: 'assistant-search', body: '回答下方有资料名时，点开就能核对原文。没有列出资料时，请补充具体地点、课程或事项再查。' }
     if (/(?:搜[索完过]|查完资料).{0,10}[切换改].{0,4}(?:问答|问小粤|问助手)/.test(q))
