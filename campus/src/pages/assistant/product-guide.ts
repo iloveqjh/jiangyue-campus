@@ -46,7 +46,26 @@ export function unrelatedToLocalGuide(q: string) {
     || /(?:帖子?|回复|评论).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学)的(?:寻物|招领)帖|(?:作业|道题|习题|课后题)的?答案/.test(q)
 }
 
+// Only route a request to check the next lesson. An edit or an errand between
+// classes is a separate question, even when it mentions the same time.
+export function nextLessonLookup(q: string) {
+  const request = /下(?:[一1]?[节堂]课?|次上课)(?:[的是要该去到在]|教室|时间|上课地点|上课|上){0,4}(?:哪(?:[里儿间个门]|一间|一门)?|几点|几时|什么时候|什么课|什么地方)(?:[上看课]|上课|教室|开始|查看)?[呢呀啊嘛?。！!]*$/u
+  const match = request.exec(q.normalize('NFKC').replace(/\s+/g, ''))
+  if (!match)
+    return
+  const subject = match.input.slice(0, match.index)
+  if (/同桌|同学|室友|舍友|他人|别人|朋友|[他她]/.test(subject))
+    return 'other'
+  if (/教务|学校|校方|排课/.test(subject))
+    return 'academic'
+  if (/^(?:请问|帮我看看?|我想知道)?(?:我的?|本[机地]课表[里上]?的?)?$/.test(subject))
+    return 'local'
+  return 'unclear'
+}
+
 function localWorkflow(q: string) {
+  if (nextLessonLookup(q) === 'local')
+    return { id: 'timetable', body: '首页显示「下一节课」或「下次上课」时，可以直接看日期、时间和教室。也可以打开下方课表，选对应的教学周和日期，点课程核对本次安排。还没建表时先选择专业或创建空课表。' }
   if (/顺便|另外|同时(?!段)|还想问|教务|学校|老师|考试|申请|审批|通知|公告|报名|考勤|缺勤|代签|补签|自动|替我|导出|批量|发给|打印|同步|隐私|私人|电话|学号|成绩|同桌|室友|舍友|他人|别人|同学的|[他她]的|几[点号]|什么时候|哪天(?!能看)/.test(q))
     return
   if (!/浏览器|微信|官网|网页|网站|快递|作业|论文|删除|付款|选修|退课|选课|公交|\d{3}/.test(q)) {

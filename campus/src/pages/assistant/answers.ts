@@ -22,7 +22,7 @@ import { boardingAnswer, busArrivalText, busScheduleAnswer, matchesTransitLine, 
 import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
-import { clearlyAsksProductUI, localProductTopicFor, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
+import { clearlyAsksProductUI, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
 import { serviceCapabilityAnswer } from './service-capability'
 
 export interface CampusAnswer {
@@ -41,8 +41,11 @@ export interface CampusAnswer {
 function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer | undefined {
   if (asksForOthersPrivateMessages(query))
     return { text: '学生页面的私密回复只对参与双方可见。你可以在「我的 → 我的消息」查看自己的站内消息，校园助手无法读取他人的消息或私密回复。', sources: [] }
-  if (asksForOthersCourses(query))
+  const lesson = nextLessonLookup(query)
+  if (asksForOthersCourses(query) || lesson === 'other')
     return academicGuidance(false, 'timetable', access)
+  if (lesson === 'academic')
+    return academicGuidance(true, 'timetable', access)
   // A student may already know an identifier. Answer the question about the
   // requested academic record before treating that identifier as a contact query.
   const othersExam = /(?:(?:他人|别人|同桌|室友|舍友)的?|(?:同学|[他她])的)(?:(?:本学期|这学期|明天|今天)的?)?(?:考场|座位号|考试(?:地点|时间|座位|安排|在哪|几点))/

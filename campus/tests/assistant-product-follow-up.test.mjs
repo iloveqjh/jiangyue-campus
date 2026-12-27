@@ -35,6 +35,35 @@ const historical = topicId => ({ question: '刚才的产品问题', sourceIds: [
 const answer = createCampusTurnAnswerer(CAMPUS_SERVICE_MATERIALS)
 const now = new Date('2026-12-01T12:00:00+08:00')
 
+test('问下节课的教室时引导核对当前课表，不编造教室或请求云端', async () => {
+  const blocked = () => assert.fail('下节课的个人安排应留在本机')
+  for (const q of ['下一节课在哪个教室？', '我下节课去哪里上', '请问下堂课在哪上？', '下一节是几点？', '我下一节上什么课？']) {
+    const reply = answer(q, now)
+    assert.equal(reply.product?.topicId, 'timetable', q)
+    assert.equal(reply.product.route, '/pages/timetable/index')
+    assert.match(reply.text, /首页.*下一节课.*教室/)
+    assert.match(reply.text, /课表.*日期.*课程/)
+    assert.doesNotMatch(reply.text, /登录|教务已接入|[A-Z]\d{3}|\d\d:\d\d/)
+    assert.equal(await askCampusAgent(blocked, q, historical('my-messages'), true), undefined)
+  }
+})
+
+test('他人或教务下一节课保持个人记录限制，不接续其他话题的来源', async () => {
+  const blocked = () => assert.fail('未授权读取他人或学校课表')
+  for (const [q, own] of [['室友下一节课在哪个教室', false], ['我同学下节课在哪里上', false], ['他的下堂课几点开始', false], ['教务里我下一节课在哪个教室', true]]) {
+    const reply = answer(q, now, historical('timetable'))
+    assert.equal(reply.product, undefined, q)
+    assert.equal(reply.academicKind, 'timetable', q)
+    assert.equal(!!reply.openAcademic, own, q)
+    assert.match(reply.text, own ? /无法读取.*教务/ : /无法查询他人/)
+    assert.equal(await askCampusAgent(blocked, q), undefined)
+  }
+  for (const q of ['下节课教室要怎么改？', '下一节课能不能换个时间？', '下节课去图书馆要预约吗']) {
+    assert.doesNotMatch(answer(q, now).text, /首页.*下一节课.*教室/, q)
+  }
+  assert.equal(await askCampusAgent(blocked, '合成同伴甲下节课在哪个教室？'), undefined)
+})
+
 test('inbox and calendar carry only the current operation, not unrelated facts or account data', async () => {
   const noCloud = () => assert.fail('a documented navigation step should stay on device')
   for (const [id, questions, step] of [
@@ -250,6 +279,22 @@ function setupStudentAssistant(t) {
   }
   return { page, calls, routes, controls, send, selectAgent }
 }
+
+test('完整助手的课表卡只发起一次页面跳转，问他人后不保留当前入口', async (t) => {
+  const { page, calls, routes, controls, send, selectAgent } = setupStudentAssistant(t)
+  await selectAgent()
+  await send('下一节课在哪个教室？')
+  const card = (await controls()).find(node => node.type === 'button' && node.props.class?.includes('product-source'))
+  assert.ok(card)
+  assert.deepEqual(routes, [])
+  await card.props.onClick()
+  assert.deepEqual(routes, [['page', '/pages/timetable/index']])
+  await send('舍友下一节课在哪个教室？')
+  assert.equal(page.answer.product, undefined)
+  assert.match(page.answer.text, /无法查询他人/)
+  assert.deepEqual(calls, [])
+  assert.equal(routes.length, 1)
+})
 
 test('a new account must opt into DeepSeek again before its first cloud question', async (t) => {
   const { page, calls, send, selectAgent } = setupStudentAssistant(t)
