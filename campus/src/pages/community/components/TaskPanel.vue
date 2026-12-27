@@ -113,9 +113,9 @@ watch([() => community.accountRevision, () => community.currentUser.id, () => co
   contactOpen.value = false
 }, { flush: 'sync' })
 
-function confirm(title: string, content: string) {
+function confirm(title: string, content: string, buttons?: { confirmText: string, cancelText: string }) {
   return new Promise<boolean>((resolve) => {
-    uni.showModal({ title, content, success: result => resolve(result.confirm), fail: () => resolve(false) })
+    uni.showModal({ title, content, ...buttons, success: result => resolve(result.confirm), fail: () => resolve(false) })
   })
 }
 function actionScope() {
@@ -182,12 +182,15 @@ async function finish() {
 async function end(action: 'cancel' | 'release' | 'decline' | 'withdraw') {
   const scope = actionScope()
   const text = {
-    cancel: ['取消这项任务', '将通知当前合作对象并停止联系方式读取；已被复制的内容无法收回。'],
+    cancel: ['取消这项任务', selected.value
+      ? '会通知已选同学，双方不能再查看联系方式。已复制的内容无法收回。'
+      : '取消后不再接受申请。重新开放后，同学需要重新申请。'],
     release: [owner.value ? '重新寻找协助' : '退出这项协助', '将通知当前合作对象，任务重新开放。后续合作需要重新确认和分享联系方式。'],
     decline: ['暂时无法接下', '将通知发布者，任务重新开放。'],
     withdraw: ['撤回申请', '撤回后不会再被选中，需要时可以重新申请。'],
   } as const
-  if (await confirm(text[action][0], text[action][1]))
+  const buttons = action === 'cancel' ? { cancelText: '保留任务', confirmText: '确认取消' } : undefined
+  if (await confirm(text[action][0], text[action][1], buttons))
     await perform(action, {}, scope)
 }
 async function share(contact: { kind: 'wechat' | 'phone', value: string }) {

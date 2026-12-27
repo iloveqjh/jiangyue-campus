@@ -100,6 +100,29 @@ async function fixture(context, { actor = 'owner', open = false } = {}) {
   return { post, panelProps, tasks, view, hooks, controls, calls, copies, toasts, mutate, community }
 }
 
+test('取消前说清是否已有合作对象，保留任务不修改状态', async (context) => {
+  for (const open of [true, false]) {
+    const f = await fixture(context, { open })
+    let dialog
+    globalThis.uni.showModal = (options) => {
+      dialog = options
+      options.success({ confirm: false, cancel: true })
+    }
+    await f.view.end('cancel')
+    if (open) {
+      assert.doesNotMatch(dialog.content, /通知|合作对象|联系方式/)
+      assert.match(dialog.content, /重新开放.*重新申请/)
+    }
+    else {
+      assert.match(dialog.content, /通知.*联系方式.*无法收回/)
+    }
+    assert.equal(dialog.cancelText, '保留任务')
+    assert.equal(dialog.confirmText, '确认取消')
+    assert.equal(f.calls.length, 0)
+    assert.equal(f.view.detail.value.status, open ? 'open' : 'in_progress')
+  }
+})
+
 function pendingConfirmation(action) {
   let decide
   globalThis.uni.showModal = input => decide = input.success
