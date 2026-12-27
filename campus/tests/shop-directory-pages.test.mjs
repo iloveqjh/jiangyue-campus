@@ -79,6 +79,32 @@ test('两个原目录进入同一门店目录，旧资料及纠错路由仍保�
   ])
 })
 
+test('从校园服务筛选中纠错，保持搜索结果并区分本机、演示和共享收件箱', (context) => {
+  for (const [mode, workshop, hint] of [
+    ['local', false, /尚未连接.*不能提交/],
+    ['local', true, /仅演示资料.*模拟/],
+    ['cloud', false, /填写反馈/],
+  ]) {
+    const routes = environment()
+    Object.assign(globalThis.__campusTestMaterialsRepository, { mode, workshop })
+    const service = page(ServiceList, context).view
+    service.keyword.value = '图书馆'
+    service.category.value = 'study'
+    service.chooseFeedback()
+    assert.equal(service.keyword.value, '图书馆')
+    assert.equal(service.category.value, 'study')
+    assert.match(service.feedbackHint.value, hint)
+    service.openService('demo_library')
+    service.chooseFeedback()
+    assert.equal(service.keyword.value, '图书馆')
+    service.openService('demo_library')
+    assert.deepEqual(routes, [
+      ['navigate', '/pages/materials/feedback?id=demo_library'],
+      ['navigate', '/pages/services/detail?id=demo_library'],
+    ])
+  }
+})
+
 test('统一目录按范围及校区或商圈筛选，同名分店打开各自的详情', async (context) => {
   const reads = []
   const routes = environment({ listStores: async (query) => {

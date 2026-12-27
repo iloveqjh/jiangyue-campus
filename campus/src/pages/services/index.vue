@@ -49,6 +49,13 @@ async function refresh(force = true) {
 const category = ref<ServiceCategory | 'all'>('all')
 const keyword = ref('')
 const choosingFeedback = ref(false)
+const feedbackHint = computed(() => {
+  if (materials.backendMode === 'cloud')
+    return '点选条目后填写反馈。'
+  return materials.workshop
+    ? '仅演示资料支持模拟纠错，反馈只保存在本机。'
+    : '尚未连接共享纠错收件箱，暂时不能提交。'
+})
 const now = ref(new Date())
 const categories = computed(() => SERVICE_CATEGORIES.filter(item => entries.value.some(service => service.category === item.value)))
 const searchIndex = computed(() => new Map(entries.value.map(service => [
@@ -112,8 +119,6 @@ function resetFilters() {
 
 function chooseFeedback() {
   choosingFeedback.value = !choosingFeedback.value
-  if (choosingFeedback.value)
-    resetFilters()
 }
 </script>
 
@@ -157,7 +162,7 @@ function chooseFeedback() {
     </CampusState>
     <view v-else class="directory">
       <view class="section-heading">
-        <text>{{ choosingFeedback ? '选择要反馈的资料' : keyword ? '搜索结果' : category === 'all' ? '校园日常' : categoryLabel(category) }}</text>
+        <text>{{ choosingFeedback ? '选择资料' : keyword ? '搜索结果' : category === 'all' ? '校园日常' : categoryLabel(category) }}</text>
         <text class="count">{{ visibleServices.length }} 项</text>
         <button v-if="entries.length" class="feedback-link" :aria-pressed="choosingFeedback" @click="chooseFeedback">
           {{ choosingFeedback ? '取消选择' : '资料纠错' }}
@@ -166,7 +171,7 @@ function chooseFeedback() {
           <text>推荐校园服务</text>
         </button>
       </view>
-      <text v-if="choosingFeedback" class="local-note">点选条目后填写反馈。</text>
+      <text v-if="choosingFeedback" class="local-note" role="status">{{ feedbackHint }}</text>
       <text v-if="sourceNote" class="local-note">{{ sourceNote }}{{ materials.backendMode === 'local' ? '仅本机可见。' : '' }}</text>
       <text v-else-if="materials.backendMode === 'local'" class="local-note">{{ materials.workshop ? '作者整理资料及已标注的本机演示' : '作者整理版本 · 未连接共享资料' }}</text>
       <button v-for="service in visibleServices" :key="service.id" class="service-row" hover-class="ny-pressed" @click="openService(service.id)">

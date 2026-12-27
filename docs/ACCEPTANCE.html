@@ -748,8 +748,8 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
     "id": "services",
     "mode": "资料演示",
     "entry": "首页 → 校园服务、学生事务、江粤周边",
-    "step": "看 907 候车图示，关图返回。另开资料演示，在江粤周边给校园书屋评价，换人查看，再由作者撤回。",
-    "expect": "图示可退出，列表定位保留。书屋评价跨刷新可见，只有原作者能撤回自己的评价。",
+    "step": "默认本机先搜索图书馆，切换到资料纠错，再取消选择。看 907 候车图示，关图返回。另开资料演示，在江粤周边给校园书屋评价，换人查看，再由作者撤回。",
+    "expect": "纠错前能看出是否可提交，切换时保留关键词和分类。图示可退出，列表定位保留。书屋评价跨刷新可见，只有原作者能撤回自己的评价。",
     "code": [
       {
         "name": "ShopReviews.vue",
@@ -776,6 +776,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "nearby.test.mjs",
         "path": "campus/tests/nearby.test.mjs"
+      },
+      {
+        "name": "shop-directory-pages.test.mjs",
+        "path": "campus/tests/shop-directory-pages.test.mjs"
       },
       {
         "name": "verify-h5-routes.cjs",

@@ -232,13 +232,13 @@
 
 **资料演示**　首页 → 校园服务、学生事务、江粤周边
 
-看 907 候车图示，关图返回。另开资料演示，在江粤周边给校园书屋评价，换人查看，再由作者撤回。
+默认本机先搜索图书馆，切换到资料纠错，再取消选择。看 907 候车图示，关图返回。另开资料演示，在江粤周边给校园书屋评价，换人查看，再由作者撤回。
 
-**预期**　图示可退出，列表定位保留。书屋评价跨刷新可见，只有原作者能撤回自己的评价。
+**预期**　纠错前能看出是否可提交，切换时保留关键词和分类。图示可退出，列表定位保留。书屋评价跨刷新可见，只有原作者能撤回自己的评价。
 
 **实现**　[ShopReviews.vue](../campus/src/pages/nearby/ShopReviews.vue) · [index.vue](../campus/src/pages/services/index.vue) · [index.vue](../campus/src/pages/student-affairs/index.vue) · [detail.vue](../campus/src/pages/nearby/detail.vue)
 
-**复查**　[campus-services.test.mjs](../campus/tests/campus-services.test.mjs) · [nearby.test.mjs](../campus/tests/nearby.test.mjs) · [verify-h5-routes.cjs](../campus/scripts/verify-h5-routes.cjs)
+**复查**　[campus-services.test.mjs](../campus/tests/campus-services.test.mjs) · [nearby.test.mjs](../campus/tests/nearby.test.mjs) · [shop-directory-pages.test.mjs](../campus/tests/shop-directory-pages.test.mjs) · [verify-h5-routes.cjs](../campus/scripts/verify-h5-routes.cjs)
 
 **[问题记录](REVIEW.md)**　JY-10 · JY-11 · JY-13
 
