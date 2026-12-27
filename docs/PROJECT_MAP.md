@@ -121,9 +121,9 @@
 
 **本地**　课表 → 查共同空档，或发布活动 → 邀同学填报
 
-先看模拟班组，退出再邀请同学填报。试改答、到点截止和重开。在成员答复中选一小时，查教室再返回，加入日程先取消再保存。
+晚上先从首页打开共同空档，再从课表选当天进入。先看模拟班组，退出再邀请同学填报。试改答、到点截止和重开。在成员答复中选一小时，查教室再返回，加入日程先取消再保存。
 
-**预期**　示例不覆盖实际日期。过时不能新建，截止还可回看汇总。先列连续空档，再展开候选起点。资料缺失不推断班组或教室有空。日程由本人确认后才保存，备注保留原时段。
+**预期**　默认范围已过时查次日，手选或传入的日期保留。示例不覆盖实际日期。过时不能新建，截止还可回看汇总。先列连续空档，再展开候选起点。资料缺失不推断班组或教室有空。日程由本人确认后才保存，备注保留原时段。
 
 **实现**　[index.vue](../campus/src/pages/availability/index.vue) · [slots.ts](../campus/src/pages/availability/slots.ts) · [VotePanel.vue](../campus/src/pages/availability/VotePanel.vue) · [poll.ts](../campus/src/pages/availability/poll.ts) · [index.vue](../campus/src/pages/agenda/index.vue) · [index.vue](../campus/src/pages/rooms/index.vue)
 
