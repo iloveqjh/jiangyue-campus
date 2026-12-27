@@ -13,7 +13,7 @@ import { schoolClock } from '../../utils/academic-timetable'
 import { validTime } from '../../utils/activity-choice'
 import { dateKey } from '../../utils/calendar'
 import { useDayRefresh } from '../../utils/day-refresh'
-import { localDate } from '../../utils/timetable'
+import { localDate, sectionRange } from '../../utils/timetable'
 import AgendaWeekPlanner from './AgendaWeekPlanner.vue'
 import { calendarReceiptState, changePersonal, maxWeeklyOccurrences, readBook, receiptKey, savePersonal, updateBook, validDay } from './local'
 import { fullDate, shortDate, useAgendaSchedule } from './useAgendaSchedule'
@@ -90,13 +90,20 @@ let requestedSlot: Slot | undefined
 const studySlot = ref<Slot>()
 const studyConflict = computed(() => {
   const slot = studySlot.value
-  if (!slot || form.value?.date !== slot.date || form.value.time !== slot.start
+  const draft = form.value
+  if (!slot || !viewReady.value || !draft || !validDay(draft.date) || !validTime(draft.time)
     || academic.timetableSource !== 'legacy' || timetable.storageIssue) {
     return
   }
-  return daysRows.value.find(row => row.id.startsWith('local-course:') && row.date === slot.date
-    && validTime(row.time) && validTime(row.end) && row.time < row.end
-    && row.time < slot.end && slot.start < row.end)
+  const original = draft.date === slot.date && draft.time === slot.start
+  for (const course of timetable.coursesOnDate(localDate(draft.date))) {
+    const { start, end } = sectionRange(course)
+    if (validTime(start) && validTime(end) && start < end && draft.time < end
+      && (original ? start < slot.end : start <= draft.time)) {
+      return { title: course.name, time: start, end }
+    }
+  }
+  return undefined
 })
 // Page-local only. Keep the original item for the normal stale-edit check on save.
 let pausedEditor: { key: string, draft: AgendaDraft, item?: PersonalItem } | undefined
@@ -327,12 +334,23 @@ function toggleActions(row: AgendaRow) {
   exportId.value = ''
 }
 
+let timedStart = '09:00'
+function setAllDay(allDay: boolean) {
+  const draft = form.value
+  if (!draft)
+    return
+  if (allDay && draft.time)
+    timedStart = draft.time
+  draft.time = allDay ? '' : timedStart
+}
+
 function startEdit(item?: PersonalItem, day = date.value, slot?: Slot) {
   requestedSlot = undefined
   pausedEditor = undefined
   clearRowControls()
   editing.value = item
   studySlot.value = slot
+  timedStart = '09:00'
   extraFields.value = !!(item?.place || item?.note || slot)
   weekly.value = false
   repeatCount.value = 4
@@ -461,7 +479,7 @@ watch([form, extraFields], () => {
       </view>
       <view class="editor-row">
         <text>全天</text>
-        <switch :checked="!form.time" color="#54398c" role="switch" tabindex="0" aria-label="全天事项" :aria-checked="!form.time" @change="form.time = $event.detail.value ? '' : '09:00'" />
+        <switch :checked="!form.time" color="#54398c" role="switch" tabindex="0" aria-label="全天事项" :aria-checked="!form.time" @change="setAllDay($event.detail.value)" />
       </view>
       <view v-if="form.time" class="editor-row">
         <text>开始时间</text>

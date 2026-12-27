@@ -749,6 +749,41 @@ test('改日期、切全天或改时间不沿用空档冲突，改回后跟随�
   assert.deepEqual(readBook(view.scope.value).items.map(item => item.time), ['12:30'])
 })
 
+test('空档改动后只用新开始时间比对当天课程，换日期也不会沿用旧课', async (t) => {
+  const { view, store } = await movedStudySlot(t, '09:00', '10:00')
+  const draft = view.form.value
+  draft.time = '09:54'
+  assert.equal(view.studyConflict.value, undefined)
+  for (const time of ['09:55', '11:25']) {
+    draft.time = time
+    assert.equal(view.studyConflict.value?.title, '合成电路实验')
+  }
+  draft.time = '11:30'
+  assert.equal(view.studyConflict.value, undefined)
+  draft.time = '10:00'
+  draft.date = '2097-04-14'
+  assert.equal(view.studyConflict.value, undefined)
+  store.addCourse({ name: '合成工程训练', weekday: 7, startSection: 3, endSection: 4, weeks: [1] })
+  assert.equal(view.studyConflict.value?.title, '合成工程训练')
+  assert.equal(readBook(view.scope.value).items.length, 0)
+})
+
+test('暂选全天再切回保留本次编辑时间，下一个新事项仍独立', async (t) => {
+  const { view } = await movedStudySlot(t, '09:00', '10:00')
+  view.form.value.time = '11:25'
+  view.setAllDay(true)
+  assert.equal(view.form.value.time, '')
+  assert.equal(view.studyConflict.value, undefined)
+  view.setAllDay(false)
+  assert.equal(view.form.value.time, '11:25')
+  assert.equal(view.studyConflict.value?.title, '合成电路实验')
+  view.closeEditor()
+  view.startEdit()
+  view.setAllDay(false)
+  assert.equal(view.form.value.time, '09:00')
+  assert.equal(readBook(view.scope.value).items.length, 0)
+})
+
 test('自习与课程首尾相接不算重叠，普通新建不根据备注推断时段', async (t) => {
   for (const [start, end] of [['08:55', '09:55'], ['11:30', '12:30']]) {
     const { view } = await movedStudySlot(t, start, end)
