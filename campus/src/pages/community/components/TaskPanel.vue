@@ -52,14 +52,26 @@ const explanations: Record<TaskStatus, string> = {
   cancelled: '已停止接受申请；需要帮助时，可重新开放。',
 }
 
-async function refresh() {
-  if (state.value.loading || state.value.submitting)
+function refresh() {
+  const current = state.value
+  if (current.loading)
     return
   const revision = ++viewRevision
   contactOpen.value = false
   tasks.clearPrivate(props.post.id)
-  state.value.loading = true
-  state.value.error = ''
+  current.loading = true
+  current.error = ''
+  if (current.submitting) {
+    // Returning during a write needs a fresh read, never the previous view's receipt.
+    watch(() => current.submitting, () => {
+      if (active.value && revision === viewRevision && state.value === current)
+        void readTask(revision)
+    }, { once: true })
+    return
+  }
+  return readTask(revision)
+}
+async function readTask(revision: number) {
   try {
     const post = await community.loadPost(props.post.id)
     if (!active.value || revision !== viewRevision)

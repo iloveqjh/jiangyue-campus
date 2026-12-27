@@ -224,6 +224,57 @@ test('a sent application cannot clear a replacement view draft or show late succ
   assert.equal(f.view.applicationOpen.value, true)
   assert.deepEqual(f.toasts, [])
   assert.equal(f.calls.filter(action => action === 'mutateTask').length, 1, 'the already sent operation is not duplicated or undone')
+  await tick()
+  assert.equal(f.view.myApplication.value?.status, 'pending', 'the visible page must recover without a manual retry')
+  assert.equal(f.calls.filter(action => action === 'getTask').length, 1)
+})
+
+test('a newly mounted panel waits for a previous write and reads the current partnership once', async (context) => {
+  const f = await fixture(context, { actor: 'applicant' })
+  const delayed = gate()
+  context.after(delayed.release)
+  f.controls.mutation = result => delayed.hold(result)
+  const sharing = f.view.share({ kind: 'wechat', value: 'synthetic_first_partner' })
+  await delayed.ready
+  f.hooks.onUnload()
+  globalThis.__campusTestHooks = {}
+  const scope = effectScope()
+  context.after(() => scope.stop())
+  const reopened = mountSetup(scope, () => TaskPanel.setup(f.panelProps, { expose: () => {} }))
+  globalThis.__campusTestHooks.onShow()
+  const waiting = reopened.state.value.loading
+  await f.mutate('owner', 'release')
+  delayed.release()
+  await sharing
+  await tick()
+  assert.equal(waiting, true, 'the new panel should show loading rather than an error during the write')
+  assert.equal(reopened.detail.value?.status, 'open', 'the old sharing response must not restore the former partner')
+  assert.equal(reopened.state.value.loading, false)
+  assert.deepEqual(reopened.detail.value.contacts, [])
+  assert.equal(reopened.canContact.value, false)
+  assert.equal(f.calls.filter(action => action === 'getTask').length, 1)
+  assert.deepEqual(f.toasts, [])
+})
+
+test('leaving again or signing out cancels the deferred task read', async (context) => {
+  for (const leave of [f => f.hooks.onHide(), f => f.community.handleAccountError({ code: 'ACCOUNT_REQUIRED' })]) {
+    const f = await fixture(context, { actor: 'applicant', open: true })
+    const delayed = gate()
+    context.after(delayed.release)
+    f.controls.mutation = result => delayed.hold(result)
+    const application = f.view.apply()
+    await delayed.ready
+    f.hooks.onHide()
+    f.hooks.onShow()
+    leave(f)
+    delayed.release()
+    await application
+    await tick()
+    assert.equal(f.view.detail.value, undefined)
+    assert.equal(f.view.state.value.loading, false)
+    assert.equal(f.calls.includes('getTask'), false)
+    assert.deepEqual(f.toasts, [])
+  }
 })
 
 test('a sent application preserves a newly edited draft in the same view', async (context) => {
