@@ -6,9 +6,42 @@ import './helpers/app-loader.mjs'
 const { academicDestination } = await import('../src/pages/assistant/academic-guidance.ts')
 const { askCampusAgent } = await import('../src/pages/assistant/agent.ts')
 const { readWithModel } = await import('../src/pages/assistant/cloud-reading.ts')
+const { followUpContext } = await import('../src/pages/assistant/conversation.ts')
+const { isCampusQuestion } = await import('../src/pages/assistant/query-intent.ts')
 const { createCampusTurnAnswerer } = await import('../src/pages/assistant/turns.ts')
 const closed = { recordsScope: '', academicRecordsState: 'loading', preview: false, syntheticAcademicsEnabled: false, school: false, bound: false, timetableSource: 'legacy' }
 const account = { timetableState: 'loading', timetableLoginAvailable: false }
+
+test('同桌具体课次与本人切换均留在本机，只为本人显示当前状态', async () => {
+  const answer = createCampusTurnAnswerer([], kind => academicDestination(kind, closed, account))
+  let previous
+  for (const [question, own] of [
+    ['我明天上什么课', true],
+    ['我同桌明天第一节上什么课', false],
+    ['那我自己的呢', true],
+    ['同桌的呢', false],
+    ['室友第二节课在哪儿上', false],
+    ['那换成我本人的呢', true],
+    ['我室友的课表呢', false],
+  ]) {
+    const result = answer(question, new Date(), previous)
+    assert.equal(result.academicKind, 'timetable', question)
+    assert.equal(Boolean(result.openAcademic), own, question)
+    if (own)
+      assert.match(result.text, /尚未开放/)
+    else
+      assert.match(result.text, /无法查询他人/)
+    assert.deepEqual(result.sources, [])
+    assert.equal(result.academicDestination?.route, own ? '/pages/academic/identity' : undefined)
+    const noCloud = () => assert.fail('个人记录与换人追问必须留在本机')
+    assert.equal(await askCampusAgent(noCloud, question, previous, true), undefined, question)
+    previous = followUpContext(question, result)
+    assert.deepEqual(previous, { question: '', sourceIds: [], academicKind: 'timetable' })
+  }
+  assert.equal(isCampusQuestion('我室友的课表呢'), true)
+  for (const q of ['和同学下课去图书馆要预约吗', '室友的课程资料去哪里找', '舍友让我帮忙取件可以吗'])
+    assert.equal(answer(q, new Date(), previous).academicKind, undefined, q)
+})
 
 test('school records, the timetable pilot, local demos and authorized simulated records use their own gates', () => {
   const ordinary = academicDestination('grades', closed, account)

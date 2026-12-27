@@ -38,11 +38,15 @@ export interface CampusAnswer {
   serviceContext?: ServiceContext
 }
 
+// The 我 in 我同桌 names a relationship, not the owner of the requested lesson.
+export const peerLesson = /(?:同桌|室友|舍友|同学|朋友|别人|他人|[他她]).{0,12}(?:上(?:什么|啥|哪门|的)课|有(?:没有|什么)?课|第[一二三四五六七八九十\d]{1,2}节课?(?:在哪[儿里]?上?|几点上课?|什么课))[吗呢呀啊？！?。!]*$/
+export const ownLesson = /(?:我自己|自己|我|本人).{0,4}(?:今[天早晚]|明[天早晚]|后天|下周).{0,4}(?:上(?:什么|哪门|的)课|有(?:没有|什么)?课)/
+
 function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer | undefined {
   if (asksForOthersPrivateMessages(query))
     return { text: '学生页面的私密回复只对参与双方可见。你可以在「我的 → 我的消息」查看自己的站内消息，校园助手无法读取他人的消息或私密回复。', sources: [] }
   const lesson = nextLessonLookup(query)
-  if (asksForOthersCourses(query) || lesson === 'other')
+  if (asksForOthersCourses(query) || lesson === 'other' || peerLesson.test(query))
     return academicGuidance(false, 'timetable', access)
   if (lesson === 'academic')
     return academicGuidance(true, 'timetable', access)
@@ -64,7 +68,7 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
   const spoken = spokenScoreAudience(query)
   if (spoken)
     return academicGuidance(spoken === 'self', 'grades', access)
-  if (/(?:我自己|自己|我|本人).{0,4}(?:今[天早晚]|明[天早晚]|后天|下周).{0,4}(?:上(?:什么|哪门|的)课|有(?:没有|什么)?课)/.test(query))
+  if (ownLesson.test(query))
     return academicGuidance(true, 'timetable', access)
   // Creating one's own empty timetable is a local editing operation.
   const recordQuery = query.replace(/(?:新建|创建|自建|手建|怎么建|如何建)(?:一[个张份])?(?:(?:我自己|自己|我|个人|本机|本地)的?)?(?:空白?)?课程?表/gu, '建表')

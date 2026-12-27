@@ -248,6 +248,28 @@ for (const entry of ['query', 'agent']) {
   })
 }
 
+test('助手切换到模型模式后，本人与同桌的课次问答都不发起外部查询', async (t) => {
+  const f = fixture(t)
+  const { hooks, view } = f.page(AssistantPage)
+  hooks.onShow()
+  await settle()
+  view.chooseMode(true)
+  for (const [question, own] of [
+    ['我明天上什么课', true],
+    ['我同桌明天第一节上什么课', false],
+    ['那我本人呢', true],
+    ['同桌的呢', false],
+  ]) {
+    await view.ask(question)
+    assert.equal(view.answer.value.academicKind, 'timetable', question)
+    assert.equal(Boolean(view.answer.value.openAcademic), own, question)
+    assert.equal(Boolean(view.answer.value.academicDestination), own, question)
+    assert.deepEqual(view.answer.value.sources, [])
+    assert.deepEqual(f.calls, [])
+    assert.deepEqual(f.navigations, [])
+  }
+})
+
 test('assistant uses published material by default even in a model-enabled build', async (t) => {
   const f = fixture(t)
   const { hooks, view } = f.page(AssistantPage)

@@ -304,6 +304,7 @@
     "checks": [
       "tests/assistant-request-scope.test.mjs",
       "tests/assistant-product-follow-up.test.mjs",
+      "tests/assistant-academic-guidance.test.mjs",
       "tests/campus-boarding.test.mjs",
       "tests/assistant-service-dialogue.test.mjs",
       "tests/unified-campus-query.test.mjs",
