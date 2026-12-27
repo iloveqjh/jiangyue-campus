@@ -277,9 +277,9 @@
 
 **资料演示**　目录 → 推荐资料 → 我的投稿，维护者 → 待审核推荐
 
-先试缺公开来源的学习资料，再试无官网地点。核对后再决定是否一同公开照片。
+先试缺公开来源的学习资料，再试无官网地点。退回后修改重投，试保留原草稿，再核对是否一同公开照片。
 
-**预期**　比赛、资源与地点使用各自字段。待审照片限投稿者和审核者，发布后可见，撤回后不可见。
+**预期**　比赛、资源与地点使用各自字段。修改后重投只带回文字，原回执保留。待审照片限投稿者和审核者，发布后可见，撤回后不可见。
 
 **实现**　[propose.vue](../campus/src/pages/materials/propose.vue) · [manage.vue](../campus/src/pages/materials/manage.vue) · [material-proposals.js](../campus/cloudfunctions/communityApi/lib/material-proposals.js)
 

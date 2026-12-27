@@ -242,7 +242,7 @@ async function verifyNativePickerReturn(hooks, hooksModule, user) {
   const root = element('root')
   const app = renderer.createApp(Page)
   app.use(createPinia())
-  app.mount(root)
+  const page = app.mount(root).$.setupState
   const photoEditor = () => byClass(root, 'place-photos')
   function photoPaths(node) {
     if (!node)
@@ -266,7 +266,9 @@ async function verifyNativePickerReturn(hooks, hooksModule, user) {
     const first = 'wxfile://tmp_first.jpg'
     const additional = Array.from({ length: 8 }, (_, index) => `http://tmp/additional-${index}.jpg`)
 
+    assert.equal(page.photoEditor.hasSelection, false)
     openPicker()
+    assert.equal(page.photoEditor.hasSelection, true, 'a pending native selection is part of the draft')
     assert.equal(picker.count, 9)
     hooks.onHide()
     accountRead = gate()
@@ -276,6 +278,7 @@ async function verifyNativePickerReturn(hooks, hooksModule, user) {
     assert.equal(photoEditor(), mountedEditor, 'account refresh must not unmount the native picker')
     picker.success({ tempFiles: [{ tempFilePath: first }] })
     await nextTick()
+    assert.equal(page.photoEditor.hasSelection, true)
     assert.deepEqual(photoPaths(photoEditor()), [first])
     accountRead.release()
     await tick()

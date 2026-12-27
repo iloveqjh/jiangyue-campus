@@ -38,6 +38,7 @@ const placeDetailsOpen = ref(false)
 const extraOpen = ref(false)
 const tab = ref<'submit' | 'mine'>('submit')
 const records = ref<MaterialProposal[]>([])
+const revisionReason = ref('')
 const cursor = ref<string>()
 const checking = ref(false)
 const reading = ref(false)
@@ -113,6 +114,7 @@ function clearDraft() {
 
 function clearForm() {
   photoScope.value++
+  revisionReason.value = ''
   form.title = ''
   form.sourceUrl = ''
   form.note = ''
@@ -252,8 +254,55 @@ function selectTab(option: 'submit' | 'mine') {
 }
 
 function selectKind(kind: MaterialProposal['kind']) {
+  if (form.kind !== kind)
+    revisionReason.value = ''
   form.kind = kind
   kindOpen.value = false
+}
+
+async function reviseProposal(item: MaterialProposal) {
+  const identity = identityRevision
+  const view = viewRevision
+  const current = () => identity === identityRevision && view === viewRevision && canUse.value
+    && tab.value === 'mine' && item.status === 'returned' && records.value.includes(item)
+  if (formBusy.value || reading.value || !current())
+    return
+  busy.value = true
+  try {
+    // The place editor stays mounted while viewing receipts and may hold unsent photos.
+    if (form.title || form.sourceUrl || form.note || draftNotice.value || photoEditor.value?.hasSelection
+      || readPlaceProposalDetails('service', places.service) || readPlaceProposalDetails('nearby', places.nearby)) {
+      const choice = await uni.showModal({
+        title: '替换当前投稿草稿？',
+        content: '当前表单、粘贴的原文和已选照片将被清空。退回稿只带回文字，核对后再提交。',
+        confirmText: '替换草稿',
+        cancelText: '保留草稿',
+      })
+      if (!choice.confirm || !current())
+        return
+    }
+    clearForm()
+    clearDraft()
+    Object.assign(form, { kind: item.kind, title: item.title, sourceUrl: item.sourceUrl, note: item.note })
+    if (isPlaceKind(item.kind))
+      Object.assign(places[item.kind], item.placeDetails)
+    revisionReason.value = item.reason || '请核对资料后重投。'
+    selectTab('submit')
+    await nextTick()
+    if (identity === identityRevision && view === viewRevision && tab.value === 'submit') {
+      placeDetailsOpen.value = optionalPlaceFields.value.some(field => !!placeForm.value[field.key])
+      extraOpen.value = placeProposal.value && !!(form.sourceUrl || form.note)
+      uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+    }
+  }
+  catch (error) {
+    if (current())
+      actionError.value = error instanceof Error ? error.message : '未能载入退回稿，当前草稿已保留。'
+  }
+  finally {
+    if (identity === identityRevision)
+      busy.value = false
+  }
 }
 
 function fillExample() {
@@ -288,6 +337,7 @@ async function organizeProposal() {
         return
     }
     form.title = draft.title || form.title
+    revisionReason.value = ''
     form.sourceUrl = draft.sourceUrl
     if (placeProposal.value) {
       Object.assign(placeForm.value, emptyPlaceProposalFields(), draft.placeDetails)
@@ -585,6 +635,10 @@ function goAccount() {
         </view>
 
         <view v-if="tab === 'submit' || showPhotoEditor" id="proposal-form" :hidden="tab !== 'submit'" class="proposal-section">
+          <view v-if="revisionReason" class="draft-status" role="status">
+            <text>退回原因 · {{ revisionReason }}</text>
+            <text class="body">核对后作为新投稿提交，原回执保留。</text>
+          </view>
           <button class="kind-toggle" :aria-expanded="kindOpen" :disabled="formBusy" @click="kindOpen = !kindOpen">
             <text class="kind-prompt">投稿类型</text>
             <text class="kind-current">{{ kinds[form.kind] }}</text>
@@ -631,8 +685,10 @@ function goAccount() {
               </view>
             </view>
             <view v-if="showPhotoEditor" class="place-photo-section">
+              <text v-if="revisionReason" class="helper">重投只带回文字，如需附图请重新选择。</text>
               <PlacePhotoDraftPreview ref="photoEditor" :scope="`${photoScope}:${placeKind}`" :cloud="materialPlacePhotosEnabled" :disabled="formBusy" />
             </view>
+            <text v-else-if="revisionReason && placeProposal" class="helper">重投只带回文字，暂时无法附图。</text>
             <view v-if="placeProposal" class="optional-place">
               <button class="optional-toggle" :aria-expanded="placeDetailsOpen" :disabled="formBusy" @click="placeDetailsOpen = !placeDetailsOpen">
                 <text>{{ placeDetailsLabel }}（选填）</text>
@@ -701,6 +757,9 @@ function goAccount() {
             </view>
             <button v-if="item.status === 'pending'" class="ny-link" :disabled="formBusy" @click="withdraw(item)">
               撤回投稿
+            </button>
+            <button v-else-if="item.status === 'returned'" class="ny-link revise-proposal" :disabled="formBusy || reading" @click="reviseProposal(item)">
+              修改后重投
             </button>
             <button v-else-if="proposalDestination(item)" class="ny-link" @click="openPublished(item)">
               查看已收录资料

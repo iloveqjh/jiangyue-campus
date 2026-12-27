@@ -10,6 +10,7 @@ const props = defineProps<{ scope: string, cloud?: boolean, disabled?: boolean, 
 const photos = ref<string[]>([])
 const picking = ref(false)
 const capturing = ref(false)
+const hasSelection = computed(() => picking.value || capturing.value || photos.value.length > 0)
 const captureDone = ref(0)
 const message = ref('')
 const limit = computed(() => props.cloud ? materialPlacePhotoLimit : placePhotoPreviewLimit)
@@ -228,7 +229,7 @@ async function capture() {
   }
 }
 
-defineExpose({ capture })
+defineExpose({ capture, hasSelection })
 </script>
 
 <template>

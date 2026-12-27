@@ -205,6 +205,111 @@ test('撤回确认框跨到下一次显示后，迟到的确认不能发出撤�
   assert.equal(repository.withdraw.mock.callCount(), 1)
 })
 
+test('退回稿只预填可编辑内容，核对提交后生成新回执并保留原退回稿', async (t) => {
+  const { root, page } = await mount(t)
+  const returned = { ...row, status: 'returned', revision: 2, note: '周五截止', reason: '请补充具体日期' }
+  const resubmitted = { ...row, id: 'resubmission', note: '模拟日期 1 月 8 日' }
+  const history = [returned]
+  repository.list = async () => ({ items: history.slice(), hasMore: false })
+  repository.submit = t.mock.fn(async () => {
+    history.unshift(resubmitted)
+    return resubmitted
+  })
+  page.selectTab('mine')
+  await tick()
+  await byClass(root, 'revise-proposal').props.onClick()
+  assert.equal(page.tab, 'submit')
+  assert.equal(page.revisionReason, returned.reason)
+  assert.deepEqual({ ...page.form }, { kind: row.kind, title: row.title, sourceUrl: row.sourceUrl, note: returned.note })
+  assert.equal(repository.submit.mock.callCount(), 0)
+  page.form.note = resubmitted.note
+  await page.submit()
+  await tick()
+  assert.equal(repository.submit.mock.callCount(), 1)
+  const { clientRequestId, ...sent } = repository.submit.mock.calls[0].arguments[0]
+  assert.ok(clientRequestId)
+  assert.deepEqual(sent, { kind: row.kind, title: row.title, sourceUrl: row.sourceUrl, note: resubmitted.note })
+  assert.deepEqual(page.records.map(item => [item.id, item.status]), [['resubmission', 'pending'], ['sample', 'returned']])
+  assert.equal(page.revisionReason, '')
+  assert.equal(returned.note, '周五截止')
+})
+
+test('空照片编辑器无需确认，单独选了照片必须确认才能载入退回稿', async (t) => {
+  const { page } = await mount(t)
+  const returned = { ...row, kind: 'service', status: 'returned', reason: '请更新资料' }
+  repository.list = async () => ({ items: [returned], hasMore: false })
+  page.selectTab('mine')
+  await tick()
+  const modal = t.mock.method(globalThis.uni, 'showModal')
+  page.photoEditor = { hasSelection: true }
+  await page.reviseProposal(page.records[0])
+  assert.equal(modal.mock.callCount(), 1)
+  assert.equal(page.tab, 'mine')
+  page.photoEditor = { hasSelection: false }
+  await page.reviseProposal(page.records[0])
+  assert.equal(modal.mock.callCount(), 1)
+  assert.equal(page.tab, 'submit')
+  assert.equal(page.form.title, row.title)
+})
+
+test('保留已填草稿，切换账号或刷新回执后不载入旧退回稿', async (t) => {
+  const { page } = await mount(t)
+  const returned = { ...row, status: 'returned', kind: 'course-resource', note: '只给原审核人读的备注' }
+  repository.list = async () => ({ items: [returned], hasMore: false })
+  page.draftNotice = '还没整理的另一份材料'
+  page.selectTab('mine')
+  await tick()
+  const prior = page.records[0]
+  await page.reviseProposal(prior)
+  assert.equal(page.tab, 'mine')
+  assert.equal(page.draftNotice, '还没整理的另一份材料')
+  const modal = gate()
+  globalThis.uni.showModal = () => modal.hold({ confirm: true })
+  const waiting = page.reviseProposal(prior)
+  await modal.ready
+  globalThis.__proposalAccount.currentUser.id = 'sample-b'
+  page.form.title = '乙的新稿'
+  modal.release()
+  await waiting
+  await page.reviseProposal(prior)
+  assert.deepEqual({ ...page.form }, { kind: 'affair', title: '乙的新稿', sourceUrl: '', note: '' })
+  assert.equal(page.revisionReason, '')
+  assert.equal(page.busy, false)
+})
+
+test('回执更新后迟到的替换确认无效，地点重投只带回文字和原有选填内容', async (t) => {
+  const { root, page } = await mount(t)
+  const old = { ...row, status: 'returned', reason: '任务已结束' }
+  const place = { ...row, id: 'revised', title: '模拟地点', sourceUrl: '', note: '待核实', status: 'returned', kind: 'service', reason: '请重新核对时间', placeDetails: { location: '示例楼', hours: '示例时段' } }
+  repository.list = async () => ({ items: [old], hasMore: false })
+  page.form.title = '未提交'
+  page.selectTab('mine')
+  await tick()
+  const modal = gate()
+  globalThis.uni.showModal = () => modal.hold({ confirm: true })
+  const waiting = page.reviseProposal(page.records[0])
+  await modal.ready
+  repository.list = async () => ({ items: [place], hasMore: false })
+  await page.readHistory()
+  modal.release()
+  await waiting
+  assert.equal(page.form.title, '未提交')
+  globalThis.uni.showModal = async () => ({ confirm: true })
+  await page.reviseProposal(page.records[0])
+  await tick()
+  assert.equal(page.form.title, place.title)
+  assert.equal(page.form.note, place.note)
+  assert.equal(page.placeForm.location, '示例楼')
+  assert.equal(page.placeForm.hours, '示例时段')
+  assert.equal(page.placeDetailsOpen, true)
+  assert.equal(page.extraOpen, true)
+  assert.ok(byClass(root, 'proposal-form').children.some(node => node.text.includes('重投只带回文字')))
+  globalThis.__proposalAccount.currentUser.id = 'sample-b'
+  assert.equal(page.revisionReason, '')
+  assert.equal(page.placeForm.location, '')
+  assert.equal(page.form.note, '')
+})
+
 test('重新确认账号失败时旧列表暂不可撤回，恢复后可正常撤回', async (t) => {
   const { page, instance } = await mount(t)
   page.selectTab('mine')
