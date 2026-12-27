@@ -116,12 +116,16 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
     "id": "student",
     "mode": "合成教务",
     "entry": "合成账号演练 → 登录 → 本人课表与学业中心",
-    "step": "默认本机先核对登录前的演示提示、免登录入口。再用两套合成身份分别查看课表、考试和成绩。学业中心手选一天，进入考试页后跨日返回，再回到今天。核对退出前的社区归属提示，退出后再查看本机反馈。最后撤销一套资格。",
-    "expect": "手选日期保留，待考场次按今天计算。本人入口只读当前身份，单独改教室不影响同班同学。退出校园账号后本机社区身份仍保留。撤权后不再显示旧课表或分数。",
+    "step": "默认本机先核对登录前的演示提示、免登录入口。三月从学业中心选一天打开本机课表，再绑定虚构演示身份对照日期。另用两套合成身份查看课表、考试和成绩。学业中心手选一天，进入考试页后跨日返回，再回到今天。核对退出前的社区归属提示，退出后再查看本机反馈。最后撤销一套资格。",
+    "expect": "手选日期保留，学期外无错误的教学周。待考场次按今天计算。本人入口只读当前身份，单独改教室不影响同班同学。退出校园账号后本机社区身份仍保留。撤权后不再显示旧课表或分数。",
     "code": [
       {
         "name": "index.vue",
         "path": "campus/src/pages/account/index.vue"
+      },
+      {
+        "name": "index.vue",
+        "path": "campus/src/pages/academic/index.vue"
       },
       {
         "name": "campus-account.ts",
@@ -140,6 +144,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "campus-account-page.test.mjs",
         "path": "campus/tests/campus-account-page.test.mjs"
+      },
+      {
+        "name": "home-login-guide.test.mjs",
+        "path": "campus/tests/home-login-guide.test.mjs"
       },
       {
         "name": "academic-timetable-pages.test.mjs",

@@ -63,6 +63,25 @@ onHide(dayRefresh.stop)
 onUnload(dayRefresh.stop)
 const selectedDate = computed(() => dates.value[selected.value]!)
 const daySchedule = computed(() => session.lessonsForDay(selectedDate.value))
+const showTeachingWeek = computed(() => session.timetableSource !== 'legacy' && daySchedule.value.schedule.kind !== 'outside-term')
+const heading = computed(() => {
+  if (!showAgenda.value) {
+    return {
+      source: '学校教务服务',
+      title: '我的学业',
+      detail: closedToGuest.value ? '个人教务暂未开放' : '启用学生账号后可查看个人课表',
+    }
+  }
+  if (session.timetableSource === 'legacy')
+    return { source: '本机课表', title: '选择日期', detail: weekRange.value }
+  if (!showTeachingWeek.value)
+    return { source: session.school ? '本人教务课表' : '本机演示', title: '选择日期', detail: weekRange.value }
+  return {
+    source: session.school ? schoolTerm : previewTerm,
+    title: week.value === currentWeek.value ? '本周课程' : '所选周课程',
+    detail: session.preview ? `${weekRange.value} · 本机演示` : session.publicationTime ? `课表更新于 ${session.publicationTime}` : weekRange.value,
+  }
+})
 const lessons = computed(() => daySchedule.value.blocks)
 const nextExam = computed(() => records.value?.exams.filter(exam => exam.date >= todayKey.value).sort((a, b) => a.date.localeCompare(b.date))[0])
 function open(page: 'exams' | 'grades' | 'spark' | 'identity') {
@@ -71,7 +90,7 @@ function open(page: 'exams' | 'grades' | 'spark' | 'identity') {
 }
 function timetable(lessonKey?: string) {
   const stamp = dateKey(selectedDate.value)
-  if (closedToGuest.value || openOldWhenPending.value) {
+  if (session.timetableSource === 'legacy' || openOldWhenPending.value) {
     uni.navigateTo({ url: `/pages/timetable/index?source=legacy&date=${stamp}${viewParam}` })
     return
   }
@@ -84,7 +103,7 @@ function timetable(lessonKey?: string) {
   <view class="hub">
     <view class="mast">
       <view class="identity-line">
-        <text class="term">{{ session.school ? schoolTerm : session.preview ? previewTerm : '学校教务服务' }}</text>
+        <text class="term">{{ heading.source }}</text>
         <button v-if="session.school || session.bound" class="identity-link" @click="open('identity')">
           <WdIcon name="user" size="24rpx" />教务身份
           <WdIcon name="arrow-right" size="19rpx" />
@@ -92,10 +111,10 @@ function timetable(lessonKey?: string) {
       </view>
       <view class="mast-body">
         <view>
-          <text class="mast-title">{{ !showAgenda ? '我的学业' : week === currentWeek ? '本周课程' : '所选周课程' }}</text>
-          <text class="mast-sub">{{ session.school ? (session.publicationTime ? `课表更新于 ${session.publicationTime}` : weekRange) : session.preview ? `${weekRange} · 本机演示` : closedToGuest ? '个人教务暂未开放' : '启用学生账号后可查看个人课表' }}</text>
+          <text class="mast-title">{{ heading.title }}</text>
+          <text class="mast-sub">{{ heading.detail }}</text>
         </view>
-        <view v-if="showAgenda && week >= 1 && week <= academicSettings.totalWeeks" class="week-count">
+        <view v-if="showTeachingWeek" class="week-count">
           <text class="week-digit">{{ week }}</text><text class="week-caption">教学周</text>
         </view>
       </view>
@@ -116,13 +135,13 @@ function timetable(lessonKey?: string) {
         </button>
       </view>
       <view v-if="session.preview && !session.bound" class="bind-panel">
-        <text class="bind-lead">本机课表演示</text>
+        <text class="bind-lead">虚构学生的教务课表</text>
         <button class="bind-button" @click="open('identity')">
           体验演示
         </button>
       </view>
       <view v-else-if="daySchedule.schedule.kind === 'outside-term'" class="empty-day">
-        所选日期在本学期之外
+        所选日期超出{{ session.school ? schoolTerm : previewTerm }}的课表范围
       </view>
       <view v-else-if="session.timetableSource === 'pending'" class="empty-day">
         {{ session.unavailableTitle }}

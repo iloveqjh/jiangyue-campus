@@ -30,6 +30,7 @@ export async function load(url, context, nextLoad) {
 const { setBackend } = await import(fixtureRuntime)
 const { default: Home } = await import('../src/pages/index.vue')
 const { createLocalCommunityRepository } = await import('../src/repositories/community/local.ts')
+const { useAcademicSession } = await import('../src/stores/academic-preview-session.ts')
 const { useCampusAccount } = await import('../src/stores/campus-account.ts')
 
 const accountKey = 'jiangyue:campus-account:session:v1:local-student-pilot'
@@ -87,13 +88,13 @@ async function settle() {
 const { default: Hub } = await import(compileComponent('../src/pages/academic/index.vue'))
 const { default: Identity } = await import(compileComponent('../src/pages/academic/identity.vue'))
 
-async function mountAcademic(t, component) {
+async function mountAcademic(t, component, query = { date: '2026-11-25', view: 'week' }) {
   const root = element('root')
   const app = renderer.createApp(component)
   const page = app.mount(root).$
   t.after(() => app.unmount())
   for (const load of page.onLoad ?? [])
-    load({ date: '2026-11-25', view: 'week' })
+    load(query)
   for (const show of page.onShow ?? [])
     show()
   await settle()
@@ -103,6 +104,41 @@ async function mountAcademic(t, component) {
 function displayedText(node) {
   return [typeof node.text === 'string' ? node.text : '', ...node.children.map(displayedText)].join(' ')
 }
+
+test('学业中心未启用演示时按日期打开本机课表，演示入口独立保留', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 2, 1) })
+  const f = fixture(t, new Map(), {})
+  const hub = await mountAcademic(t, Hub, {})
+  const mast = displayedText(byClass(hub, 'mast'))
+  assert.match(mast, /本机课表.*3\/1.*3\/7/)
+  assert.doesNotMatch(mast, /秋季学期|本周课程|教学周|演示/)
+  byClass(hub, 'small-link').props.onClick()
+  assert.equal(f.routes.at(-1), '/pages/timetable/index?source=legacy&date=2027-03-01')
+  byClass(hub, 'bind-button').props.onClick()
+  assert.equal(f.routes.at(-1), '/pages/academic/identity?date=2027-03-01')
+})
+
+test('演示学期结束后标明课表范围，回看原学期仍按所选日期显示演示课次', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 2, 1) })
+  const f = fixture(t, new Map(), {})
+  const session = useAcademicSession()
+  session.bindDemo('a')
+  const hub = await mountAcademic(t, Hub, {})
+  const mast = displayedText(byClass(hub, 'mast'))
+  assert.match(mast, /本机演示.*3\/1.*3\/7/)
+  assert.doesNotMatch(mast, /本周课程|教学周|秋季学期/)
+  assert.match(displayedText(byClass(hub, 'empty-day')), /2026 秋季学期/)
+  byClass(hub, 'small-link').props.onClick()
+  assert.equal(f.routes.at(-1), '/pages/timetable/index?source=personal&date=2027-03-01')
+  const history = await mountAcademic(t, Hub)
+  assert.match(displayedText(history), /2026 秋季学期.*所选周课程.*本机演示.*教学周.*羽毛球/)
+  session.unbindDemo()
+  await nextTick()
+  assert.doesNotMatch(displayedText(history), /秋季学期|教学周|羽毛球/)
+  const link = byClass(history, 'agenda-head').children.find(node => displayedText(node).includes('完整课表'))
+  link.props.onClick()
+  assert.equal(f.routes.at(-1), '/pages/timetable/index?source=legacy&date=2026-11-25&view=week')
+})
 
 test('关期访客从学业中心与教务身份直达本机课表，保留原日期和周视图', async (t) => {
   const f = fixture(t, new Map(), {}, 'cloud')
@@ -149,6 +185,10 @@ test('关闭新登录引导时，已获学校授权的云会话仍可在两页�
   assert.doesNotMatch(displayedText(hub), /个人教务暂未开放/)
   byClass(hub, 'identity-link').props.onClick()
   assert.equal(f.routes.at(-1), '/pages/academic/identity?date=2026-11-25&view=week')
+  const spring = await mountAcademic(t, Hub, { date: '2027-03-01' })
+  assert.match(displayedText(byClass(spring, 'mast')), /本人教务课表.*3\/1.*3\/7/)
+  assert.doesNotMatch(displayedText(spring), /本机演示|本机旧课表|所选周课程|教学周/)
+  assert.match(displayedText(byClass(spring, 'empty-day')), /2026-2027 学年第一学期/)
   const identity = await mountAcademic(t, Identity)
   assert.match(displayedText(identity), /学生账号已启用/)
   assert.doesNotMatch(displayedText(identity), /个人教务暂未开放|初始密码/)
