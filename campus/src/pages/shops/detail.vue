@@ -36,6 +36,8 @@ const photos = ref<string[]>([])
 const selectedThumbs = ref<Record<string, string>>({})
 const addingPhotos = ref(false)
 const threadId = ref('')
+const threadRevision = ref<number>()
+const detached = ref<{ reason: string, text: string }[]>([])
 const replies = ref<ShopReply[]>([])
 const repliesLoading = ref(false)
 const repliesError = ref('')
@@ -43,7 +45,7 @@ const replySeekId = ref('')
 const replyUnavailable = ref(false)
 const parent = ref<ShopReply>()
 const replyText = ref('')
-const reportTarget = ref<{ reviewId: string, replyId?: string }>()
+const reportTarget = ref<{ reviewId: string, expectedPublicRevision: number, replyId?: string }>()
 const reportText = ref('')
 const highlightedReply = ref('')
 const mutation = shopMutationRequest()
@@ -134,8 +136,12 @@ async function refresh(preferredReviewId?: string) {
     const focus = result.focusedReview
     pinnedReview.value = focus && focus.id === reviewId && focus.storeId === currentStore && !firstPage.some(row => row.id === focus.id) ? focus : undefined
     detail.value = { ...result, reviews: firstPage }
-    if (threadId.value && !reviews.value.some(review => review.id === threadId.value))
-      closeDiscussion()
+    // Re-entering a store may return a different publication under the same ID.
+    if (threadId.value && !reviews.value.some(row => row.id === threadId.value && row.publicRevision === threadRevision.value))
+      detachReply()
+    const target = reportTarget.value
+    if (target && !reviews.value.some(row => row.id === target.reviewId && row.publicRevision === target.expectedPublicRevision))
+      detachReport()
     const discussion = discussionToRestore
     discussionToRestore = undefined
     if (!deepLink && discussion && reviews.value.some(review => review.id === discussion))
@@ -212,7 +218,7 @@ async function loadMoreReviews() {
         pinnedReview.value = undefined
         nextReviewCursor.value = undefined
         discussionToRestore = threadId.value || undefined
-        closeDiscussion()
+        detachReply()
       }
       else {
         reviewsPageError.value = textError(cause)
@@ -224,9 +230,24 @@ async function loadMoreReviews() {
       reviewsLoadingMore.value = false
   }
 }
+function detachReply() {
+  if (replyText.value.trim())
+    detached.value.push({ reason: '回复未发送', text: replyText.value })
+  closeDiscussion()
+}
+function detachReport() {
+  if (reportText.value.trim())
+    detached.value.push({ reason: '举报未提交', text: reportText.value })
+  reportText.value = ''
+  reportTarget.value = undefined
+}
+function copyNote(text: string) {
+  uni.setClipboardData({ data: text })
+}
 function closeDiscussion() {
   ++threadSequence
   threadId.value = ''
+  threadRevision.value = undefined
   replies.value = []
   repliesLoading.value = false
   repliesError.value = ''
@@ -241,6 +262,7 @@ function resetContext() {
   ++actorSequence
   resetReviewPages()
   closeDiscussion()
+  detached.value = []
   photoReviewId = undefined
   discussionToRestore = undefined
   addingPhotos.value = false
@@ -380,7 +402,7 @@ async function addPhotos() {
 function draftThumb(token: string) {
   return selectedThumbs.value[token] || (mine.value?.status === 'public' ? shopPhotoUrl(storeId.value, mine.value.id, token) : undefined)
 }
-async function action(work: () => Promise<unknown>, message: string, then?: () => void, reviewId?: string) {
+async function action(work: () => Promise<unknown>, message: string, then?: () => void, reviewId?: string, onChanged?: () => void) {
   if (busy.value)
     return
   const serial = actorSequence
@@ -397,8 +419,15 @@ async function action(work: () => Promise<unknown>, message: string, then?: () =
     await refresh(reviewId)
   }
   catch (cause) {
-    if (serial === actorSequence)
-      actionError.value = textError(cause)
+    if (serial === actorSequence) {
+      if (onChanged && changedTarget(cause)) {
+        onChanged()
+        await refresh(reviewId)
+      }
+      else {
+        actionError.value = textError(cause)
+      }
+    }
   }
   finally {
     if (serial === actorSequence)
@@ -434,19 +463,25 @@ function withdraw(review: ShopReview) {
     },
   })
 }
+function changedTarget(cause: unknown) {
+  const code = (cause as { code?: string })?.code
+  return code === 'CONFLICT' || code === 'NOT_FOUND'
+}
 async function loadThread(reviewId: string, replyId?: string) {
   if (!visible)
     return
   const serial = ++threadSequence
   const isCurrent = () => serial === threadSequence && threadId.value === reviewId
   threadId.value = reviewId
+  threadRevision.value = reviews.value.find(row => row.id === reviewId)?.publicRevision
   replySeekId.value = replyId || ''
   repliesLoading.value = true
   repliesError.value = ''
   replyUnavailable.value = false
   highlightedReply.value = ''
   try {
-    const first = await shopRepository.listReplies({ reviewId, ...(replyId && { replyId }) })
+    const targetVersion = threadRevision.value === undefined ? { reviewId } : { reviewId, expectedPublicRevision: threadRevision.value }
+    const first = await shopRepository.listReplies({ ...targetVersion, ...(replyId && { replyId }) })
     if (!isCurrent())
       return
     const firstItems = uniqueById([], first.items)
@@ -476,7 +511,7 @@ async function loadThread(reviewId: string, replyId?: string) {
         if (!current.cursor || used.has(current.cursor))
           throw new Error('讨论列表暂时无法继续读取。')
         used.add(current.cursor)
-        current = await shopRepository.listReplies({ reviewId, cursor: current.cursor })
+        current = await shopRepository.listReplies({ ...targetVersion, cursor: current.cursor })
         if (!isCurrent())
           return
         target = current.items.find(matchesTarget)
@@ -492,7 +527,13 @@ async function loadThread(reviewId: string, replyId?: string) {
     }
   }
   catch (cause) {
-    if (isCurrent()) {
+    if (isCurrent() && changedTarget(cause)) {
+      deepLink = undefined
+      detachReply()
+      notices.value = '原评价已变化或不可查看，请重新核对。'
+      await refresh(reviewId)
+    }
+    else if (isCurrent()) {
       replies.value = []
       repliesError.value = textError(cause)
     }
@@ -509,24 +550,30 @@ function toggleReplies(reviewId: string) {
     void loadThread(reviewId)
 }
 function sendReply() {
-  const input = { reviewId: threadId.value, content: replyText.value.trim(), parentId: parent.value?.id }
+  if (!threadId.value || !replyText.value.trim() || loading.value || threadRevision.value === undefined)
+    return
+  const input = { reviewId: threadId.value, expectedPublicRevision: threadRevision.value, content: replyText.value.trim(), parentId: parent.value?.id }
   void action(() => shopRepository.reply({ ...input, requestId: mutation.id(['reply', input]) }), '已发送回复。', () => {
     parent.value = undefined
     replyText.value = ''
     void loadThread(input.reviewId)
-  })
+  }, input.reviewId, detachReply)
 }
 function report(reviewId: string, replyId?: string) {
-  reportTarget.value = { reviewId, replyId }
+  const expectedPublicRevision = reviews.value.find(row => row.id === reviewId)?.publicRevision
+  if (expectedPublicRevision === undefined)
+    return
+  reportTarget.value = { reviewId, expectedPublicRevision, replyId }
   reportText.value = ''
 }
 function sendReport() {
-  if (!reportTarget.value || !reportText.value.trim())
+  if (loading.value || !reportTarget.value || !reportText.value.trim())
     return
   const input = { ...reportTarget.value, reason: reportText.value.trim() }
   void action(() => shopRepository.report({ ...input, requestId: mutation.id(['report', input]) }), '已提交给负责人。', () => {
     reportTarget.value = undefined
-  }, input.reviewId)
+    reportText.value = ''
+  }, input.reviewId, detachReport)
 }
 function publicPhotos(review: ShopReview): string[] {
   return (review.photos ?? []).map(token => shopPhotoUrl(storeId.value, review.id, token)).filter((url): url is string => !!url)
@@ -586,6 +633,18 @@ function showPhoto(url: string, review: ShopReview) {
           <text v-if="mine && mine.status !== 'public'" class="shop-muted">我的评价{{ reviewStatus[mine.status] }}{{ mine.status === 'pending' && mine.visible ? '，上次通过的版本仍公开。' : '。' }}</text>
           <text v-if="notices" class="shop-muted" role="status">{{ notices }}</text>
           <text v-if="actionError" class="shop-error" role="alert">{{ actionError }}</text>
+          <view v-for="(note, i) in detached" :key="i" class="shop-entry">
+            <text class="shop-text" role="status">{{ note.reason }}。原内容已变化或不可查看，请重新核对。</text>
+            <text class="shop-text" user-select>{{ note.text }}</text>
+            <view class="shop-actions">
+              <button class="shop-button" @click="copyNote(note.text)">
+                复制文字
+              </button>
+              <button class="shop-button" @click="detached.splice(i, 1)">
+                丢弃草稿
+              </button>
+            </view>
+          </view>
           <view v-if="staleDraft" class="shop-entry">
             <text class="shop-text" role="status">旧稿无法提交。{{ content.trim() ? '重写会清空旧稿，请先复制要保留的文字。' : '请重新填写评价。' }}</text>
             <text v-if="content.trim()" class="shop-text" user-select>{{ content }}</text>
@@ -646,7 +705,7 @@ function showPhoto(url: string, review: ShopReview) {
               </button>
             </view>
             <view class="shop-actions">
-              <button class="shop-link" @click="toggleReplies(review.id)">
+              <button class="shop-link" :disabled="busy" @click="toggleReplies(review.id)">
                 {{ threadId === review.id ? '收起讨论' : '查看讨论' }}
               </button>
               <template v-if="review.mine">
@@ -657,7 +716,7 @@ function showPhoto(url: string, review: ShopReview) {
                   取消墙上分享
                 </button>
               </template>
-              <button v-else-if="detail.canWrite" class="shop-link" @click="report(review.id)">
+              <button v-else-if="detail.canWrite && review.publicRevision !== undefined" class="shop-link" :disabled="busy" @click="report(review.id)">
                 举报评价
               </button>
             </view>
@@ -671,20 +730,20 @@ function showPhoto(url: string, review: ShopReview) {
               <view v-for="item in replies" :id="`shop-reply-${item.id}`" :key="item.id" class="reply" :class="{ highlighted: item.id === highlightedReply, nested: item.parentId }">
                 <text class="shop-muted">{{ item.authorName }}</text>
                 <text class="shop-text">{{ item.content }}</text>
-                <view v-if="detail.canWrite" class="shop-actions">
-                  <button class="shop-link" @click="parent = item">
+                <view v-if="detail.canWrite && threadRevision !== undefined" class="shop-actions">
+                  <button class="shop-link" :disabled="busy" @click="parent = item">
                     回复
                   </button>
-                  <button class="shop-link" @click="report(review.id, item.id)">
+                  <button class="shop-link" :disabled="busy" @click="report(review.id, item.id)">
                     举报回复
                   </button>
                 </view>
               </view>
-              <template v-if="detail.canWrite && !repliesLoading && !repliesError">
-                <button v-if="parent" class="shop-link" @click="parent = undefined">
+              <template v-if="detail.canWrite && threadRevision !== undefined && !repliesLoading && !repliesError">
+                <button v-if="parent" class="shop-link" :disabled="busy" @click="parent = undefined">
                   回复 {{ parent.authorName }} · 取消
                 </button>
-                <textarea v-model="replyText" class="shop-field" aria-label="讨论回复" :maxlength="300" placeholder="写回复" />
+                <textarea v-model="replyText" :disabled="busy" class="shop-field" aria-label="讨论回复" :maxlength="300" placeholder="写回复" />
                 <view class="shop-actions">
                   <button class="shop-button" :disabled="busy || !replyText.trim()" @click="sendReply">
                     发送回复
@@ -694,7 +753,7 @@ function showPhoto(url: string, review: ShopReview) {
             </view>
             <view v-if="reportTarget?.reviewId === review.id" class="shop-entry">
               <text class="shop-text">{{ reportTarget.replyId ? '举报这条回复' : '举报这条评价' }}</text>
-              <textarea v-model="reportText" class="shop-field" aria-label="举报理由" :maxlength="300" placeholder="说明具体问题，理由仅提交给负责人。" />
+              <textarea v-model="reportText" :disabled="busy" class="shop-field" aria-label="举报理由" :maxlength="300" placeholder="说明具体问题，理由仅提交给负责人。" />
               <view class="shop-actions">
                 <button class="shop-button" :disabled="busy || !reportText.trim()" @click="sendReport">
                   提交举报

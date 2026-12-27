@@ -302,11 +302,11 @@
 
 检查旧链接、照片顺序、消息定位和列表翻页。编辑中去「我的评价」撤回，再返回重写。
 
-**预期**　无效入口有结束状态，翻页失败保留已加载数据。撤评后评分和消息更新，旧稿只能复制，重写从空白开始。
+**预期**　无效入口有结束状态，翻页失败保留已加载数据。撤评后评分和消息更新，旧稿只能复制，重写从空白开始。旧回复和举报不会发送到已变更的评价，未发文字可复制。
 
 **实现**　[detail.vue](../campus/src/pages/shops/detail.vue) · [manage.vue](../campus/src/pages/shops/manage.vue) · [shops.js](../campus/cloudfunctions/communityApi/lib/shops.js)
 
-**复查**　[shops.test.js](../campus/cloudfunctions/communityApi/test/shops.test.js) · [shop-review-pages.test.mjs](../campus/tests/shop-review-pages.test.mjs) · [verify-shops-preview.cjs](../campus/scripts/verify-shops-preview.cjs)
+**复查**　[shops.test.js](../campus/cloudfunctions/communityApi/test/shops.test.js) · [shop-review-pages.test.mjs](../campus/tests/shop-review-pages.test.mjs) · [verify-shops-preview.cjs](../campus/scripts/verify-shops-preview.cjs) · [verify-shop-capacity-h5.cjs](../campus/scripts/verify-shop-capacity-h5.cjs)
 
 **[问题记录](REVIEW.md)**　JY-06 · JY-13
 

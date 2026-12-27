@@ -147,7 +147,9 @@ test('rotating two valid lists of 30 keeps prior public scores and stable cursor
   const focused = await f.detail(f.east, { limit: 2, reviewId: selected.id })
   assert.ok(!focused.reviews.some(row => row.id === selected.id))
   assert.equal(focused.focusedReview.id, selected.id)
-  for (const field of ['openid', 'authorAccountKey', 'authorUserId', 'publicRevision', 'latestRevision']) {
+  assert.ok(rows.every(row => Number.isSafeInteger(row.publicRevision) && row.publicRevision > 0))
+  assert.equal(focused.focusedReview.publicRevision, selected.publicRevision)
+  for (const field of ['openid', 'authorAccountKey', 'authorUserId', 'latestRevision', 'hiddenRevision', 'threadEpoch']) {
     assert.ok(rows.every(row => !Object.hasOwn(row, field)), `公共评价省去 ${field}`)
     assert.ok(!Object.hasOwn(focused.focusedReview, field))
   }
@@ -376,7 +378,10 @@ test('a hide and restore between scan batches cannot return a mixed whole-store 
 
   const continuation = { limit: 5, cursor: reopened.reviewPage.cursor }
   const nextBefore = await f.detail(f.east, continuation)
-  successful(await f.call('hideStoreReview', { reviewId: oldest.id, expectedRevision: reopened.focusedReview.revision, reason: '合成再次隐藏同一公开版本' }, administrator))
+  const moderator = await f.detail(f.east, { limit: 5, reviewId: oldest.id }, administrator)
+  assert.equal(moderator.focusedReview.publicRevision, reopened.focusedReview.publicRevision)
+  assert.ok(moderator.focusedReview.revision > reopened.focusedReview.revision)
+  successful(await f.call('hideStoreReview', { reviewId: oldest.id, expectedRevision: moderator.focusedReview.revision, reason: '合成再次隐藏同一公开版本' }, administrator))
   const sameVersion = successful(await f.call('appeal', { reviewId: oldest.id, reason: '合成再次申诉' }, students[0]))
   successful(await f.call('resolveReport', { reportId: sameVersion.id, decision: 'restore' }, administrator))
   const nextAfter = await f.detail(f.east, continuation)

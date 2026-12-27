@@ -44,7 +44,7 @@ async function seedReviews({ api, db }) {
   }
   const first = reviews[0]
   const latest = reviews.at(-1)
-  const reply = await call('shop-preview-b', { op: 'reply', reviewId: first.id, requestId: 'shop_capacity_reply', content: replyText })
+  const reply = await call('shop-preview-b', { op: 'reply', reviewId: first.id, expectedPublicRevision: first.publicRevision, requestId: 'shop_capacity_reply', content: replyText })
   assert.equal(reply.content, replyText)
   async function withdrawLatest() {
     const withdrawn = await call(`shop-capacity-fixture-${reviewCount}`, { op: 'withdraw', reviewId: latest.id, expectedRevision: latest.revision, requestId: 'shop_capacity_withdraw' })

@@ -197,14 +197,93 @@ test('a wall share removed during the page read is absent from the rechecked rev
   assert.equal(page.reviews[0].shared, false)
 })
 
+test('opening an old review never reads the new publication’s discussion', async () => {
+  const { call, submit } = await fixture()
+  const first = await submit('a')
+  const reviewId = first.id
+  const gone = await call('withdraw', { reviewId, expectedRevision: first.revision }, 'a')
+  const next = await submit('a', 3, { expectedRevision: gone.revision })
+  const current = { reviewId, expectedPublicRevision: next.publicRevision }
+  await call('reply', { ...current, content: '这条只属于新稿' }, 'c')
+  await assert.rejects(call('listReplies', { reviewId, expectedPublicRevision: first.publicRevision }), { code: 'CONFLICT' })
+  assert.equal((await call('listReplies', current)).items[0].content, '这条只属于新稿')
+})
+
+test('stale replies and reports cannot follow an edited or republished review', async () => {
+  const { call, submit } = await fixture()
+  const first = await submit('a', 5, { content: '装订实验报告' })
+  const reviewId = first.id
+  const reply = { reviewId, expectedPublicRevision: first.revision, content: '可以装订两本吗？' }
+  const report = { reviewId, expectedPublicRevision: first.revision, reason: '原文有误' }
+  const edited = await submit('a', 3, { expectedRevision: first.revision, content: '冲印照片' })
+  await assert.rejects(call('reply', reply, 'b'), { code: 'CONFLICT' })
+  await assert.rejects(call('report', report, 'b'), { code: 'CONFLICT' })
+  const withdrawn = await call('withdraw', { reviewId, expectedRevision: edited.revision }, 'a')
+  await assert.rejects(call('reply', reply, 'b'), { code: 'NOT_FOUND' })
+  const next = await submit('a', 3, { expectedRevision: withdrawn.revision, content: '买了文具' })
+  assert.equal(next.id, reviewId)
+  await assert.rejects(call('reply', { ...reply, expectedPublicRevision: edited.revision }, 'b'), { code: 'CONFLICT' })
+  await assert.rejects(call('report', { ...report, expectedPublicRevision: edited.revision }, 'b'), { code: 'CONFLICT' })
+  assert.deepEqual((await call('listReplies', { reviewId })).items, [])
+  assert.deepEqual((await call('listMyReports', {}, 'b')).items, [])
+  assert.deepEqual((await call('listNotifications', {}, 'a')).items.filter(item => item.type === 'store_review_reply'), [])
+  const current = { reviewId, expectedPublicRevision: next.revision, content: '有铅笔吗？', requestId: 'shop_current_question' }
+  const question = await call('reply', current, 'b')
+  assert.equal((await call('reply', current, 'b')).id, question.id)
+  await call('reply', { reviewId, expectedPublicRevision: next.revision, content: '有', parentId: question.id }, 'a')
+  assert.equal((await call('listReplies', { reviewId })).items.length, 2)
+})
+
+test('a review replaced while the reply is being checked receives no stale comment or notification', async () => {
+  const started = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  const { call, submit } = await fixture({ preview: true, verifyText: async ({ kind }) => {
+    if (kind === 'comment') {
+      started.resolve()
+      await resume.promise
+    }
+    return 'pass'
+  } })
+  const first = await submit('a')
+  const reviewId = first.id
+  const sending = call('reply', { reviewId, expectedPublicRevision: first.publicRevision, content: '旧点评上的问题' }, 'b')
+  await started.promise
+  await submit('a', 4, { expectedRevision: first.revision, content: '换了评价内容' })
+  resume.resolve()
+  await assert.rejects(sending, { code: 'CONFLICT' })
+  assert.deepEqual((await call('listReplies', { reviewId })).items, [])
+  assert.deepEqual((await call('listNotifications', {}, 'a')).items.filter(item => item.type === 'store_review_reply'), [])
+})
+
+test('the public revision follows approval, even when the edit revision stays the same', async () => {
+  const { call, submit, detail } = await fixture({ preview: true, photoTokens: ['synthetic_green'] })
+  const first = await submit('a', 5)
+  const reviewId = first.id
+  const pending = await submit('a', 4, { expectedRevision: first.revision, photos: ['synthetic_green'] })
+  const before = (await detail('b')).reviews[0]
+  assert.equal(before.revision, first.revision)
+  assert.equal((await detail('admin')).reviews[0].revision, pending.revision)
+  assert.equal((await detail('a')).myReview.revision, pending.revision)
+  assert.equal(before.publicRevision, first.revision)
+  const input = { reviewId, content: '针对以前的文字', expectedPublicRevision: before.publicRevision }
+  await call('reply', input, 'b')
+  await call('reviewDecision', { reviewId, revision: pending.revision, decision: 'approve', photoId: 'synthetic_green' }, 'admin')
+  const after = (await detail('b')).reviews[0]
+  assert.equal(after.revision, pending.revision)
+  assert.equal(after.publicRevision, pending.revision)
+  await assert.rejects(call('reply', input, 'b'), { code: 'CONFLICT' })
+  await assert.rejects(call('reply', { reviewId, content: '没有核对版本' }, 'c'), { code: 'INVALID_INPUT' })
+  assert.equal((await call('listReplies', { reviewId })).items.length, 1)
+})
+
 test('wall references never duplicate the review, and replies plus notifications stay on its current thread', async () => {
   const { call, detail, submit } = await fixture()
   const first = await submit('a', 4)
   const share = await call('share', { reviewId: first.id, requestId: 'first_share' }, 'a')
   await call('share', { reviewId: first.id }, 'a')
   assert.deepEqual((await call('listWallShares')).items.map(item => item.id), [share.id])
-  const reply = await call('reply', { reviewId: first.id, content: '合成留言' }, 'b')
-  const response = await call('reply', { reviewId: first.id, parentId: reply.id, content: '合成楼中回复' }, 'a')
+  const reply = await call('reply', { reviewId: first.id, expectedPublicRevision: first.publicRevision, content: '合成留言' }, 'b')
+  const response = await call('reply', { reviewId: first.id, expectedPublicRevision: first.publicRevision, parentId: reply.id, content: '合成楼中回复' }, 'a')
   assert.deepEqual((await call('listReplies', { reviewId: first.id })).items.map(item => item.id), [response.id, reply.id])
   const notice = (await call('listNotifications', {}, 'b')).items[0]
   assert.equal(notice.replyId, response.id)
@@ -231,10 +310,10 @@ test('reports target the observed version, hide references, and restore only the
   const { call, detail, submit } = await fixture()
   const first = await submit('a', 4)
   await call('share', { reviewId: first.id }, 'a')
-  const old = await call('report', { reviewId: first.id, reason: '合成举报' }, 'b')
-  await submit('a', 2, { expectedRevision: first.revision })
+  const old = await call('report', { reviewId: first.id, expectedPublicRevision: first.publicRevision, reason: '合成举报' }, 'b')
+  const second = await submit('a', 2, { expectedRevision: first.revision })
   await assert.rejects(call('resolveReport', { reportId: old.id, decision: 'hide' }, 'admin'), { code: 'CONFLICT' })
-  const current = await call('report', { reviewId: first.id, reason: '合成举报' }, 'b')
+  const current = await call('report', { reviewId: first.id, expectedPublicRevision: second.publicRevision, reason: '合成举报' }, 'b')
   await assert.rejects(call('listReports', {}, 'c'), { code: 'FORBIDDEN' })
   const queue = (await call('listReports', {}, 'admin')).items
   assert.equal(queue.length, 2)
@@ -258,7 +337,7 @@ test('reports target the observed version, hide references, and restore only the
 test('resolution notices retain their text and original thread through hide, restore and withdrawal', async () => {
   const { call, submit } = await fixture()
   const first = await submit('a')
-  const filing = await call('report', { reviewId: first.id, reason: '合成举报' }, 'b')
+  const filing = await call('report', { reviewId: first.id, expectedPublicRevision: first.publicRevision, reason: '合成举报' }, 'b')
   await call('resolveReport', { reportId: filing.id, decision: 'hide' }, 'admin')
   const route = `/pages/shops/detail?id=${storeId}&reviewId=${first.id}`
   const body = '你的点评举报已处理。'
@@ -291,7 +370,7 @@ test('resolution notices retain their text and original thread through hide, res
   assert.ok(oldNotice.readAt)
   assert.equal((await call('listNotifications', {}, 'b')).unreadCount, 0)
 
-  const nextFiling = await call('report', { reviewId: first.id, reason: '新公开线程的合成举报' }, 'b')
+  const nextFiling = await call('report', { reviewId: first.id, expectedPublicRevision: republished.publicRevision, reason: '新公开线程的合成举报' }, 'b')
   await call('resolveReport', { reportId: nextFiling.id, decision: 'dismiss' }, 'admin')
   assert.equal((await getNotice()).route, route)
 })
@@ -299,7 +378,7 @@ test('resolution notices retain their text and original thread through hide, res
 test('legacy resolution without an epoch opens only when its case proves the current public thread', async () => {
   const { db, call, submit } = await fixture()
   const first = await submit('a')
-  const filing = await call('report', { reviewId: first.id, reason: '合成旧记录举报' }, 'b')
+  const filing = await call('report', { reviewId: first.id, expectedPublicRevision: first.publicRevision, reason: '合成旧记录举报' }, 'b')
   await call('resolveReport', { reportId: filing.id, decision: 'dismiss' }, 'admin')
   const [notice] = await db.scan('shop_notifications')
   const { threadEpoch: originalEpoch, ...legacy } = notice
@@ -333,8 +412,8 @@ test('account deletion immediately drops score and later clears linked data and 
   const { db, actors, service, call, detail, submit } = await fixture()
   const first = await submit('a', 4)
   await call('share', { reviewId: first.id }, 'a')
-  const reply = await call('reply', { reviewId: first.id, content: '合成留言' }, 'b')
-  await call('reply', { reviewId: first.id, parentId: reply.id, content: '合成回应' }, 'c')
+  const reply = await call('reply', { reviewId: first.id, expectedPublicRevision: first.publicRevision, content: '合成留言' }, 'b')
+  await call('reply', { reviewId: first.id, expectedPublicRevision: first.publicRevision, parentId: reply.id, content: '合成回应' }, 'c')
   await db.set('users', actors.a._id, { ...actors.a, deletion: { stage: 0 } })
   assert.deepEqual((await detail()).rating, { count: 0 })
   assert.deepEqual((await call('listWallShares')).items, [])

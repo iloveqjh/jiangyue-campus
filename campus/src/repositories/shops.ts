@@ -26,6 +26,7 @@ export interface ShopReview {
   authorName: string
   publishedAt?: number
   revision: number
+  publicRevision?: number
   status: 'pending' | 'public' | 'rejected' | 'withdrawn' | 'hidden'
   mine?: boolean
   shared?: boolean
@@ -202,12 +203,12 @@ export const shopRepository = {
   share: (input: ShopMutation & { reviewId: string, expectedRevision?: number }) => request<unknown>('share', input),
   unshare: (input: ShopMutation & { reviewId: string, expectedRevision?: number }) => request<unknown>('unshare', input),
   listWallShares: (input: { cursor?: string, limit?: number } = {}) => request<ShopPage<ShopWallShare>>('listWallShares', input),
-  listReplies: (input: { reviewId: string, replyId?: string, cursor?: string }) => request<ShopPage<ShopReply> & { focusedReply?: ShopReply | null }>('listReplies', input),
-  reply: (input: ShopMutation & { reviewId: string, content: string, parentId?: string }) => request<unknown>('reply', input),
+  listReplies: (input: { reviewId: string, expectedPublicRevision?: number, replyId?: string, cursor?: string }) => request<ShopPage<ShopReply> & { focusedReply?: ShopReply | null }>('listReplies', input),
+  reply: (input: ShopMutation & { reviewId: string, expectedPublicRevision: number, content: string, parentId?: string }) => request<unknown>('reply', input),
   listNotifications: (input: { cursor?: string, limit?: number } = {}) => request<ShopPage<ShopNotification> & { unreadCount: number }>('listNotifications', input),
   markNotificationRead: (input: { id: string }) => request<unknown>('markNotificationRead', input),
   markAllNotificationsRead: () => request<unknown>('markAllNotificationsRead'),
-  report: (input: ShopMutation & { reviewId: string, reason: string, replyId?: string }) => request<unknown>('report', input),
+  report: (input: ShopMutation & { reviewId: string, expectedPublicRevision: number, reason: string, replyId?: string }) => request<unknown>('report', input),
   appeal: (input: ShopMutation & { reviewId: string, reason: string }) => request<unknown>('appeal', input),
   listReports: (cursor?: string) => request<ShopPage<ShopReport>>('listReports', cursor ? { cursor } : {}),
   listMyReports: (cursor?: string) => request<ShopPage<ShopReport>>('listMyReports', cursor ? { cursor } : {}),

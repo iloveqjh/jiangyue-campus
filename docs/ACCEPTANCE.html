@@ -985,7 +985,7 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
     "mode": "店铺预览",
     "entry": "独立店铺预览服务 → 门店详情 → 写评价、我的评价、评价处理",
     "step": "检查旧链接、照片顺序、消息定位和列表翻页。编辑中去「我的评价」撤回，再返回重写。",
-    "expect": "无效入口有结束状态，翻页失败保留已加载数据。撤评后评分和消息更新，旧稿只能复制，重写从空白开始。",
+    "expect": "无效入口有结束状态，翻页失败保留已加载数据。撤评后评分和消息更新，旧稿只能复制，重写从空白开始。旧回复和举报不会发送到已变更的评价，未发文字可复制。",
     "code": [
       {
         "name": "detail.vue",
@@ -1012,6 +1012,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "verify-shops-preview.cjs",
         "path": "campus/scripts/verify-shops-preview.cjs"
+      },
+      {
+        "name": "verify-shop-capacity-h5.cjs",
+        "path": "campus/scripts/verify-shop-capacity-h5.cjs"
       }
     ],
     "review": [

@@ -449,11 +449,14 @@ function createShopActions(db, options = {}) {
     const reason = text(input.reason, 300)
     const type = input.op
     const actor = authenticate(user)
-    const request = receiptInput(actor, type, input.requestId, { reviewId, replyId, reason })
+    const intent = { reviewId, replyId, reason }
+    if (type === 'report')
+      intent.expectedPublicRevision = revision(input.expectedPublicRevision)
+    const request = receiptInput(actor, type, input.requestId, intent)
     const prior = await readReceipt(db, request)
     if (!prior)
       await moderatedText(await freshUser(db, actor), reason)
-    return mutation(user, input, { reviewId, replyId, reason }, writeUser, async (tx, current) => {
+    return mutation(user, input, intent, writeUser, async (tx, current) => {
       await rateLimit(tx, current, 'report', clock())
       const review = await needReview(tx, reviewId)
       const reply = replyId ? await tx.get(replies, replyId) : undefined
@@ -464,6 +467,7 @@ function createShopActions(db, options = {}) {
       }
       else {
         await publicTarget(tx, reviewId)
+        expectRevision(review.publicRevision, intent.expectedPublicRevision)
         const author = await activeAuthor(tx, review)
         await tx.set('users', author._id, author)
         if (replyId && !await matchesReply(tx, reply, review))
@@ -652,6 +656,8 @@ function createShopActions(db, options = {}) {
     },
     async listReplies(input) {
       const { review } = await publicTarget(db, id(input.reviewId))
+      if (input.expectedPublicRevision !== undefined)
+        expectRevision(review.publicRevision, input.expectedPublicRevision)
       const focusId = input.replyId === undefined ? undefined : id(input.replyId)
       const paging = pageInput(input)
       const rows = await db.list(replies, { reviewId: review.id, threadEpoch: review.threadEpoch, status: 'public' }, { ...paging, limit: paging.limit + 1 })
@@ -670,16 +676,19 @@ function createShopActions(db, options = {}) {
       const reviewId = id(input.reviewId)
       const content = text(input.content, 500)
       const parentId = input.parentId ? id(input.parentId) : undefined
-      const intent = { reviewId, content, parentId }
+      // The same review ID can be edited or reused after withdrawal.
+      const intent = { reviewId, content, parentId, expectedPublicRevision: revision(input.expectedPublicRevision) }
       const request = receiptInput(user, input.op, input.requestId, intent)
       if (!await readReceipt(db, request)) {
         if (!canWrite(await freshUser(db, user)))
           fail('FORBIDDEN', '点评回复暂未向你的账号开放。')
-        await publicTarget(db, reviewId)
+        const { review } = await publicTarget(db, reviewId)
+        expectRevision(review.publicRevision, intent.expectedPublicRevision)
         await moderatedText(user, content)
       }
       const result = await mutation(user, input, intent, writer, async (tx, current) => {
         const { review } = await publicTarget(tx, reviewId)
+        expectRevision(review.publicRevision, intent.expectedPublicRevision)
         const parent = parentId && await tx.get(replies, parentId)
         if (parentId && !await matchesReply(tx, parent, review))
           fail('NOT_FOUND', '要回复的内容已不可查看。')

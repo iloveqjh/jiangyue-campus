@@ -81,6 +81,94 @@ function pageText(node) {
   return [node.text, ...node.children.map(pageText)].join(' ')
 }
 
+function mountDiscussion(t, getReview) {
+  if (!globalThis.document) {
+    globalThis.document = { activeElement: null }
+    t.after(() => {
+      delete globalThis.document
+    })
+  }
+  return mount(t, async () => detail([getReview()], { canWrite: true }))
+}
+
+test('点开讨论时原评价版本已变，重新读取门店且不把新讨论挂在旧正文下', async (t) => {
+  let review = { ...row('current'), publicRevision: 1 }
+  const { state, root, requests } = mountDiscussion(t, () => review)
+  await tick()
+  let read
+  globalThis.__shopReviewPages.repo.listReplies = async (input) => {
+    read = input
+    throw Object.assign(new Error('原评价有变更'), { code: 'CONFLICT' })
+  }
+  review = { ...review, content: '已经改为新正文', publicRevision: 3 }
+  await state.loadThread(review.id)
+  await tick()
+  assert.equal(read.expectedPublicRevision, 1)
+  assert.equal(state.threadId, '')
+  assert.equal(requests.length, 2)
+  assert.match(pageText(root), /已经改为新正文/)
+})
+
+test('讨论使用阅读时的公开版本，旧页发送失败后能复制文字，不把举报和回复带给新稿', async (t) => {
+  let review = { ...row('current'), revision: 4, publicRevision: 2 }
+  const view = mountDiscussion(t, () => review)
+  await tick()
+  const calls = []
+  const service = globalThis.__shopReviewPages.repo
+  service.reply = service.report = async (input) => {
+    calls.push(input)
+    throw Object.assign(new Error('评价已更新'), { code: 'CONFLICT' })
+  }
+  const { state } = view
+  await state.loadThread(review.id)
+  state.replyText = '旧稿里装订费是多少？'
+  state.sendReply()
+  await tick()
+  assert.equal(calls[0].expectedPublicRevision, 2)
+  assert.match(pageText(view.root), /未发送.*旧稿里装订费/)
+  assert.doesNotMatch(pageText(view.root), /已发送回复/)
+  state.report(review.id)
+  state.reportText = '旧稿中的价格'
+  state.sendReport()
+  await tick()
+  assert.equal(calls[1].expectedPublicRevision, 2)
+  assert.match(pageText(view.root), /未提交.*旧稿中的价格/)
+  assert.doesNotMatch(pageText(view.root), /已提交给负责人/)
+  review = { ...review, publicRevision: 4 }
+  view.user.accountRevision++
+  await tick()
+  assert.doesNotMatch(pageText(view.root), /旧稿里装订费|旧稿中的价格/)
+})
+
+test('退到我的评价再返回，原评价变更时隔离未发回复和举报，普通刷新不丢文字', async (t) => {
+  let review = { ...row('review'), revision: 3, publicRevision: 2 }
+  const view = mountDiscussion(t, () => review)
+  await tick()
+  const { state } = view
+  await state.loadThread(review.id)
+  state.replyText = '只问旧稿里的纸张'
+  state.report(review.id)
+  state.reportText = '只反映旧稿里的信息'
+  view.hide()
+  view.show()
+  await tick()
+  assert.equal(state.replyText, '只问旧稿里的纸张')
+  assert.equal(state.reportText, '只反映旧稿里的信息')
+  view.hide()
+  review = { ...review, content: '全新的内容', publicRevision: 3 }
+  view.show()
+  await tick()
+  assert.equal(state.threadId, '')
+  assert.equal(state.reportTarget, undefined)
+  assert.match(pageText(view.root), /未发送.*旧稿里的纸张/)
+  assert.match(pageText(view.root), /未提交.*旧稿里的信息/)
+  state.toggleReplies(review.id)
+  await tick()
+  assert.equal(state.replyText, '')
+  state.report(review.id)
+  assert.equal(state.reportText, '')
+})
+
 test('撤回后返回保留可复制的旧稿，重新写评价才允许使用撤回后的版本号', async (context) => {
   // Vue checks focus while updating a textarea's v-model in this Node renderer.
   if (!globalThis.document) {

@@ -61,7 +61,7 @@ function reviewReadKey(item) {
   return JSON.stringify([publicationKey(item), item.row.revision])
 }
 
-function reviewDto(review, version, { mine = false, visible = true, storeName } = {}) {
+function reviewDto(review, version, { mine = false, moderate = false, visible = true, storeName } = {}) {
   return clean({
     id: review.id,
     storeId: review.storeId,
@@ -70,7 +70,10 @@ function reviewDto(review, version, { mine = false, visible = true, storeName } 
     content: version?.content ?? '',
     authorName: review.authorName,
     publishedAt: visible ? review.firstPublishedAt : undefined,
-    revision: review.revision,
+    // Moderation uses the current row. Students reading a public card
+    // should not see the revision of an unpublished edit.
+    revision: mine || moderate ? review.revision : review.publicRevision,
+    publicRevision: visible ? review.publicRevision : undefined,
     status: mine ? review.status : 'public',
     mine,
     shared: visible && review.shared === true,
@@ -259,7 +262,7 @@ function createShopReviewReads(db, { openedStore, requireStore, storeReviewRevis
     // Own controls may use the current review's revision and private latest
     // version. The public list and deep link always use the approved version.
     function publicDto({ row, version }) {
-      return { ...reviewDto(row, version, { storeName: store.dto.name }), mine: row.id === myReview?.id }
+      return { ...reviewDto(row, version, { moderate: user?.role === 'admin', storeName: store.dto.name }), mine: row.id === myReview?.id }
     }
     return {
       store: store.dto,
