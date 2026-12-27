@@ -695,6 +695,73 @@ test('选定空档只预填日程，未确认不写入，离开再回来保留�
   assert.equal(view.daysRows.value.find(row => row.title === '英语复习')?.time, '14:10')
 })
 
+async function movedStudySlot(t, start, end) {
+  const { hooks, view } = fixture(t).page(Agenda)
+  const from = '2097-04-08'
+  const store = view.timetable
+  store.createSemester({ semesterStartDate: from, totalWeeks: 2 })
+  const id = store.addCourse({ name: '合成电路实验', weekday: 1, startSection: 1, endSection: 2, weeks: [1] })
+  store.setLocalOccurrenceAdjustment(id, from, { kind: 'move', date: future, startSection: 3, endSection: 4 })
+  hooks.onLoad({ from: 'availability', date: future, start, end })
+  hooks.onShow()
+  await view.refresh()
+  return { hooks, view, store, id, from }
+}
+
+test('自习末尾与单次调课重叠时，保存前能看到课程，仍可自行保存', async (t) => {
+  const { hooks, view } = await movedStudySlot(t, '09:00', '10:00')
+  assert.equal(view.studyConflict?.value?.title, '合成电路实验')
+  view.form.value.note = '和室友复习'
+  hooks.onHide()
+  hooks.onShow()
+  await view.refresh()
+  const conflict = view.studyConflict.value
+  assert.deepEqual([conflict.time, conflict.end], ['09:55', '11:30'])
+  assert.equal(readBook(view.scope.value).items.length, 0)
+  view.save()
+  const items = readBook(view.scope.value).items
+  assert.equal(items.length, 1)
+  assert.deepEqual(items[0], { id: items[0].id, title: '自习', date: future, time: '09:00', place: '', note: '和室友复习', done: false })
+  view.startEdit(items[0])
+  assert.equal(view.studyConflict.value, undefined)
+})
+
+test('改日期、切全天或改时间不沿用空档冲突，改回后跟随停课和撤销', async (t) => {
+  const { view, store, id, from } = await movedStudySlot(t, '10:30', '11:30')
+  const draft = view.form.value
+  assert.equal(view.studyConflict?.value?.title, '合成电路实验')
+  draft.date = '2097-04-14'
+  assert.equal(view.studyConflict.value, undefined)
+  draft.date = future
+  draft.time = ''
+  assert.equal(view.studyConflict.value, undefined)
+  draft.time = '10:30'
+  assert.equal(view.studyConflict.value.title, '合成电路实验')
+  store.setLocalOccurrenceAdjustment(id, from, { kind: 'cancel' })
+  assert.equal(view.studyConflict.value, undefined)
+  store.undoLocalOccurrenceAdjustment(id, from)
+  assert.equal(view.studyConflict.value, undefined)
+  store.setLocalOccurrenceAdjustment(id, from, { kind: 'move', date: future, startSection: 3, endSection: 4 })
+  assert.equal(view.studyConflict.value.title, '合成电路实验')
+  draft.time = '12:30'
+  assert.equal(view.studyConflict.value, undefined)
+  view.save()
+  assert.deepEqual(readBook(view.scope.value).items.map(item => item.time), ['12:30'])
+})
+
+test('自习与课程首尾相接不算重叠，普通新建不根据备注推断时段', async (t) => {
+  for (const [start, end] of [['08:55', '09:55'], ['11:30', '12:30']]) {
+    const { view } = await movedStudySlot(t, start, end)
+    assert.equal(view.form.value.time, start)
+    assert.equal(view.studyConflict.value, undefined)
+    view.closeEditor()
+    view.startEdit()
+    Object.assign(view.form.value, { title: '自习', date: future, time: '10:00', note: '原选时段 10:00–11:00' })
+    assert.equal(view.studyConflict.value, undefined)
+    assert.equal(readBook(view.scope.value).items.length, 0)
+  }
+})
+
 test('模拟班组、活动草稿和已经开始的选择不进入新建日程', async (t) => {
   const { page, nav } = fixture(t)
   const { hooks, view } = page(Availability)

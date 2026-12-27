@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
+import type { Slot } from '../availability/slots'
 import type { AgendaBook, AgendaDraft, AgendaRow, PersonalItem } from './local'
 import { onHide, onLoad, onReady, onShow, onUnload } from '@dcloudio/uni-app'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -84,7 +85,19 @@ const {
 let showRevision = 0
 let pageRendered = false
 let personalLink: { id: string, fallbackDay: string, scope?: string } | undefined
-let requestedSlot: AgendaDraft | undefined
+let requestedSlot: Slot | undefined
+// The note is editable. Check the original range only while the selected start is unchanged.
+const studySlot = ref<Slot>()
+const studyConflict = computed(() => {
+  const slot = studySlot.value
+  if (!slot || form.value?.date !== slot.date || form.value.time !== slot.start
+    || academic.timetableSource !== 'legacy' || timetable.storageIssue) {
+    return
+  }
+  return daysRows.value.find(row => row.id.startsWith('local-course:') && row.date === slot.date
+    && validTime(row.time) && validTime(row.end) && row.time < row.end
+    && row.time < slot.end && slot.start < row.end)
+})
 // Page-local only. Keep the original item for the normal stale-edit check on save.
 let pausedEditor: { key: string, draft: AgendaDraft, item?: PersonalItem } | undefined
 
@@ -97,7 +110,7 @@ onLoad((query) => {
     personalLink = { id: query.personalId, fallbackDay: date.value }
   if (query?.from === 'availability' && !personalLink && !requestedId.value && query.date === date.value
     && validTime(query.start) && validTime(query.end) && query.start < query.end) {
-    requestedSlot = { title: '自习', date: query.date, time: query.start, place: '', note: `原选时段 ${query.start}–${query.end}` }
+    requestedSlot = { date: query.date, start: query.start, end: query.end }
   }
 })
 
@@ -205,12 +218,12 @@ function resumeEditor() {
     pausedEditor = undefined
   }
   else if (requestedSlot) {
-    const draft = requestedSlot
+    const slot = requestedSlot
     requestedSlot = undefined
-    if (Date.parse(`${draft.date}T${draft.time}:00+08:00`) <= Date.now())
+    if (Date.parse(`${slot.date}T${slot.start}:00+08:00`) <= Date.now())
       note.value = '这个时段已开始，请返回共同空档重新选择。'
     else
-      startEdit(undefined, draft.date, draft)
+      startEdit(undefined, slot.date, slot)
   }
 }
 
@@ -314,15 +327,18 @@ function toggleActions(row: AgendaRow) {
   exportId.value = ''
 }
 
-function startEdit(item?: PersonalItem, day = date.value, initial?: AgendaDraft) {
+function startEdit(item?: PersonalItem, day = date.value, slot?: Slot) {
   requestedSlot = undefined
   pausedEditor = undefined
   clearRowControls()
   editing.value = item
-  extraFields.value = !!(item?.place || item?.note || initial?.note)
+  studySlot.value = slot
+  extraFields.value = !!(item?.place || item?.note || slot)
   weekly.value = false
   repeatCount.value = 4
-  form.value = item ? { title: item.title, date: item.date, time: item.time, place: item.place, note: item.note || '' } : initial ?? { title: '', date: day, time: '', place: '', note: '' }
+  form.value = item
+    ? { title: item.title, date: item.date, time: item.time, place: item.place, note: item.note || '' }
+    : { title: slot ? '自习' : '', date: day, time: slot?.start || '', place: '', note: slot ? `原选时段 ${slot.start}–${slot.end}` : '' }
   uni.pageScrollTo?.({ scrollTop: 0, duration: 0 })
 }
 
@@ -455,6 +471,9 @@ watch([form, extraFields], () => {
           </view>
         </picker>
       </view>
+      <text v-if="studyConflict" class="notice study-conflict" role="status">
+        与本机课表「{{ studyConflict.title }}」{{ studyConflict.time }}–{{ studyConflict.end }} 重叠，可改时间或照常保存。
+      </text>
       <button role="button" tabindex="0" class="quiet options-button" :aria-expanded="extraFields" @click="extraFields = !extraFields">
         {{ extraFields ? '收起选项' : '更多选项' }}
       </button>
@@ -719,6 +738,7 @@ watch([form, extraFields], () => {
 }
 .notice, .row-notice, .footer-hint { display: block; margin: 12rpx 0; }
 .notice.form-error { color: var(--ny-danger); }
+.notice.study-conflict { color: var(--ny-purple); font-weight: 600; }
 .message { justify-content: space-between; gap: 12rpx; margin: 12rpx 0; }
 .message button { flex-shrink: 0; }
 .editor { padding: 16px; }
