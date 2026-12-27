@@ -3,6 +3,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
+import { asyncBindingIssues } from './weixin-async-bindings.mjs'
 
 const repository = fileURLToPath(new URL('../', import.meta.url))
 const mainLimitBytes = 1_500_000
@@ -153,6 +154,7 @@ function inspect(output) {
   const jsByPath = new Map(javascript.map(file => [file.path, file]))
   const requires = new Map()
   const syntaxErrors = []
+  const unsafeBindings = []
   const missingRequires = []
   const crossPackageRequires = []
   const subpackageOf = filename => subpackageRoots.find(root => filename.startsWith(root))
@@ -167,6 +169,8 @@ function inspect(output) {
     try {
       // Parse only. Running a page would require the actual WeChat runtime.
       void new vm.Script(code, { filename: file.path })
+      for (const issue of asyncBindingIssues(code))
+        unsafeBindings.push(`${file.path}:${issue}`)
     }
     catch (error) {
       syntaxErrors.push({ path: file.path, message: error.message })
@@ -191,6 +195,7 @@ function inspect(output) {
     }
   }
   check('javascriptSyntax', syntaxErrors.length === 0, `${javascript.length} JS files parsed; ${syntaxErrors.length} syntax errors`)
+  check('asyncBindingNames', unsafeBindings.length === 0, unsafeBindings.join(', ') || 'no block binding hides a referenced name after async lowering')
   check('relativeJavascriptRequires', missingRequires.length === 0, `${relativeRequireReferences} literal relative require references; ${missingRequires.length} missing targets`)
   check('synchronousSubpackageRequires', crossPackageRequires.length === 0, crossPackageRequires.length
     ? crossPackageRequires.map(({ owner, target }) => `${owner} → ${target}`).join(', ')

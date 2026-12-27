@@ -6,7 +6,7 @@ import { fileURLToPath, URL } from 'node:url'
 import Uni from '@uni-helper/plugin-uni'
 import Components from '@uni-helper/vite-plugin-uni-components'
 import { WotV2Resolver, ZPagingResolver } from '@uni-helper/vite-plugin-uni-components/resolvers'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, transformWithEsbuild } from 'vite'
 import { localDevServerSecurity } from './scripts/dev-server-security.mjs'
 import { packIconFont } from './scripts/weixin-icon-font'
 import { wotStyles } from './scripts/wot-styles'
@@ -92,6 +92,18 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     localDevServerSecurity(),
+    // Leave async chunks unchanged. Lowering a short block-local name can
+    // hide an enclosing binding even when the original imports keep their names.
+    {
+      name: 'wechat-synchronous-names',
+      apply: (_, env) => process.env.UNI_PLATFORM === 'mp-weixin' && env.command === 'build' && process.env.NODE_ENV === 'production',
+      enforce: 'post',
+      renderChunk(code, chunk) {
+        if (!chunk.fileName.endsWith('.js') || /\basync\b|__awaiter|regenerator/.test(code))
+          return
+        return transformWithEsbuild(code, chunk.fileName, { loader: 'js', minifyIdentifiers: true, charset: 'utf8', target: 'esnext' })
+      },
+    },
     wotStyles(),
     {
       name: 'school-availability-public-data',
