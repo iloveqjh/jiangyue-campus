@@ -6,6 +6,7 @@ import './helpers/app-loader.mjs'
 
 const { CAMPUS_SERVICE_MATERIALS } = await import('../src/data/campus-services.ts')
 const { askCampusAgent } = await import('../src/pages/assistant/agent.ts')
+const { isCampusQuestion } = await import('../src/pages/assistant/query-intent.ts')
 const { createCampusTurnAnswerer } = await import('../src/pages/assistant/turns.ts')
 const { searchResultDestination } = await import('../src/utils/search.ts')
 const { SERVICE_IMAGES } = await import('../src/utils/service-images.ts')
@@ -60,11 +61,284 @@ for (const question of ['去高铁站在哪等车', '想搭车去恩平站，上
   })
 }
 
+test('问下车站和经过几站，口语动词不算进目的地', () => {
+  for (const q of ['从学校去昌大昌得坐几个站', '我在学校，去昌大昌坐到哪一站下？', '907去昌大昌需要搭多少站', '去昌大昌坐907路，乘到哪站下']) {
+    const a = ask(q, when)
+    assert.ok(isCampusQuestion(q), q)
+    assertSource(a, realBusId)
+    assert.match(a.text, /西门车站.*方向[\s\S]*坐4站.*望江府/u, q)
+    assert.doesNotMatch(a.text, /恩平高铁站方向/)
+  }
+})
+
 test('去昌大昌给商场方向和真实候车地标', () => {
   const answer = ask('我去昌大昌，坐公交在哪等车？', when)
   assertBoarding(answer)
   assert.match(answer.text, /西门车站/)
   assert.match(answer.text, /望江府/)
+})
+
+test('到达校外车站后问到校方向，不把车站当目的地', () => {
+  for (const q of ['我坐高铁到恩平站，去学校坐哪个方向的907？', '从恩平高铁站去学校怎么坐车？', '在恩平站，坐907回学校在哪站下？', '刚到恩平高铁站，怎么去学校', '从恩平高铁站回学校能坐907吗']) {
+    const answer = ask(q, when)
+    assertSource(answer, realBusId)
+    assert.match(answer.text, /西门车站方向/)
+    assert.match(answer.text, /南粤学院东门/)
+    assert.doesNotMatch(answer.text, /恩平高铁站方向|让.*字牌/)
+    const next = ask('907 到学校是几点', when, previous(q, answer))
+    assert.match(next.text, /未单独提供本站的到站时间.*掌上公交/u)
+    assert.doesNotMatch(next.text, /开放时段|\d{2}:\d{2}/)
+    const gate = ask('907路是走到东门那个站牌下等吗', when, previous('907 到学校是几点', next))
+    assertBoarding(gate)
+    assert.match(gate.text, /站牌位置与实际候车点不同/)
+  }
+  assert.deepEqual(ask('从恩平站坐999路去学校怎么坐？', when).sources, [])
+  const mall = ask('从商场返校坐907要在哪等？', when)
+  assert.match(mall.text, /没有写明.*方向/)
+  assert.doesNotMatch(mall.text, /高铁站|往西门车站/)
+  assert.doesNotMatch(ask('907可以直接坐到广州南站吗？', when).text, /让.*字牌|恩平高铁站方向/)
+})
+
+test('出站后用学院名称问回校，方向和下车站按返程原文，不直接反推站数', () => {
+  for (const question of ['我刚出恩平高铁站，想回南粤学院，车头要写哪边？', '恩平站出来，去学校我该坐哪路车', '我在恩平站，回学校乘哪路公交']) {
+    const answer = ask(question, when)
+    assertSource(answer, realBusId)
+    assert.match(answer.text, /西门车站方向/)
+    assert.match(answer.text, /南粤学院东门/)
+    assert.doesNotMatch(answer.text, /恩平高铁站方向|让.*字牌/)
+    const stops = ask('坐几站呀？', when, previous(question, answer))
+    assert.match(stops.text, /没有.*站数/)
+    assert.doesNotMatch(stops.text, /坐1站|恩平高铁站方向/)
+  }
+  const elsewhere = ask('从别处的高铁站去学校，坐907哪边的车？', when)
+  assert.doesNotMatch(elsewhere.text, /西门车站方向|恩平高铁站方向/)
+  const outbound = ask('从南粤学院去恩平站在哪里等车？', when)
+  assertBoarding(outbound)
+  assert.match(outbound.text, /恩平高铁站方向/)
+})
+
+test('车费、支付方式、发车间隔和接驳时间分别查证', () => {
+  for (const question of ['东门等907要隔多久才有一趟？', '907路多久一班？']) {
+    const interval = ask(question, when)
+    assertSource(interval, realBusId)
+    assert.match(interval.text, /间隔.*掌上公交/)
+    assert.doesNotMatch(interval.text, /\d分钟|\d:\d/)
+  }
+  const pay = ask('907车费可以刷卡吗？', when)
+  assertSource(pay, realBusId)
+  assert.match(pay.text, /没.*支付方式/)
+  const connection = ask('最后一班907能在学校门口赶上晚上十点的高铁吗？', when)
+  assertSource(connection, realBusId)
+  assert.match(connection.text, /不能.*赶上|无法.*赶上/)
+  assert.doesNotMatch(connection.text, /保证赶上|坐1站即可/)
+})
+
+test('学校全名和校门来自已发布别名，别的校区或出发地不借用方向', () => {
+  const shuttle = route('out-of-town', 665, '青湖门')
+  shuttle.content.aliases.push('青湖大学西门', '枫林站')
+  shuttle.content.sections.push(
+    { title: '返校', text: '从枫林站出发请选择青湖方向，在青湖大学西门下车。' },
+    { title: '支付方式', text: '合成线路仅支持纸质票。' },
+    { title: '发车间隔', text: '下午每小时一班。' },
+  )
+  const read = createCampusTurnAnswerer([...CAMPUS_SERVICE_MATERIALS, shuttle])
+  const ride = read('在枫林站想回青湖大学，公交站台是在几号出口？', when)
+  assertSource(ride, shuttle.id)
+  assert.match(ride.text, /没有写明.*站台.*\n.*青湖方向/)
+  assert.match(read('665路怎么付款', when).text, /纸质票/)
+  assert.match(read('665路多久一班', when).text, /每小时一班/)
+  for (const q of ['我在高铁站门外，怎么搭车回学校宿舍', '在恩平高铁站想回学校，公交站台是在几号出口', '从恩平高铁站到南粤学院东门，要坐过几个站']) {
+    const answer = read(q, when)
+    assertSource(answer, realBusId)
+    assert.match(answer.text, /西门车站方向/)
+    assert.doesNotMatch(answer.text, /恩平高铁站方向|让.*字牌/)
+  }
+})
+
+test('线路资料无法保证本站时刻、行程时长或其他交通方式，不返回相似行程', () => {
+  for (const q of ['我在学校七点半能坐上907吗', '学校东门的907路今天晚点了吗', '我等907已经20分钟了，现在离我还有几站']) {
+    const answer = ask(q, when)
+    assertSource(answer, realBusId)
+    assert.match(answer.text, /掌上公交/)
+    assert.doesNotMatch(answer.text, /始班07:25|坐1站/)
+  }
+  for (const q of ['从恩平站下车到学校要走路多久', '从学校坐907去高铁站是不是要36分钟']) {
+    const answer = ask(q, when)
+    assert.match(answer.text, /不能确定|不能确认|没有.*时长/)
+    assert.doesNotMatch(answer.text, /坐4站|坐1站/)
+  }
+  for (const q of ['校门口打车去恩平高铁站多少钱', '校巴是从三号门直达高铁站吗']) {
+    const answer = ask(q, when)
+    assert.doesNotMatch(answer.text, /参考票价|坐1站|坐4站/)
+  }
+})
+
+test('线路始发、途经站时刻与实时到站分别处理', () => {
+  const schedule = ask('907开往西门车站末班是几点', when)
+  assertSource(schedule, realBusId)
+  assert.match(schedule.text, /西门车站.*22:00/)
+  for (const q of ['907 到学校是几点', '907路什么时候到学校', '我在学校等907，车开到哪了']) {
+    const answer = ask(q, when)
+    assertSource(answer, realBusId)
+    assert.match(answer.text, /掌上公交/)
+    assert.doesNotMatch(answer.text, /开放时段|\d{2}:\d{2}/)
+  }
+})
+
+test('去程追问车费，再问返程，继续从同一条现行资料核对', () => {
+  const first = '去恩平站怎么坐车'
+  const context = previous(first, ask(first, when))
+  for (const q of ['多少钱', '那车费几块钱？']) {
+    assert.equal(isCampusQuestion(q, context), true)
+    const fare = ask(q, when, context)
+    assertSource(fare, realBusId)
+    assert.match(fare.text, /参考票价2元.*实际/)
+    assert.doesNotMatch(fare.text, /末班|16:20/)
+    assert.deepEqual(fare.tripContext, context.tripContext)
+    const back = ask('返程呢', when, previous(q, fare))
+    assert.match(back.text, /学校东门站下车/)
+    assert.match(back.text, /西门车站方向/)
+    assert.deepEqual(createCampusTurnAnswerer([])(q, when, context).sources, [])
+  }
+  const coffee = ask('咖啡店一杯多少钱？', when, context)
+  assert.doesNotMatch(coffee.text, /票价|907/)
+  assertSource(ask('还有几分钟到这站', when, context), realBusId)
+})
+
+test('其他接驳线从自身原文取价，起点与目的地资料分开，未知时不给默认答案', () => {
+  const shuttle = route('return-route', 621, '蓝桥')
+  shuttle.content.sections.push({ title: '返校', text: '从合成展览馆返校，乘621路往湖滨广场方向，在北门下车。' })
+  const first = '去合成展览馆怎么坐车？'
+  const read = createCampusTurnAnswerer([shuttle])
+  const context = previous(first, read(first, when))
+  assert.match(read('车票多少钱？', when, context).text, /没有.*票价/)
+  assert.match(read('从合成展览馆去学校坐哪个方向的车？', when).text, /湖滨广场方向/)
+  shuttle.content.sections.push({ title: '票价', text: '单程 6 元，仅支持现金。' })
+  assert.match(createCampusTurnAnswerer([shuttle])('多少钱？', when, context).text, /6 元.*现金/)
+})
+
+test('公交收费和乘车条件不通过普通票价或线路简介推断', () => {
+  for (const [q, condition] of [
+    ['907路要提前买票吗', /买票|购票/],
+    ['907的学生票打几折', /优惠/],
+    ['907路是按站收费的吗', /计费/],
+    ['周日907路停运吗', /停运|调整/],
+    ['去高铁站的907可以带大行李箱吗', /行李/],
+    ['907能不能在我家门口临停', /停车|临停/],
+  ]) {
+    const a = ask(q, when)
+    assertSource(a, realBusId)
+    assert.match(a.text, /没有|未写|不能确认/, q)
+    assert.match(a.text, condition, q)
+    assert.doesNotMatch(a.text, /让.*字牌|参考票价/)
+  }
+  const a = ask('907路车费多少', when)
+  const b = ask('可以微信扫码乘车吗', when, previous('907路车费多少', a))
+  assert.match(b.text, /没有写明支付方式/)
+  assertSource(b, realBusId)
+  assert.doesNotMatch(ask('食堂能用微信吗', when, previous('可以微信扫码乘车吗', b)).text, /线路|运营方/)
+})
+
+test('辨别两种方向和下车后步行，不把下车站当成返程的上车站', () => {
+  let context
+  const read = (q) => {
+    const a = ask(q, when, context)
+    assertSource(a, realBusId)
+    context = previous(q, a)
+    return a.text
+  }
+  assert.match(read('去昌大昌坐哪路车'), /望江府/)
+  assert.match(read('下车以后还要走几分钟'), /估算.*6分钟.*参考/)
+  const home = ask('返回学校要几个站', when, context)
+  assertSource(home, realBusId)
+  assert.match(home.text, /没有写明返程站数/)
+  assert.doesNotMatch(home.text, /4站/)
+  const returning = read('那回来从哪站上车？')
+  assert.match(returning, /没有写明返程具体.*站台/)
+  assert.doesNotMatch(returning, /三号门|从恩平高铁站出发/)
+  assert.match(read('下车的站名叫什么'), /南粤学院东门/)
+  const duration = read('要坐多久')
+  assert.match(duration, /不能确定.*实际时长/)
+  assert.doesNotMatch(duration, /全程36分钟|4站/)
+  const other = ask('那换另一路公交呢', when, context)
+  assert.match(other.text, /线路号|哪条线路/)
+  assert.deepEqual(other.sources, [])
+})
+
+test('从校园辨认车头、未知校门和未知经停站必须有原件支持', () => {
+  const first = '从学校去高铁站怎么搭车'
+  const a = ask(first, when)
+  assertBoarding(a)
+  const b = ask('这台车写西门车站，可以搭吗？', when, previous(first, a))
+  assert.match(b.text, /另一方向.*恩平高铁站方向/)
+  assert.match(ask('从宿舍如何走到上车点', when, previous(first, a)).text, /驿站/)
+  assert.match(ask('能在学校北门上907吗', when).text, /没有确认.*校门/)
+  assert.match(ask('一号门有907吗', when).text, /没有确认.*校门/)
+  assert.match(ask('坐907怎么去合成剧场', when).text, /没有.*确认|未收录/)
+  assert.match(ask('坐907能直达合成医院吗', when).text, /没有.*确认|未收录/)
+  assert.match(ask('907路去学校要在三号门下吗', when).text, /东门站下车/)
+})
+
+test('追问初末班时丢弃否认的到站意思，区分当时截图与固定班次', () => {
+  const q = '907几点到东门'
+  const a = ask(q, when)
+  assert.doesNotMatch(a.text, /21:20/)
+  const b = ask('我问的不是到站，是去恩平高铁站方向的末班', when, previous(q, a))
+  assert.match(b.text, /恩平高铁站.*21:20/)
+  assert.match(ask('另一方向末班呢？', when, previous('去高铁站方向的末班', b)).text, /西门车站.*22:00/)
+  assert.match(ask('907路16点20分每天都有吗？', when).text, /不作为固定班次/)
+  assert.match(ask('高铁站方向的907路九点半还有吗', when).text, /21:20/)
+})
+
+test('从宿舍和驿站走到上车点，未知起点不能复用校内步行指引', () => {
+  for (const q of ['从宿舍去坐907，哪个门有站牌', '从驿站去等907该怎么走']) {
+    const a = ask(q, when)
+    assertBoarding(a)
+    assert.match(a.text, /驿站.*往右.*三号门/)
+  }
+  const campus = route('no-walk', 788, '北环站')
+  const other = createCampusTurnAnswerer([campus])('从宿舍去坐788，怎么走到上车点？', when)
+  assert.doesNotMatch(other.text, /驿站|三号门/)
+  assert.doesNotMatch(ask('从合成南区宿舍去等907该怎么走', when).text, /三号门|让.*字牌/)
+})
+
+test('目的地可按资料中的店名和分店匹配，未知分店和下一站不能借用附近估计', () => {
+  const shop = ask('学校坐公交去昌大昌恩平店，坐几站在哪下', when)
+  assertSource(shop, realBusId)
+  assert.match(shop.text, /西门车站[\s\S]*4站.*望江府/)
+  assert.doesNotMatch(ask('去昌大昌合成店要坐几站', when).text, /4站|望江府/)
+  const walk = ask('907在望江府下车以后，到昌大昌走路大概还有多远？', when)
+  assertSource(walk, realBusId)
+  assert.match(walk.text, /估算.*418米.*6分钟.*参考/)
+  const rail = ask('从学校到恩平高铁站坐907用坐几站？', when)
+  assert.match(rail.text, /高铁站方向.*1站/)
+  assert.doesNotMatch(ask('下车走到合成戏院需要几分钟', when, previous('到恩平站坐几站', rail)).text, /418米|6分钟/)
+})
+
+test('上车后接着问商场的站数与步行，改换线路不沿用原来商场', () => {
+  const first = '坐907去商场，在东门站牌底下等吗'
+  const ride = '我上车了，要数几站，到哪儿下啊？'
+  const a = ask(first, when)
+  const b = ask(ride, when, previous(first, a))
+  const c = ask('下了车还要步行大概几分钟？', when, previous(ride, b))
+  assertSource(b, realBusId)
+  assert.match(b.text, /4站.*望江府/)
+  assert.match(c.text, /估算.*6分钟/)
+  assert.doesNotMatch(ask('我要换乘888路去合成商场', when, previous(ride, b)).text, /4站|望江府/)
+})
+
+test('问车头方向缺目的地先问清楚，线路末班不能用来保证到站', () => {
+  const ambiguous = ask('出了学校坐907，应该上哪个方向那辆？', when)
+  assert.match(ambiguous.text, /目的地|你要去哪/)
+  const first = '站牌上907往恩平高铁站的线路最晚几点发车？'
+  const a = ask(first, when)
+  assertSource(a, realBusId)
+  assert.match(a.text, /恩平高铁站.*21:20/)
+  const b = ask('反方向的末班呢？', when, previous(first, a))
+  assert.match(b.text, /西门车站.*22:00/)
+  const c = ask('所以在东门晚上十点一定能上车吧？', when, previous('反方向的末班呢？', b))
+  assert.match(c.text, /无法确认|不能.*到/)
+  assert.doesNotMatch(c.text, /22:00/)
 })
 
 test('指向907原文的详情带有可打开的门岗和候车标志示意图', async () => {

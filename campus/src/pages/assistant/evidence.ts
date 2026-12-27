@@ -146,7 +146,7 @@ function vehicleProgressFollowUp(q: string) {
 export function asksLiveArrival(q: string): boolean {
   if (vehicleProgressFollowUp(q) || (vehicleProgress.test(q) && /\d+[a-z]?(?:路|号线)|公交|巴士/.test(q)))
     return true
-  return /实时|还要等多久|还得等多久|还.{0,3}(?:多久|几分钟).{0,5}(?:到|来)|(?:多久|几分钟)[才能会]?到(?:站|我这|这里)|车到哪了/.test(q)
+  return /实时|还要等多久|还得等多久|还.{0,3}(?:多久|几分钟).{0,5}(?:到|来)|(?:多久|几分钟)[才能会]?到(?:站|我这|这里)|车[开驶]?到哪[儿里]?了/.test(q)
 }
 
 // Only subjectless follow-ups may inherit a record. Arbitrary words between the
@@ -159,6 +159,6 @@ export function contextualQuestion(q: string): 'weekend' | 'arrival' | undefined
     return 'weekend'
   if (vehicleProgressFollowUp(plain))
     return 'arrival'
-  if (/^(?:现在|那)?(?:这站|本站|学校这站|[这那][辆趟班]|下一班)?(?:公交车?|巴士|车)?(?:[还要得等有才能会来]|大概|多久|几分钟|到站?|到我这[儿里]?|到这里|到哪了)+$/.test(plain) && asksLiveArrival(plain))
+  if (/^(?:现在|那)?(?:这站|本站|学校这站|[这那][辆趟班]|下一班)?(?:公交车?|巴士|车)?(?:[还要得等有才能会来]|大概|多久|几分钟|到站?|到我这[儿里]?|到这[里站]|到哪了)+$/.test(plain) && asksLiveArrival(plain))
     return 'arrival'
 }

@@ -1065,8 +1065,8 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
     "id": "assistant",
     "mode": "本地",
     "entry": "助手 → 查询或提问 → 来源，或助手动作",
-    "step": "问 907 候车点并打开原资料。试慢加载、连续点击、通知草稿和返回。",
-    "expect": "候车点能回到原资料。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
+    "step": "问 907 候车点、票价和返程，打开原资料再返回。试慢加载、连续点击和通知草稿。",
+    "expect": "候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
     "code": [
       {
         "name": "index.vue",
@@ -1079,6 +1079,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "campus-scope.ts",
         "path": "campus/src/pages/assistant/campus-scope.ts"
+      },
+      {
+        "name": "boarding.ts",
+        "path": "campus/src/pages/assistant/boarding.ts"
       },
       {
         "name": "campus-area.mjs",
@@ -1101,6 +1105,10 @@ button[aria-current=true] b{color:var(--accent)}small[data-state="仍可复现"]
       {
         "name": "assistant-request-scope.test.mjs",
         "path": "campus/tests/assistant-request-scope.test.mjs"
+      },
+      {
+        "name": "campus-boarding.test.mjs",
+        "path": "campus/tests/campus-boarding.test.mjs"
       },
       {
         "name": "assistant-source-selection.test.mjs",
