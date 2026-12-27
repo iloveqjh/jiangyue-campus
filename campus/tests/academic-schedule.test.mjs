@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { createPinia, setActivePinia } from 'pinia'
 import './helpers/app-loader.mjs'
 
-const { ACADEMIC_TERM, MAKEUP_SCHEDULES } = await import('../src/data/academic-schedule.ts')
+const { ACADEMIC_TERM, EXAM_NO_CLASS_SOURCE, MAKEUP_SCHEDULES } = await import('../src/data/academic-schedule.ts')
 const { ACADEMIC_CALENDAR_EVENTS } = await import('../src/data/calendar.ts')
 const { CLASS_PROFILES, defaultSettings, getAllTemplateCourses, TOTAL_WEEKS } = await import('../src/data/timetable.ts')
 const { useTimetableStore, TIMETABLE_STORAGE_KEY } = await import('../src/stores/timetable.ts')
@@ -51,9 +51,17 @@ test('real calendar keeps stable events, documentary sources and original verifi
   assert.deepEqual(ACADEMIC_CALENDAR_EVENTS.map(event => event.id).sort(), expected.sort())
   assert.ok(ACADEMIC_CALENDAR_EVENTS.every(event => !event.isDemo && event.source && event.lastVerifiedAt === '2026-10-07'))
   const exam = ACADEMIC_CALENDAR_EVENTS.find(event => event.id === 'final-exams-2026-fall')
-  assert.match(exam.source, /教学日历/)
-  assert.match(exam.note, /用户明确确认/)
+  assert.match(EXAM_NO_CLASS_SOURCE, /用户明确确认.*第18～19周集中考试期间，正常课程停课/)
+  assert.deepEqual([exam.startDate, exam.endDate], ['2027-01-11', '2027-01-24'])
+  assert.equal(exam.source, '2026-2027学年第一学期教学日历（演示）')
+  assert.match(exam.note, /正常课程停课/)
+  assert.match(exam.note, /补充规则/)
   assert.match(exam.note, /不属于校历原文/)
+  assert.match(exam.note, /具体考试安排以学校最新通知为准/)
+  const holiday = ACADEMIC_CALENDAR_EVENTS.find(event => event.id === 'mid-autumn-national-day-2026')
+  assert.equal(holiday.source, '2026 年中秋节、国庆节假期安排（演示）')
+  for (const event of ACADEMIC_CALENDAR_EVENTS)
+    assert.doesNotMatch(`${event.source}${event.note ?? ''}`, /用户提供资料|用户明确确认/)
   assert.equal(ACADEMIC_TERM.totalWeeks, 19)
   assert.equal(TOTAL_WEEKS, 19)
   assert.equal(eventsOnDate(ACADEMIC_CALENDAR_EVENTS, '2027-02-26').some(event => event.id === 'winter-vacation-2027'), true)

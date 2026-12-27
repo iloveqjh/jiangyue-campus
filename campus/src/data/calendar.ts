@@ -1,5 +1,5 @@
 import type { AcademicCalendarEvent, CalendarEventType } from '../types/calendar'
-import { ACADEMIC_TERM, EXAM_NO_CLASS_SOURCE, MAKEUP_SCHEDULES, NO_CLASS_RANGES } from './academic-schedule'
+import { ACADEMIC_TERM, MAKEUP_SCHEDULES, NO_CLASS_RANGES } from './academic-schedule'
 
 const teachingCalendarSource = '2026-2027学年第一学期教学日历（演示）'
 const holidayNoticeSource = '2026 年中秋节、国庆节假期安排（演示）'
@@ -26,7 +26,7 @@ const calendarEvents: AcademicCalendarEvent[] = [
   { id: 'mid-autumn-national-day-2026', title: '中秋节、国庆节放假调休', type: 'holiday', startDate: holiday.startDate, endDate: holiday.endDate, note: '放假调休共13天，期间正常课程暂停。', source: holidayNoticeSource, lastVerifiedAt },
   { id: 'return-to-class-2026', title: '正式返校，恢复正常教学', type: 'adjustment', startDate: '2026-10-08', note: '全体师生正式返校，恢复正常教学和办公秩序。', source: holidayNoticeSource, lastVerifiedAt },
   { id: 'new-year-2027', title: '元旦', type: 'holiday', startDate: '2027-01-01', note: '教学日历标注元旦；课程停课、放假调休安排待正式通知确认。', source: teachingCalendarSource, lastVerifiedAt },
-  { id: 'final-exams-2026-fall', title: '第18～19周集中考试', type: 'exam', startDate: ACADEMIC_TERM.examStartDate, endDate: ACADEMIC_TERM.examEndDate, note: `${EXAM_NO_CLASS_SOURCE}。停课规则不属于校历原文；具体考试安排以最新通知为准。`, source: teachingCalendarSource, lastVerifiedAt },
+  { id: 'final-exams-2026-fall', title: '第18～19周集中考试', type: 'exam', startDate: ACADEMIC_TERM.examStartDate, endDate: ACADEMIC_TERM.examEndDate, note: '“集中考试期间正常课程停课”是本课表的补充规则，不属于校历原文。具体考试安排以学校最新通知为准。', source: teachingCalendarSource, lastVerifiedAt },
   { id: 'winter-vacation-2027', title: '寒假', type: 'vacation', startDate: ACADEMIC_TERM.winterVacationStartDate, endDate: ACADEMIC_TERM.winterVacationEndDate, source: teachingCalendarSource, lastVerifiedAt },
 ]
 

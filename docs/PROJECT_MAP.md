@@ -99,13 +99,13 @@
 
 **本地**　首页 → 校历、每日签到，或我的 → 我的日程
 
-从十二月点元旦进当天日程，返回原月，改期或完成事项。
+从十二月点元旦进当天日程，返回原月，改期或完成事项。在校历查看一月集中考试，再打开当天课表。
 
-**预期**　跨年选日和返回位置正确。重复签到不累计，修改日程后首页能跟着更新。
+**预期**　跨年选日和返回位置正确。集中考试有来源，普通课停课单独标为课表补充规则。重复签到不累计，修改日程后首页能跟着更新。
 
-**实现**　[index.vue](../campus/src/pages/calendar/index.vue) · [index.vue](../campus/src/pages/agenda/index.vue) · [spark.vue](../campus/src/pages/academic/spark.vue)
+**实现**　[index.vue](../campus/src/pages/calendar/index.vue) · [calendar.ts](../campus/src/data/calendar.ts) · [index.vue](../campus/src/pages/agenda/index.vue) · [spark.vue](../campus/src/pages/academic/spark.vue)
 
-**复查**　[personal-agenda.test.mjs](../campus/tests/personal-agenda.test.mjs)
+**复查**　[personal-agenda.test.mjs](../campus/tests/personal-agenda.test.mjs) · [academic-schedule.test.mjs](../campus/tests/academic-schedule.test.mjs)
 
 **[问题记录](REVIEW.md)**　JY-02
 

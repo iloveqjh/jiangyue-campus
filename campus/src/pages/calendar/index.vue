@@ -239,7 +239,7 @@ function eventTypeTone(type: CalendarEventType) {
             <text class="event-date">{{ eventDateLabel(event) }}{{ event.location ? ` · ${event.location}` : '' }}</text>
             <text v-if="event.note" class="event-note">{{ event.note }}</text>
             <text v-if="event.source" class="event-source">来源：{{ event.source }}</text>
-            <text v-if="event.lastVerifiedAt" class="event-source">资料核对：{{ event.lastVerifiedAt }} · 编辑展示不代表重新核实</text>
+            <text v-if="event.lastVerifiedAt" class="event-source">资料核对：{{ event.lastVerifiedAt }}</text>
           </view>
         </view>
       </view>
