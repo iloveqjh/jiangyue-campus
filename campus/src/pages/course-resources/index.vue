@@ -10,6 +10,7 @@ import { courseResourceCatalog, liveCourseResourceLinks } from '../../repositori
 import { materialProposalEntry, materialProposalsEnabled } from '../../repositories/materials/proposal-entry'
 import { createCopyAction } from '../../utils/clipboard'
 import { courseResourceLink, decodeCourseResourceParam, filterCourseResources, resolveCourseResourceLink, resourceCopyActions, searchCourseResources } from '../../utils/course-resources'
+import CourseDiscussionAction from './CourseDiscussionAction.vue'
 
 function recommendResource() {
   uni.navigateTo({ url: materialProposalEntry('course-resource') })
@@ -164,6 +165,7 @@ function copyCurrent(resource: string, label: string, value: string) {
         </button>
       </view>
       <CampusState v-else :title="searchTerms.length ? '没有找到相关课程或资源' : '课程资源还在整理中'" :description="searchTerms.length ? '试试课程简称，如「高数」，也可以搜索「听力」或「Python」。' : '后续会逐步补充公开、可核验的学习资料。'" icon="search-line">
+        <CourseDiscussionAction />
         <button v-if="searchTerms.length" class="ny-button-secondary" @click="resetSearch">
           查看全部课程
         </button>
@@ -216,6 +218,7 @@ function copyCurrent(resource: string, label: string, value: string) {
         </view>
       </view>
       <CampusState v-else title="没有匹配的资源" description="换一个关键词，或清除筛选查看这门课的全部资源。" icon="search-line">
+        <CourseDiscussionAction :course-name="explicitCourseLink || groupId ? '' : courseName" />
         <button class="ny-button-secondary" @click="resetSearch">
           清除筛选
         </button>
@@ -231,7 +234,8 @@ function copyCurrent(resource: string, label: string, value: string) {
       :title="unavailableTitle"
       icon="book"
     >
-      <button class="ny-button-secondary" @click="openDirectory">
+      <CourseDiscussionAction v-if="current.state === 'preparing' || current.state === 'available'" :course-name="explicitCourseLink || groupId ? '' : courseName" />
+      <button v-else class="ny-button-secondary" @click="openDirectory">
         浏览课程目录
       </button>
     </CampusState>

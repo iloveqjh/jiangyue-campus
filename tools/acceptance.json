@@ -227,10 +227,11 @@
     "id": "courses",
     "mode": "本地",
     "entry": "首页 → 学习资源 → 搜高数",
-    "step": "进入课程资料后回目录，再切换学校课程和关键词。",
-    "expect": "别名可检索，回退保留关键词，点击来源进入正确条目。待审核内容不出现在公开结果。",
+    "step": "进入课程资料后回目录，搜索尚未收录的教材。试取消选课，或进入讨论写求助稿。",
+    "expect": "别名可检索，回退保留关键词，点击来源进入正确条目。未收录的课程可进入讨论，没排课时可求助。失效链接不代选课程。待审核内容不出现在公开结果。",
     "code": [
       "src/pages/course-resources/index.vue",
+      "src/pages/course-resources/CourseDiscussionAction.vue",
       "src/data/course-resources.ts",
       "cloudfunctions/communityApi/lib/course-resource-catalog.js"
     ],

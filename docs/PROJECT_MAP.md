@@ -257,11 +257,11 @@
 
 **本地**　首页 → 学习资源 → 搜高数
 
-进入课程资料后回目录，再切换学校课程和关键词。
+进入课程资料后回目录，搜索尚未收录的教材。试取消选课，或进入讨论写求助稿。
 
-**预期**　别名可检索，回退保留关键词，点击来源进入正确条目。待审核内容不出现在公开结果。
+**预期**　别名可检索，回退保留关键词，点击来源进入正确条目。未收录的课程可进入讨论，没排课时可求助。失效链接不代选课程。待审核内容不出现在公开结果。
 
-**实现**　[index.vue](../campus/src/pages/course-resources/index.vue) · [course-resources.ts](../campus/src/data/course-resources.ts) · [course-resource-catalog.js](../campus/cloudfunctions/communityApi/lib/course-resource-catalog.js)
+**实现**　[index.vue](../campus/src/pages/course-resources/index.vue) · [CourseDiscussionAction.vue](../campus/src/pages/course-resources/CourseDiscussionAction.vue) · [course-resources.ts](../campus/src/data/course-resources.ts) · [course-resource-catalog.js](../campus/cloudfunctions/communityApi/lib/course-resource-catalog.js)
 
 **复查**　[course-resource-pages.test.mjs](../campus/tests/course-resource-pages.test.mjs) · [course-resources.test.mjs](../campus/tests/course-resources.test.mjs)
 

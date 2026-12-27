@@ -13,7 +13,21 @@ const repository = dataModule(`
   export function setCatalog(catalog) { courseResourceCatalog = catalog }
 `)
 const { setCatalog } = await import(repository)
+const discussion = dataModule(`
+  export let courses = []
+  export function setCourses(value) { courses = value }
+  export const useTimetableStore = () => ({ load() {}, classProfile: { courses } })
+  export const getCourseContextsForProfile = profile => profile.courses
+  export const navigateToCommunityContext = course => uni.openDiscussion(course)
+  export const useCommunityStore = () => ({ openChannelPublisher: channel => uni.openPublisher(channel) })
+`)
+const { setCourses } = await import(discussion)
 const modules = {
+  './CourseDiscussionAction.vue': compileComponent('../src/pages/course-resources/CourseDiscussionAction.vue', {
+    '../../stores/community': discussion,
+    '../../stores/timetable': discussion,
+    '../../utils/campus-context': discussion,
+  }),
   '../../repositories/course-resources': repository,
   '../../components/CampusHeader.vue': compileComponent('../src/components/CampusHeader.vue'),
   '../../components/CampusState.vue': compileComponent('../src/components/CampusState.vue'),
@@ -47,9 +61,11 @@ async function mount(t, options, component = Resources) {
   const root = element('root')
   const app = renderer.createApp(component)
   app.component('scroll-view', { setup: (_, { slots }) => () => h('view', slots.default?.()) })
+  app.component('picker', { setup: (_, { slots }) => () => h('view', slots.default?.()) })
   const page = app.mount(root).$
   t.after(() => {
     app.unmount()
+    setCourses([])
     delete globalThis.document
     delete globalThis.HTMLElement
     delete globalThis.uni
@@ -65,6 +81,47 @@ async function mount(t, options, component = Resources) {
   }
   return { root, page, filter }
 }
+
+test('课次未收录时沿用课表原名进入讨论，旧资源链接不能代选课程', async (t) => {
+  setCatalog(createCourseResourceCatalog(undefined, snapshot(2)))
+  const selected = { id: 'course:b', title: '合成英语（B）' }
+  setCourses([{ id: 'course:a', title: '合成英语（A）' }, selected])
+  const calls = []
+  globalThis.uni = { openDiscussion: course => calls.push(course) }
+  const detail = await mount(t, { courseName: selected.title })
+  byClass(detail.root, 'course-discussion').props.onClick()
+  assert.deepEqual(calls, [selected])
+  for (const options of [{ course: selected.title, groupId: 'missing' }, { groupId: 'g', resourceId: 'n' }]) {
+    const old = await mount(t, options)
+    assert.ok(!byClass(old.root, 'course-discussion'))
+    assert.ok(!byClass(old.root, 'discussion-picker'))
+  }
+})
+
+test('搜索没有教材时由同学选课，取消不跳页，返回仍保留关键词，没排课能去求助', async (t) => {
+  setCatalog(createCourseResourceCatalog(undefined, snapshot()))
+  const calls = []
+  globalThis.uni = { openDiscussion: course => calls.push(course.id), openPublisher: channel => calls.push(channel) }
+  const noProfile = await mount(t, { q: '合成英语教材' })
+  byClass(noProfile.root, 'wall-help').props.onClick()
+  assert.deepEqual(calls, ['help'])
+  setCourses([{ id: 'a', title: '合成英语（A）' }, { id: 'b', title: '合成英语（B）' }])
+  const { root, page } = await mount(t, { q: '合成英语教材' })
+  const picker = byClass(root, 'discussion-picker')
+  assert.deepEqual(picker.props.range.slice(1), ['合成英语（A）', '合成英语（B）'])
+  picker.props.onChange({ detail: { value: '0' } })
+  assert.deepEqual(calls, ['help'])
+  picker.props.onChange({ detail: { value: '2' } })
+  assert.deepEqual(calls, ['help', 'b'])
+  page.onHide[0]()
+  page.onShow[0]()
+  await settle()
+  assert.equal(page.setupState.searchQuery, '合成英语教材')
+  byClass(root, 'search-input').props['onUpdate:modelValue']('高数')
+  await settle()
+  assert.ok(!byClass(root, 'discussion-picker'))
+  assert.ok(byClass(root, 'course-entry'))
+})
 
 test('目录手输关键词进入课程，点课程目录回原页继续查，不再叠一层目录', async (t) => {
   setCatalog(createCourseResourceCatalog(undefined, snapshot()))
