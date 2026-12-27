@@ -133,6 +133,11 @@ async function refresh(openShop = false) {
 }
 const readNotice = computed(() => materialReadNotice(state.value, error.value))
 function directory() {
+  const pages = getCurrentPages()
+  if (pages[pages.length - 2]?.route === 'pages/nearby/index') {
+    uni.navigateBack()
+    return
+  }
   uni.redirectTo({ url: '/pages/nearby/index' })
 }
 function feedback() {

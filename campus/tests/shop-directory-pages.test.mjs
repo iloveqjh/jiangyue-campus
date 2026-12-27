@@ -253,6 +253,23 @@ test('同一管理员刷新保留隐藏的编辑区，网络失败可续读，�
   assert.equal(view.keepDraft.value, false)
 })
 
+test('周边详情回目录复用上一个筛选页，直达详情或来自查询时才替换为目录', (context) => {
+  const routes = environment()
+  const detail = page(NearbyDetail, context).view
+  const current = { route: 'pages/nearby/detail' }
+  globalThis.getCurrentPages = () => [{ route: 'pages/nearby/index' }, current]
+  detail.directory()
+  globalThis.getCurrentPages = () => [{ route: 'pages/assistant/query' }, current]
+  detail.directory()
+  globalThis.getCurrentPages = () => [current]
+  detail.directory()
+  assert.deepEqual(routes, [
+    ['back'],
+    ['redirect', '/pages/nearby/index'],
+    ['redirect', '/pages/nearby/index'],
+  ])
+})
+
 test('统一目录识别服务端关闭并能返回两张原目录', async (context) => {
   let reads = 0
   const routes = environment({ listStores: async () => {
