@@ -230,3 +230,75 @@ test('当日营业或库存不能仅凭门店的通常时段推断', () => {
   const revised = { ...dining, content: { ...dining.content, openingText: '午餐 11:15–12:15\n周日暂停供餐' } }
   assert.match(createCampusTurnAnswerer([revised])('食堂午饭几点开始', now).text, /周日暂停供餐/)
 })
+
+test('明确的换题压过句尾的呢，地点别名本身不改变先前事项', () => {
+  let previous
+  for (const [q, place, check] of [
+    ['京东驿站下午营业时间', express, /15:00/],
+    ['我叫室友拿行吗', express, /代领/],
+    ['算了，食堂早餐呢', dining, /06:30/],
+    ['现在有些什么菜', dining, /菜单/],
+    ['奶茶店能刷校园卡吗', tea, /校园卡/],
+    ['换成食堂呢', dining, /校园卡/],
+    ['晚餐四点过去有得吃了吗', dining, /16:30/],
+    ['那图书馆今天还有空位吗', library, /实时.*[空余]位/],
+  ]) {
+    assert.equal(isCampusQuestion(q, previous), true, q)
+    const response = ask(q, now, previous)
+    assert.deepEqual(ids(response), [place.id], q)
+    assert.match(response.text, check, q)
+    previous = followUpContext(q, response)
+  }
+})
+
+test('共用简称先澄清，用办事目的选店，时段从当前记录取', () => {
+  const shop = services.find(row => row.id.endsWith('jd-shop'))
+  const changed = { ...express, revision: 4, content: { ...express.content, openingText: '上午 08:30–12:00\n下午 14:30–18:45' } }
+  const read = createCampusTurnAnswerer([shop, changed])
+  const q = '学校的京东几点开？'
+  const pair = read(q, now)
+  assert.match(pair.text, /驿站.*小卖部|小卖部.*驿站/)
+  assert.deepEqual(ids(pair).sort(), [shop.id, changed.id].sort())
+  for (const [name, when] of [['小卖部', /07:00/], ['取件那个', /14:30/], ['卖零食的', /07:00/]]) {
+    const previous = followUpContext(q, pair)
+    assert.equal(isCampusQuestion(name, previous), true, name)
+    assert.match(read(name, now, previous).text, when)
+  }
+  const pickup = '我说的是取件那个，下午两点过去行吗'
+  const first = read(pickup, now, followUpContext(q, pair))
+  assert.deepEqual(ids(first), [changed.id])
+  assert.match(first.text, /12:00.*14:30/s)
+  assert.doesNotMatch(first.text, /13:00|15:00/)
+  const second = read('卖零食的那个呢？', now, followUpContext(pickup, first))
+  assert.deepEqual(ids(second), [shop.id])
+  assert.match(second.text, /07:00/)
+  assert.match(ask('我想问一下，几点关门呢？', now).text, /哪个服务点/)
+})
+
+test('电话下单需要明确依据，单品价格、当日菜单与实时余位也要分别核对', () => {
+  const coffee = services.find(row => row.id.endsWith('campus-coffee'))
+  const sample = (row, notes) => ({ ...row, revision: 3, content: { ...row.content, notes } })
+  const read = createCampusTurnAnswerer([
+    sample(coffee, '冰美式每杯8元。仅支持到店下单。'),
+    sample(tea, '工作日接受电话预订，需到店自取。'),
+    sample(library, '自习室共70个座位。'),
+    sample(dining, '上周菜单有番茄炒蛋。'),
+  ])
+  assert.match(read('咖啡店冰美式多少钱一杯？', now).text, /冰美式每杯8元/)
+  const price = '咖啡店冰美式多少钱'
+  const priced = read(price, now)
+  assert.match(priced.text, /冰美式每杯8元/)
+  assert.match(read('一杯拿铁几块钱？', now, followUpContext(price, priced)).text, /没有写明.*价格/)
+  assert.match(read('学校食堂今天提供什么菜？', now).text, /菜单/)
+  assert.doesNotMatch(read('学校食堂今天提供什么菜？', now).text, /番茄/)
+  assert.doesNotMatch(read('图书馆现在还剩几个座位？', now).text, /70/)
+  const first = '奶茶工作日晚上九点想去买，还开吗？'
+  const hours = read(first, now)
+  assert.doesNotMatch(hours.text, /库存/)
+  const second = '放假那几天呢？'
+  const next = read(second, now, followUpContext(first, hours))
+  assert.match(next.text, /节假日.*11:00/)
+  const q = '可以提前打电话订十杯吗'
+  assert.match(read(q, now, followUpContext(second, next)).text, /工作日.*需到店自取/)
+  assert.match(ask(q, now, followUpContext(second, next)).text, /没有写明.*电话预订/)
+})
