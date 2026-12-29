@@ -2,10 +2,10 @@
 import type { SearchResult } from '../types/search'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { followUpContext, recheckAssistantSource, shortSourceTitle, useAssistantConversation } from '../pages/assistant/conversation'
+import { needsLearningCatalog } from '../pages/assistant/learning-resources'
 import { clearlyAsksProductUI, productFollowUpKind, productTopicFor } from '../pages/assistant/product-guide'
 import { courseResourceCatalog } from '../repositories/course-resources'
 import { useMaterialsStore } from '../stores/materials'
-import { isCourseResourceQuery } from '../utils/course-resources'
 import AssistantMark from './AssistantMark.vue'
 
 const props = defineProps<{ compact?: boolean, active?: boolean }>()
@@ -74,7 +74,7 @@ async function ask(value: string) {
 
   checking.value = true
   try {
-    if (isCourseResourceQuery(question) && !clearlyAsksProductUI(question))
+    if (needsLearningCatalog(question, context) && !clearlyAsksProductUI(question))
       await courseResourceCatalog.refresh()
     else
       await materials.enterDirectory()

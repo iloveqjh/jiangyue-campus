@@ -13,6 +13,7 @@ import { isCourseResourceQuery } from '../../utils/course-resources'
 import { tickMaterialClock } from '../../utils/material-display'
 import { createCampusSearch, normalizeSearchText, searchResultDestination } from '../../utils/search'
 import { followUpContext } from './conversation'
+import { needsLearningCatalog } from './learning-resources'
 import { productTopicFor } from './product-guide'
 import { isCampusQuestion } from './query-intent'
 import { createCampusTurnAnswerer } from './turns'
@@ -24,7 +25,7 @@ const searchField = ref<ComponentPublicInstance | HTMLElement>()
 const inputFocused = ref(false)
 const submitted = ref('')
 const answering = ref(false)
-const checking = ref(false)
+const checking = ref<'materials' | 'course' | false>(false)
 const opening = ref(false)
 const queryNotice = ref('')
 const pageSize = 24
@@ -49,18 +50,22 @@ const materialMatches = computed(() => {
   }
   return [...exact, ...matches.filter(item => !exactIds.value.has(item.sourceId))]
 })
-const resourceMatches = computed(() => results.value.filter(item => item.type === 'course-resource'))
+const resourceMatches = computed(() => checking.value === 'course' ? [] : results.value.filter(item => item.type === 'course-resource'))
 const answerer = computed(() => createCampusTurnAnswerer(materials.items, undefined, courseResourceCatalog.groups, liveCourseResourceLinks, courseResourceCatalog.status === 'unavailable'))
 const answer = computed(() => answerer.value(submitted.value, new Date(now.value), previousQuestion.value))
 const independentAnswer = computed(() => answer.value.sources.some(source => source.type === 'calendar-event')
   || (!!answer.value.product && (!!productTopicFor(submitted.value) || (materials.loaded && !materials.error))))
 const resourceStatus = computed(() => {
+  if (checking.value === 'course')
+    return 'loading'
   if (!checkedCourseResources.value || courseResourceCatalog.status === 'ready')
     return 'ready'
-  const relevant = isCourseResourceQuery(input.value) || (!answering.value && !materialMatches.value.length)
+  const relevant = needsLearningCatalog(input.value, answering.value ? previousQuestion.value : undefined) || (!answering.value && !materialMatches.value.length)
   return relevant ? courseResourceCatalog.status : 'ready'
 })
 const showAnswer = computed(() => {
+  if (checking.value === 'course')
+    return false
   if (!answering.value || resourceStatus.value === 'ready')
     return answering.value
   const { sources, boundary, academicKind, openAcademic } = answer.value
@@ -91,9 +96,16 @@ async function load(force = false) {
     // The store exposes a retryable read error.
   }
 }
-function loadCourseResources() {
+async function loadCourseResources() {
   checkedCourseResources.value = true
-  return courseResourceCatalog.refresh()
+  const active = sequence
+  // A ready catalog still exposes its previous revision during a refresh.
+  const checkAnswer = answering.value && answer.value.sources.some(source => source.type === 'course-resource')
+  if (checkAnswer)
+    checking.value = 'course'
+  await courseResourceCatalog.refresh()
+  if (checkAnswer && active === sequence)
+    checking.value = false
 }
 onLoad((options) => {
   if (typeof options?.q === 'string') {
@@ -169,7 +181,7 @@ async function submitQuery(value = input.value) {
   input.value = query
   queryNotice.value = ''
   const active = ++sequence
-  checking.value = true
+  checking.value = 'materials'
   if (!materials.loaded || materials.loading)
     await load()
   if (active !== sequence)
@@ -180,14 +192,16 @@ async function submitQuery(value = input.value) {
   const context = submitted.value ? followUpContext(submitted.value, answer.value) : undefined
   const resolvingService = context?.serviceContext && !context.serviceContext.materialId
   const asQuestion = isCampusQuestion(query, exactIds.value.size && !resolvingService ? undefined : context)
-  if ((!asQuestion && !materialMatches.value.length) || isCourseResourceQuery(query))
-    void loadCourseResources()
   if (asQuestion) {
     previousQuestion.value = context
     submitted.value = query
     answering.value = true
+    if (needsLearningCatalog(query, context) && !answer.value.boundary && !answer.value.academicKind)
+      void loadCourseResources()
     return
   }
+  if (!materialMatches.value.length || isCourseResourceQuery(query))
+    void loadCourseResources()
   resetAnswer()
   if (confirmed && exactIds.value.size === 1) {
     const match = materialMatches.value.find(item => exactIds.value.has(item.sourceId))

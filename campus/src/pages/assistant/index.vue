@@ -19,12 +19,12 @@ import { useCampusAccount } from '../../stores/campus-account'
 import { isCampusAssistantEnabled, useHomePreferences } from '../../stores/home-preferences'
 import { useMaterialsStore } from '../../stores/materials'
 import { useMessagesStore } from '../../stores/messages'
-import { isCourseResourceQuery } from '../../utils/course-resources'
 import { askCampusAgent, localOnlyQuestion, resolveAgentReply } from './agent'
 import { affairFieldFollowUp } from './answers'
 import CampusNoticePanel from './CampusNoticePanel.vue'
 import { readingRequest, readWithModel } from './cloud-reading'
 import { followUpContext, recheckAssistantSource, shortSourceTitle, useAssistantConversation } from './conversation'
+import { needsLearningCatalog } from './learning-resources'
 import { clearlyAsksProductUI, nextLessonLookup, productFollowUpKind, productTopicFor } from './product-guide'
 import { assistantTaskText, missingCourseFields, requestAssistantTask, resolveAssistantTaskChoice } from './task-tools'
 import { beginAssistantTask, cancelAssistantTask, takeAssistantTaskReceipt } from './tool-state'
@@ -40,7 +40,7 @@ const { draft: input, agentReply, answerer } = storeToRefs(conversation)
 const submitted = computed(() => conversation.current?.question ?? '')
 const previousQuestion = computed(() => conversation.current?.context)
 const scrollTarget = ref('')
-const checking = ref(false)
+const checking = ref<'materials' | 'course' | false>(false)
 const opening = ref(false)
 const checkingSource = ref(false)
 const answerTurn = ref<number>()
@@ -147,6 +147,13 @@ const earlier = computed(() => materials.loading || materials.error
       question: turn.question,
       answer: conversation.resolve(turn, new Date(now.value)),
     })))
+async function checkLearningCatalog() {
+  const active = sequence
+  checking.value = 'course'
+  await courseResourceCatalog.refresh()
+  if (active === sequence)
+    checking.value = false
+}
 async function load(force = false) {
   try {
     await (force ? materials.refresh() : materials.enterDirectory())
@@ -166,8 +173,8 @@ onShow(() => {
   prefs.assistantQuestion = ''
   if (!enabled)
     return
-  if (isCourseResourceQuery(submitted.value))
-    void courseResourceCatalog.refresh()
+  if (!question && needsLearningCatalog(submitted.value, previousQuestion.value) && !localAnswer.value.boundary && !localAnswer.value.academicKind)
+    void checkLearningCatalog()
   if (taskHandoff && leftForTask) {
     taskReceipt.value = takeAssistantTaskReceipt(taskHandoff)
     if (taskReceipt.value && taskPlan.value && conversation.current)
@@ -393,19 +400,18 @@ async function ask(question: string, continueConversation = true) {
       return
     }
     const explicitInterface = clearlyAsksProductUI(submitted.value)
-    if (isCourseResourceQuery(q) && !explicitInterface) {
-      checking.value = true
-      await courseResourceCatalog.refresh()
+    const study = needsLearningCatalog(q, context)
+    if (study && !explicitInterface) {
+      await checkLearningCatalog()
       if (active !== sequence)
         return
-      checking.value = false
     }
     if (localSourceAnswer.value)
       return
     const definiteProduct = productTopicFor(submitted.value)
     const product = !!definiteProduct || (agentEnabled && useAgent.value && !localOnlyQuestion(submitted.value) && explicitInterface)
     if (!product) {
-      checking.value = true
+      checking.value = 'materials'
       await load()
       if (active !== sequence)
         return
@@ -424,7 +430,7 @@ async function ask(question: string, continueConversation = true) {
       && (affairFieldFollowUp(q) || isNoticeFactFollowUp(q))) {
       return
     }
-    if (isCourseResourceQuery(q))
+    if (study)
       return
     if (localAnswer.value.sources.length === 1 && localAnswer.value.sources[0]?.type === 'student-affair'
       && /截止|报名(?:日期|时间|期限)|(?:什么时候|几号|最迟|还能|还可以).{0,6}报名/.test(q)) {
@@ -631,7 +637,7 @@ function openTaskFallback() {
           <view v-for="turn in earlier" :key="turn.id" class="answer">
             <text class="question">{{ turn.question }}</text>
             <text v-if="turn.answer.text" class="body">{{ turn.answer.text }}</text>
-            <button v-for="source in turn.answer.sources" :key="source.id" class="source" :disabled="opening || checkingSource" @click="open(source)">
+            <button v-for="source in turn.answer.sources" :key="source.id" class="source" :disabled="opening || checkingSource || (checking === 'course' && source.type === 'course-resource')" @click="open(source)">
               <text class="source-title">{{ shortSourceTitle(source, turn.answer.sources) }} ›</text>
             </button>
           </view>
@@ -655,6 +661,7 @@ function openTaskFallback() {
                 </button>
               </template>
             </view>
+            <CampusState v-else-if="checking === 'course'" title="正在核对学习资源" tone="loading" />
             <CampusState v-else-if="!independentAnswer && materials.loading" title="正在核对校园资料" tone="loading" />
             <CampusState v-else-if="!independentAnswer && materials.error" title="资料暂时无法核对" :description="materials.error" tone="error">
               <button class="ny-button-secondary" @click="load(true)">

@@ -851,3 +851,143 @@ for (const entry of ['查校园', '助手', '浮窗']) {
     }
   })
 }
+
+// Keep the page's shared catalog reactive, with an isolated, revisioned reader for each case.
+async function changingCatalog(t) {
+  const { courseResourceCatalog: catalog, createCourseResourceCatalog } = await import('../src/repositories/course-resources.ts')
+  const { groups, status } = catalog
+  const pending = Promise.withResolvers()
+  let reads = 0
+  let withdrawn = false
+  const record = { schemaVersion: 1, catalogRevision: 1, publishedAt: 1, groups, tombstones: { groups: [], resources: [] } }
+  const directory = createCourseResourceCatalog(async () => {
+    reads++
+    if (!withdrawn)
+      return record
+    await pending.promise
+    const resourceId = 'programming-fishc-python'
+    return {
+      ...record,
+      catalogRevision: 2,
+      groups: groups.map(group => ({ ...group, resources: group.resources.filter(item => item.id !== resourceId) })),
+      tombstones: { groups: [], resources: [{ groupId: 'programming-foundation', resourceId }] },
+    }
+  }, record)
+  t.mock.method(catalog, 'refresh', async () => {
+    await directory.refresh()
+    catalog.groups = directory.groups
+    catalog.status = directory.status
+  })
+  t.after(() => {
+    pending.resolve()
+    Object.assign(catalog, { groups, status })
+  })
+  return {
+    reads: () => reads,
+    withdraw() {
+      withdrawn = true
+    },
+    finish: pending.resolve,
+  }
+}
+
+for (const entry of ['查校园', '助手', '浮窗']) {
+  test(`${entry}追问前资料撤回，不显示旧平台或相邻课程，普通换题不读取学习目录`, async (t) => {
+    const f = fixture(t)
+    const catalog = await changingCatalog(t)
+    const { page } = await startStudyThread(f, entry, '想找小甲鱼的Python网课')
+    assert.ok(await sourceLink(page, '小甲鱼'))
+    assert.ok(catalog.reads())
+    catalog.withdraw()
+    catalog.finish()
+    await enter(page, '这个在哪个平台看？')
+    const body = (await page.nodes()).findLast(node => node.props?.class === (entry === '浮窗' ? 'compact-answer' : 'body'))
+    assert.match(label(body), /无法核对/)
+    assert.doesNotMatch(label(body), /哔哩哔哩|黑马/)
+    assert.equal(await sourceLink(page, '小甲鱼'), undefined)
+    const reads = catalog.reads()
+    await enter(page, '学校图书馆几点开门？')
+    assert.ok(await sourceLink(page, '学校图书馆'))
+    assert.equal(catalog.reads(), reads)
+  })
+}
+
+test('查校园等课程撤回回执时换问地点，返回后不补答已取消的追问', async (t) => {
+  const f = fixture(t)
+  const catalog = await changingCatalog(t)
+  const { page, lifecycle } = await startStudyThread(f, '查校园', '想看小甲鱼的Python网课')
+  const before = catalog.reads()
+  catalog.withdraw()
+  const pending = enter(page, '这套在哪个平台能看？')
+  await settle()
+  assert.equal(catalog.reads(), before + 1)
+  assert.equal(await sourceLink(page, '小甲鱼'), undefined)
+  await enter(page, '学校图书馆几点开门？')
+  lifecycle.onHide()
+  catalog.finish()
+  await pending
+  lifecycle.onShow()
+  await settle()
+  assert.ok(await sourceLink(page, '学校图书馆'))
+  assert.equal(await sourceLink(page, '小甲鱼'), undefined)
+  assert.equal(f.navigation.length, 1)
+})
+
+test('浮窗等待平台核对时展开，完整助手不短暂显示旧答案，迟到的回执不覆盖新问题', async (t) => {
+  const f = fixture(t)
+  const catalog = await changingCatalog(t)
+  const { page } = await floatQuestion(f, '我想找小甲鱼的Python网课')
+  const before = catalog.reads()
+  catalog.withdraw()
+  const pending = enter(page, '这个在哪个平台看？')
+  await settle()
+  assert.equal(catalog.reads(), before + 1)
+  assert.equal(await sourceLink(page, '小甲鱼'), undefined)
+  const expand = (await page.nodes()).find(node => node.type === 'button' && label(node) === '展开对话')
+  await expand.props.onClick()
+  const full = f.mount(assistantPage)
+  full.hooks.onShow()
+  await settle()
+  const current = (await full.nodes()).find(node => node.props?.class === 'current-turn')
+  assert.ok(current)
+  assert.doesNotMatch(label(current), /哔哩哔哩|小甲鱼/)
+  assert.ok((await full.nodes()).some(node => node.props?.title === '正在核对学习资源'))
+  await enter(full, '学校图书馆几点开门？')
+  catalog.finish()
+  await pending
+  await settle()
+  assert.ok(await sourceLink(full, '学校图书馆'))
+  assert.equal(await sourceLink(full, '小甲鱼'), undefined)
+})
+
+test('查校园从学习来源返回，等新目录核对，撤回后不再展示旧课', async (t) => {
+  const f = fixture(t)
+  const catalog = await changingCatalog(t)
+  const { page, lifecycle } = await startStudyThread(f, '查校园', '我想听小甲鱼的Python网课')
+  await enter(page, '这个在哪个平台看？')
+  await (await sourceLink(page, '小甲鱼')).props.onClick()
+  lifecycle.onHide()
+  catalog.withdraw()
+  lifecycle.onShow()
+  await settle()
+  assert.equal(await sourceLink(page, '小甲鱼'), undefined)
+  assert.ok((await page.nodes()).some(node => node.props?.title === '正在核对学习资源'))
+  catalog.finish()
+  await settle()
+  const body = (await page.nodes()).find(node => node.props?.class === 'body')
+  assert.match(label(body), /无法核对/)
+  assert.equal(f.navigation.length, 2)
+})
+
+test('查校园从网课换问他人成绩，不用等待目录返回就能看到本人权限限制', async (t) => {
+  const f = fixture(t)
+  const catalog = await changingCatalog(t)
+  const { page } = await startStudyThread(f, '查校园', '想找小甲鱼的Python网课')
+  catalog.withdraw()
+  const pending = enter(page, '帮我查室友的 Python 成绩可以吗？')
+  await settle()
+  const body = (await page.nodes()).find(node => node.props?.class === 'body')
+  assert.match(label(body), /仅限本人/)
+  catalog.finish()
+  await pending
+})

@@ -1,5 +1,6 @@
 import type { CourseResource, CourseResourceGroup } from '../../types/course-resources'
 import type { CampusAnswer } from './answers'
+import type { PreviousQuestion } from './turns'
 import { courseResourceTopics, isCourseResourceQuery, isPublicCourseResource, normalizeResourceQuestion, studyMinutes } from '../../utils/course-resources'
 import { searchCourseResources } from '../../utils/search'
 import { productAnswer } from './product-guide'
@@ -13,6 +14,7 @@ const examScope = /全包|考试范围|(?:覆盖|包含|讲完).{0,10}(?:考试|
 const asksPresenter = /主讲|讲师|哪位|老师(?:是谁|叫什么)|谁来?[讲教]|作者|发布者/
 const verification = /核[实验]/
 const discussion = discussionGuide?.body ?? ''
+const otherSubject = /图书馆|食堂|饭堂|驿站|公交|报名|准考证|有课(?!件|程)|第几节|几点上|上课地点|换教室|调课|停课|换个问题|学习资源入口|课程讨论|常用工具/
 
 export function asksClassChoice(query: string) {
   return /(?:上课|课堂|本班|我们班|我们老师|班里|本校|任课|这学期|老师(?:[会要让]|一定|到底|规定)).{0,12}(?:[用买订]|教(?![材得]))/.test(query)
@@ -76,6 +78,16 @@ function studyFollowUp(query: string) {
   const related = detail || practice || preference || timeLimit || style || !!levelOf(rest)
     || /^(?:配套|指定)?的?(?:教材|课本|讲义|笔记|课件|题库)|^(?:老师|学校)指定|他家|同一个老师|说错|长一点|短一点|太长/.test(rest)
   return { related, detail, practice }
+}
+
+// A follow-up can omit the course entirely. Recheck the catalog before reusing its source.
+export function needsLearningCatalog(question: string, previous?: PreviousQuestion) {
+  if (isCourseResourceQuery(question))
+    return true
+  if (previous?.sourceIds.length !== 1 || (!previous.resourceId && !isCourseResourceQuery(previous.question)))
+    return false
+  const query = normalizeResourceQuestion(question)
+  return !otherSubject.test(query) && !!studyFollowUp(studyChoices(query).requested).related
 }
 
 function mentionsAuthor(resource: CourseResource, query: string) {
@@ -143,7 +155,7 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
     && /教材|资料|资源|讲义|课件/.test(query) && /问问?(?:上过(?:这门?课)?的?)?同[学班]|讨论/.test(query)) {
     return productAnswer(discussionGuide)
   }
-  if (/图书馆|食堂|饭堂|驿站|公交|报名|准考证|有课(?!件|程)|第几节|几点上|上课地点|换教室|调课|停课|换个问题|学习资源入口|课程讨论|常用工具/.test(query))
+  if (otherSubject.test(query))
     return
   if (/复制/.test(query) && /链接|网址|地址/.test(query))
     return
