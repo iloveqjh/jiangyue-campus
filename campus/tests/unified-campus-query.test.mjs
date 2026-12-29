@@ -576,6 +576,25 @@ test('查校园逐字输入校历标题后可点原文，同名资料和校历�
   assert.equal(f.navigation.at(-1).searchParams.get('id'), id)
 })
 
+test('查校园按钮和回车都能核对早餐时段与实时余位，保留资料的不确定性', async (t) => {
+  const f = fixture(t)
+  const page = f.mount(queryPage, await magnifier(f))
+  page.hooks.onShow()
+  await settle()
+  for (const [q, expected, key] of [
+    ['早课前八点一刻才到饭堂，早餐通常是卖到这个点吗', /08:15.*浮动.*无法确定/, 'canteen'],
+    ['这会儿图书馆二楼还有空位没，过去自习怕白跑', /无法.*确认实时余位/, 'library'],
+  ]) {
+    for (const button of ['查询', undefined]) {
+      await enter(page, q, button)
+      const body = (await page.nodes()).find(node => node.props?.class === 'body')
+      assert.match(label(body), expected, q)
+      assert.deepEqual(page.bindings.answer.sources.map(row => row.sourceId), [`material_initial_campus-${key}`])
+    }
+  }
+  assert.equal(f.navigation.length, 1)
+})
+
 test('完整问句恰好是已过期事务的标题，仍回答当前候车位置并打开 907 原文', async (t) => {
   const f = fixture(t)
   const question = '去高铁站在哪等车'

@@ -19,6 +19,13 @@ test('natural questions and requests use Q&A even without final punctuation', ()
   }
 })
 
+test('餐饮时段问法和补充原因前的口语问句可查询，普通目录词仍按关键词处理', () => {
+  for (const q of ['早餐卖到八点半吗', '午餐供应到一点么', '饭堂晚餐供餐到六点半吗', '现在图书馆还有自习位没，我马上过去', '驿站还有推车没，箱子好重'])
+    assert.equal(isCampusQuestion(q), true, q)
+  for (const q of ['饭堂早餐', '午餐供应时间', '早餐卖到八点', '图书馆自习空位', '图书馆二楼，座位分布', '图书馆空位没更新', '《有空位没，青春》'])
+    assert.equal(isCampusQuestion(q), false, q)
+})
+
 test('short time or campus replies inherit even a clarification with no source cards', () => {
   for (const q of ['周日呢？', '那周六下午呢', '北校区', '东区那家', '材料呢？', '那返程呢']) {
     assert.equal(isCampusQuestion(q), false, q)
