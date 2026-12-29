@@ -197,3 +197,31 @@ test('换一条时不借用未标时长的资料，换学科不继承原来的�
   assert.deepEqual(updated('老师划的范围都在这里吗？', now, previous).sources, [])
   assert.deepEqual(ask('那管理学也有类似的，两小时以内能看完吗？', now, previous).sources, [])
 })
+
+test('同一目录有多种语言时，按学生明确要挑的那种视频筛选，不替本班决定', () => {
+  for (const stable of [false, true]) {
+    const ask = createCampusTurnAnswerer([], undefined, COURSE_RESOURCE_GROUPS, stable)
+    for (const [q, language] of [
+      ['我们班上课用Python，目录里有C++，我想挑一套给零基础的Python视频', 'python'],
+      ['程序设计目录里看到Python，能推荐一个C++入门教程吗？', 'cpp'],
+      ['程序设计有C++，帮我选一门Python网课，别推荐黑马的', 'python'],
+    ]) {
+      const result = ask(q, now)
+      assert.ok(isCampusQuestion(q), q)
+      assert.equal(result.sources.length, 1, q)
+      const id = result.sources[0].resourceId
+      assert.ok(id?.endsWith(`-${language}`), q)
+      assert.match(result.text, /待核实/, q)
+      assert.doesNotMatch(result.text, /学校指定|校方推荐|统一用/)
+      if (q.includes('别推荐黑马'))
+        assert.equal(id, 'programming-fishc-python')
+    }
+    const pair = ask('推荐一套Python和C++入门视频', now)
+    assert.equal(pair.sources[0]?.resourceId, undefined)
+    assert.match(ask('程序设计里Python和C++都有，课堂要用哪种？', now).text, /不能确认.*语言/)
+    const group = COURSE_RESOURCE_GROUPS.find(g => g.id === 'programming-foundation')
+    const missing = { ...group, resources: group.resources.filter(item => item.id.endsWith('-cpp')) }
+    const oneLanguage = createCampusTurnAnswerer([], undefined, [missing], stable)
+    assert.deepEqual(oneLanguage('目录里有C++，想挑一套Python视频', now).sources, [])
+  }
+})

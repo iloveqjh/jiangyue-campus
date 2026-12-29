@@ -11,6 +11,7 @@ const structuredStudy = /系统|零基础|从头|从零|没听懂|跟不上|补�
 const structuredResource = /系统(?:课|学习|补课|梳理)|零基础|从头|全程/
 const courseProgress = /同步(?:网课|课程|教材)|教学进度|(?:老师|教师|课堂|教材|上课|本班).{0,12}(?:进度|同步|一致|一样|逐[章课]|逐单元)|(?:按|跟着?).{0,12}教材.{0,8}[教讲学]/
 const examScope = /全包|考试范围|(?:覆盖|包含|讲完).{0,10}(?:考试|考点|要考|题型)|(?:考点|要考|题型).{0,8}(?:全|覆盖|包含)|保证.{0,8}题型|[老教]师.{0,5}划.{0,4}(?:范围|重点|考点)|(?:看[这它]|[对跟]着看|按这个看).{0,4}就够/
+const pickVideo = /(?:挑|选|推荐)一?[个套门节条][^,。!?;]{0,22}(?:网课|视频|教程)/
 const asksPresenter = /主讲|讲师|哪位|老师(?:是谁|叫什么)|谁来?[讲教]|作者|发布者/
 const verification = /核[实验]/
 const discussion = discussionGuide?.body ?? ''
@@ -18,7 +19,7 @@ const otherSubject = /图书馆|食堂|饭堂|驿站|公交|报名|准考证|有
 
 export function asksClassChoice(query: string) {
   return /(?:上课|课堂|本班|我们班|我们老师|班里|本校|任课|这学期|老师(?:[会要让]|一定|到底|规定)).{0,12}(?:[用买订]|教(?![材得]))/.test(query)
-    && !/(?:想找|想看|想听|推荐).{0,14}(?:网课|视频)/.test(query)
+    && !pickVideo.test(query) && !/(?:想找|想看|想听|推荐).{0,14}(?:网课|视频)/.test(query)
 }
 
 function normalize(value: string) {
@@ -219,7 +220,9 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
     return resourceAnswer(group, priorItem, stableLinks, query)
 
   // A language in the title of an excluded presenter's course can still name the desired subject.
-  const explicitLanguages = courseResourceTopics(requested)
+  const pick = pickVideo.exec(requested)?.[0]
+  const selected = courseResourceTopics(pick ?? '')
+  const explicitLanguages = selected.length ? selected : courseResourceTopics(requested)
   const languages = explicitLanguages.length || !rejectedAuthor ? explicitLanguages : courseResourceTopics(excluded)
   if (languages.length > 1)
     return resourceAnswer(group, undefined, stableLinks)
@@ -311,6 +314,8 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
   }
   if (exact && candidates.includes(exact.resource))
     return resourceAnswer(group, exact.resource, stableLinks, query)
+  if (pick && language && candidates.length > 1)
+    return resourceAnswer(group, candidates[0], stableLinks, query)
   const narrowed = candidates.length < group.resources.length && (verifiedOnly || excluded || longCourse || university || preference)
   if (candidates.length > 1 && (timeLimit || narrowed)) {
     const choices = candidates.slice(0, 3)
