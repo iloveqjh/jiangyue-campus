@@ -11,10 +11,11 @@ import { academicGuidance } from './academic-guidance'
 import { createCampusAnswerer } from './answers'
 import { localCampusChoice } from './campus-scope'
 import { productFollowUpAnswer, productFollowUpKind } from './product-guide'
+import { guideExcerpt } from './product-navigation'
 import { deskFollowup, servicePurpose } from './service-capability'
 import { followupClock } from './service-hours'
 
-export interface PreviousQuestion { question: string, sourceIds: string[], resourceId?: string, tripContext?: TripContext, campusContext?: CampusContext, serviceContext?: ServiceContext, productContext?: ProductContext, academicKind?: AcademicKind }
+export interface PreviousQuestion { question: string, sourceIds: string[], calendarDay?: string, resourceId?: string, tripContext?: TripContext, campusContext?: CampusContext, serviceContext?: ServiceContext, productContext?: ProductContext, academicKind?: AcademicKind }
 
 // Only an explicit change of person can reuse the category of a private question.
 function academicClauseAudience(part: string): 'self' | 'other' | 'clarify' | undefined {
@@ -81,6 +82,16 @@ export function createCampusTurnAnswerer(directory: CampusMaterial[], access?: A
       current = createCampusAnswerer(selected, access, groups, stableResourceLinks, resourcesUnavailable)
       question = desk + followupClock(previous.question)
     }
-    return current(question, now, previous?.sourceIds.length === 1 ? previous.sourceIds[0] : undefined, previous?.question, previous?.tripContext, previous?.campusContext, previous?.serviceContext, previous?.resourceId)
+    const result = current(question, now, previous?.sourceIds.length === 1 ? previous.sourceIds[0] : undefined, previous?.question, previous?.tripContext, previous?.campusContext, previous?.serviceContext, previous?.resourceId)
+    const day = previous?.calendarDay
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day) && result.product?.topicId === 'calendar' && /当[天日]|那天|这天/.test(question) && /课/.test(question)
+      && !/次日|前一|后一|今天|明天|昨天|前天|后天|周[一二三四五六日天]|星期|礼拜|换|另[外一]|改|别的|[\d一二三四五六七八九十]+[月日号]|\d[./-]/.test(question)) {
+      const action = guideExcerpt(result.text, '当天课表')
+      if (action) {
+        result.text = `请先核对校历选中的是 ${day}。${action}`
+        result.product = { ...result.product, title: `校历 · ${Number(day.slice(5, 7))}月${Number(day.slice(8))}日`, route: `/pages/calendar/index?date=${day}` }
+      }
+    }
+    return result
   }
 }

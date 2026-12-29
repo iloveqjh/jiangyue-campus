@@ -193,3 +193,22 @@ test('恢复误点完成、编辑一次和从原帖加入活动都不应提示�
   assert.match(ask('我的日程怎么新建一个个人事项？')[0].text, /新建事项/)
   assert.doesNotMatch(ask('作业系统手滑点成已完成怎么恢复？')[0].text, /原事项/)
 })
+
+test('校历改口后追问当天课表，卡片命名并定位最后确认的那天', () => {
+  const first = '2026年10月10号按哪一天的课来上啊'
+  const selected = '那我自己从校历选好日子了，在哪看当日的课'
+  const [, fixed, room, next] = ask(first, '我看串了，是再后一个周六，17号那个', '那天我第一节到底去哪个教室', selected)
+  assert.deepEqual(fixed.sources.map(s => s.sourceId), ['makeup-2026-10-17'])
+  assert.match(room.text, /不能确认.*课次/)
+  assert.equal(next.product?.route, '/pages/calendar/index?date=2026-10-17')
+  assert.match(next.product.title, /10月17日/)
+  assert.match(next.text, /当天课表/)
+  assert.doesNotMatch(next.text, /下个月|回到今天/)
+  assert.equal(ask(first, selected)[1].product?.route, '/pages/calendar/index?date=2026-10-10')
+  for (const follow of ['我换了另一天，从校历选好日期在哪看当日的课？', '校历怎么回到今天？', '我在校历里选了11月5号，怎么查看那天的课表？']) {
+    const [, other] = ask(first, follow)
+    assert.doesNotMatch(other.product?.route ?? '', /2026-10-10/, follow)
+  }
+  const [, , afterChange] = ask(first, '我的消息在哪里？', selected)
+  assert.doesNotMatch(afterChange.product?.route ?? '', /2026-10-10/)
+})

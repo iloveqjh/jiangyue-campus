@@ -5,6 +5,7 @@ import type { ProductContext } from './product-guide'
 import type { PreviousQuestion } from './turns'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
+import { ACADEMIC_CALENDAR_EVENTS } from '../../data/calendar'
 import { courseResourceCatalog, liveCourseResourceLinks } from '../../repositories/course-resources'
 import { useAcademicSession } from '../../stores/academic-preview-session'
 import { useCampusAccount } from '../../stores/campus-account'
@@ -36,6 +37,13 @@ export function followUpContext(question: string, answer: CampusAnswer, guide?: 
   const product = guide ?? answer.product
   if (product)
     return { question, sourceIds: [], productContext: { topicId: product.topicId, revision: product.revision, lastFollowUp: product.lastFollowUp } }
+  const source = answer.sources.length === 1 && answer.sources[0]
+  if (source && source.type === 'calendar-event') {
+    const event = ACADEMIC_CALENDAR_EVENTS.find(item => !item.isDemo && item.id === source.sourceId)
+    const day = event && (source.calendarDate || (!event.endDate || event.endDate === event.startDate ? event.startDate : undefined))
+    if (day && event && day >= event.startDate && day <= (event.endDate || event.startDate))
+      return { question, sourceIds: [source.sourceId], calendarDay: day }
+  }
   if (answer.sources.length || answer.serviceContext || answer.campusContext || clarified)
     return { question, sourceIds: answer.sources.map(source => source.sourceId), resourceId: answer.sources.length === 1 ? answer.sources[0]?.resourceId : undefined, tripContext: answer.tripContext, campusContext: answer.campusContext, serviceContext: answer.serviceContext }
 }
