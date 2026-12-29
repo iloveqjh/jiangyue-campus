@@ -11,6 +11,7 @@ type Capability = 'print' | 'order' | 'delivery' | 'payment' | 'reservation' | '
 // A match identifies what to check. Only a passage in the selected record can answer it.
 const policies = {
   实时余位: /[空余]位|(?:还有|有没有|剩余)(?:没有|空的?)?位置|(?:现在|还[有剩]|剩余|空着).{0,8}(?:座位|自习位|桌子)/,
+  菜品供应窗口: /(?:哪[一个家号]{0,2}|几号)(?:窗口|档口)(?:有|能?买|卖|供应)/,
   当日菜单: /(?:什么|哪些|啥|几道)菜|(?:今[天日]|明天|当[天日]).{0,6}菜单/,
   电话预订: /(?:电话|致电).{0,5}(?:[订定]|下单)/,
   线上点单: /(?:线上|网上|在线|手机|小程序|微信)(?:[上里能先]|可以|提前){0,3}(?:下单|[订定]餐|点(?:[好餐单]|(?=[吗么嘛不?])))/,
@@ -91,6 +92,8 @@ function recognize(q: string, venue?: Service): Capability | undefined {
   if (reservation.test(q))
     return 'reservation'
   for (const key of Object.keys(policies) as (keyof typeof policies)[]) {
+    if (key === '菜品供应窗口' && (payment.test(q) || !/[吃买卖]|供应|餐品|菜品|饮料/.test(q)))
+      continue
     if (policies[key].test(q))
       return key === '线上点单' && delivery.test(q) ? 'delivery' : key
   }
@@ -277,6 +280,8 @@ function explain(row: Service, q: string, context: ServiceRequest): string {
   }
   if (askContact.test(q) && !policies.电话预订.test(q))
     return row.content.phone ? `${label}的联系电话是 ${row.content.phone}。` : `${label}的资料没有登记联系电话。${next}`
+  if (capability === '菜品供应窗口')
+    return `无法从${label}的登记资料确认是否供应这道餐品或在哪个窗口售卖。请现场核对菜单和窗口。`
   if (capability === '实时余位' || capability === '当日菜单' || capability === '在售商品和库存')
     return `无法从${label}的登记资料确认${capability}。${next}`
   if (bookService(capability)) {
@@ -470,6 +475,8 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
   const direct = previous?.capability === 'payment' && changePayment.test(q) ? 'payment' : recognize(request, named[0] ?? old)
   // Only a subjectless phone question may reuse the previous service.
   if (!direct && !anchored && /电话|联系方式/.test(q))
+    return
+  if (direct === '菜品供应窗口' && !canteen.test(q) && (named[0] ?? old)?.content.category !== 'dining')
     return
   if (direct === '退回规则' && !parcel.test(q) && !express.test(q) && (old?.content.category !== 'express' || /投稿|校园墙|帖子|活动|反馈|申请/.test(q)))
     return

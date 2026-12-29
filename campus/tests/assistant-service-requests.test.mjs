@@ -244,3 +244,19 @@ test('问哪家开得晚或关得晚，按询问的方向比较，不对例外�
   const special = sample('campus-coffee', { openingText: '营业时间 08:40–21:35', notes: '节假日闭店。' })
   assert.doesNotMatch(createCampusTurnAnswerer([special, library])(last, now).text, /更晚|先关门|时间相同/)
 })
+
+test('菜品窗口不能拿食堂楼层、供餐时间或其他窗口的说法作答', () => {
+  const canteen = sample('campus-canteen', { openingText: '早餐 07:00–09:00', location: '合成楼一层', notes: '二楼窗口可刷卡。' })
+  const ask = createCampusTurnAnswerer([canteen, library])
+  for (const question of ['想吃肠粉，学校饭堂早上哪个窗口有', '食堂几号档口卖小笼包？', '早上想吃粥，学校食堂去哪个窗口买？']) {
+    const answer = ask(question, now)
+    assert.equal(isCampusQuestion(question), true, question)
+    assert.deepEqual(answer.sources.map(s => s.sourceId), [canteen.id], question)
+    assert.match(answer.text, /无法.*确认.*供应.*窗口/, question)
+    assert.doesNotMatch(answer.text, /一层|二楼|07:00|一定有|没有卖/)
+  }
+  const desk = ask('图书馆人工还书窗口开到几点？', now)
+  assert.doesNotMatch(desk.text, /菜品|这道餐品/)
+  assert.doesNotMatch(ask('食堂哪个窗口有刷卡机可以刷卡？', now).text, /这道餐品/)
+  assert.doesNotMatch(ask('图书馆哪个窗口卖饮料？', now).text, /这道餐品/)
+})
