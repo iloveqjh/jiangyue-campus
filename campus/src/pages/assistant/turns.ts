@@ -11,7 +11,8 @@ import { academicGuidance } from './academic-guidance'
 import { createCampusAnswerer } from './answers'
 import { localCampusChoice } from './campus-scope'
 import { productFollowUpAnswer, productFollowUpKind } from './product-guide'
-import { servicePurpose } from './service-capability'
+import { deskFollowup, servicePurpose } from './service-capability'
+import { followupClock } from './service-hours'
 
 export interface PreviousQuestion { question: string, sourceIds: string[], resourceId?: string, tripContext?: TripContext, campusContext?: CampusContext, serviceContext?: ServiceContext, productContext?: ProductContext, academicKind?: AcademicKind }
 
@@ -63,6 +64,13 @@ export function createCampusTurnAnswerer(directory: CampusMaterial[], access?: A
         return selected
       }
     }
-    return answer(question, now, previous?.sourceIds.length === 1 ? previous.sourceIds[0] : undefined, previous?.question, previous?.tripContext, previous?.campusContext, previous?.serviceContext, previous?.resourceId)
+    const desk = previous && deskFollowup(question, previous.serviceContext)
+    let current = answer
+    if (desk) {
+      const selected = directory.filter(row => row.id === previous.serviceContext?.materialId && row.kind === 'service' && row.content.category === 'study')
+      current = createCampusAnswerer(selected, access, groups, stableResourceLinks, resourcesUnavailable)
+      question = desk + followupClock(previous.question)
+    }
+    return current(question, now, previous?.sourceIds.length === 1 ? previous.sourceIds[0] : undefined, previous?.question, previous?.tripContext, previous?.campusContext, previous?.serviceContext, previous?.resourceId)
   }
 }

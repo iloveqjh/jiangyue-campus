@@ -24,7 +24,7 @@ import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
 import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
-import { compareServiceHours, serviceCapabilityAnswer, servicePurpose } from './service-capability'
+import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
 import { explainServiceHours, listedServiceHours } from './service-hours'
 
 export interface CampusAnswer {
@@ -69,7 +69,7 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
   const contactQuery = query.replace(/(?:推送?|发送?|寄)[到至给](?:我|本人)的?(?:微信(?!号)|手机(?!号)|邮箱)/g, '')
   const personalContact = /(?:个人|私人|本人|自己|[我你他她]|同学|同事|室友|舍友|辅导员|老师|同桌|别人|他人)的?(?:联系方式|联系电话|手机号码?|电话|微信号?|学号|住址)/
   const namedContact = /的(?:联系方式|联系电话|手机号码?|微信号|电话|学号|住址)/
-  const withoutOfficeContact = contactQuery.replace(/(?:学校|部门|处|办公室|中心|服务台|[办馆站店]|医院|学院|食堂|商家|书屋)的(?:联系方式|联系电话|手机号码?|微信号|电话)/g, '')
+  const withoutOfficeContact = contactQuery.replace(/(?:学校|部门|处|办公室|中心|服务台|[办馆站店]|医院|学院|食堂|商家|书屋)(?:(?:有|有没有)?(?:能|可以|可)拨?打)?的(?:联系方式|联系电话|手机号码?|微信号|电话)/g, '')
   if (personalContact.test(contactQuery) || namedContact.test(withoutOfficeContact))
     return { text: '个人联系方式请直接向本人索取。学校部门的公开联系方式可以按部门名称查询。', sources: [] }
   const spoken = spokenScoreAudience(query)
@@ -283,7 +283,7 @@ function affairFollowUp(question: string) {
 }
 
 function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?: ReturnType<typeof affairField>): string {
-  const text = normalizeSearchText(question.normalize('NFKC')).replace(/不再?(?:问|查)(?:位置|地点|地址)了?,?/, '')
+  const text = normalizeSearchText(question.normalize('NFKC'))
   const detail = field === 'deadline' ? undefined : field ?? detailQuestion(text.replace('进图书馆', '进馆'))
   const specPattern = /a[0-6](?!\d)|双面|彩印|彩色|黑白/g
   const specs = [...new Set(text.match(specPattern) ?? [])]
@@ -386,7 +386,23 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
   const byId = new Map(published.map(item => [item.id, item]))
   return (question: string, now = new Date(), previousSourceId?: string, previousQuestion?: string, previousTrip?: TripContext, previousService?: ServiceContext): CampusAnswer => {
     const reference = (item: CampusMaterial) => search(materialTitle(item), now).find(r => r.sourceId === item.id && r.type !== 'course-resource')
-    const q = normalizeSearchText(question.normalize('NFKC'))
+    const q = currentServiceQuestion(normalizeSearchText(question.normalize('NFKC')))
+    if (previousService?.capability === 'hours' && previousService.suggestedName) {
+      const confirmed = confirmService.test(q)
+      const followup = contextualQuestion(q)
+      if (confirmed || followup === 'hours' || followup === 'weekend') {
+        const proposed = suggestedService(previousService.subject, published)
+        const source = proposed && reference(proposed)
+        if (!source || !proposed || source.sourceId !== previousSourceId || source.title !== previousService.suggestedName)
+          return { text: '刚才的候选地点已无法确认，请重新查询地点名称。', sources: [] }
+        const text = sourceAnswer(proposed, confirmed ? '营业时间' : `${q}开放时间`, now)
+        return confirmed
+          ? { text, sources: [source] }
+          : { text: `如果你问的是${source.title}，${text.replace(`${source.title}：`, '')}`, sources: [source], serviceContext: previousService }
+      }
+      previousSourceId = undefined
+      previousService = undefined
+    }
     if (affairFollowUp(q) && previousSourceId) {
       const item = byId.get(previousSourceId)
       if (!item)
@@ -453,7 +469,11 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
       if (followup === 'hours' || followup === 'phone') {
         if (!item || !source || item.kind !== 'service' || item.content.category === 'transport')
           return { text: '你想查哪个服务点？请告诉我地点名称。', sources: [], serviceContext: followup === 'hours' ? { capability: 'hours', subject: q } : undefined }
-        return { text: followup === 'phone' ? detailAnswer(item, 'phone') : sourceAnswer(item, `${q}开放时间`, now), sources: [source] }
+        if (followup === 'phone')
+          return { text: detailAnswer(item, 'phone'), sources: [source] }
+        const room = previousService?.materialId === item.id && roomName.exec(previousService.subject)?.[0]
+        const hint = room && !source.title.includes(room) ? `以下是${source.title}整体时段，无法据此确认${room}是否开放。\n` : ''
+        return { text: hint + sourceAnswer(item, `${q}开放时间`, now), sources: [source] }
       }
       if (!item || !source)
         return { text: '你想查哪个地点的开放时间？请告诉我地点名称，重名时也请注明校区。', sources: [] }
@@ -557,6 +577,10 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
         return { text: '你想查哪个服务点？请告诉我地点名称。', sources: [], serviceContext: { capability: 'hours', subject: q } }
       if (credential)
         return { text: '还没有找到能确认这种证件用法的公开说明。请补充服务点或事项名称。', sources: [] }
+      const venue = suggestedService(q, published)
+      const proposed = venue && reference(venue)
+      if (proposed)
+        return { text: `你指的是「${proposed.title}」吗？请先确认店名。`, sources: [proposed], serviceContext: { capability: 'hours', subject: q, suggestedName: proposed.title } }
       if (/哪[儿里家]|地点|地方/.test(q) && /维修|修理|修.{0,3}[车机脑]/.test(q))
         return { text: '未查到校内维修点，请向校方核实。', sources: [] }
       if (resourcesUnavailable && /课程|学习|网课|教材|复习|练习/.test(q) && learning)
@@ -585,7 +609,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     const changeVenue = item?.kind === 'service' && item.content.category !== 'transport' && previousQuestion
       && (previousService?.capability === 'hours'
         || (/呢[?。]*$|[取拿领](?:件|快递)(?:那个|的)/.test(q) && hoursQuery.test(previousQuestion)))
-    return { text: item ? sourceAnswer(item, changeVenue ? `${q}开放时间` : question, now) : first.snippet, sources }
+    return { text: item ? sourceAnswer(item, changeVenue ? `${q}开放时间` : q, now) : first.snippet, sources }
   }
 }
 

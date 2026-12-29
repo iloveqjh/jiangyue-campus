@@ -103,6 +103,11 @@ function arrival(question: string, meal?: string) {
   return { at: hour * 60 + minute, ambiguous }
 }
 
+export function followupClock(q: string) {
+  const clock = !/[周假后等]|星期|礼拜|小时|分钟/.test(q) && arrival(scheduleText(q))
+  return clock && !clock.ambiguous ? time(clock.at) : ''
+}
+
 function serviceMeal(q: string) {
   const meals = [...q.matchAll(/([早午晚])[餐饭]|(早上|中午|晚上)[这那一]?[顿餐]/g)]
   if (meals.length === 1)
