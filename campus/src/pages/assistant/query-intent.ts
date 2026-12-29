@@ -61,6 +61,8 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
     return true
   if (/(?:[早午晚][餐饭]|(?:早上|中午|晚上)[那这一]顿|小卖部|[买卖]零食).{0,20}(?:时间呢|一早呢|早了?[么吗]|晚了?[么吗]|买得到吧)$/.test(plain))
     return true
+  if (/(?:肯定|一定|保证(?!金))./.test(plain) && (/[吗么嘛吧]$/.test(plain) || /[?？]\s*$/u.test(query)))
+    return true
   if (/[?？]\s*$/u.test(query) && implicitQuestion.test(plain))
     return true
   // An unresolved clarification can have no source cards. Its question still provides context.

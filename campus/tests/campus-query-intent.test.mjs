@@ -13,6 +13,15 @@ test('directory names and numbers stay in search with or without a question mark
   }
 })
 
+test('核实是否有把握的口语问句进入问答，普通标题和保证金仍走目录', () => {
+  for (const q of ['打完球七点一刻才到饭堂，晚饭肯定还有吧', '校历标了元旦就代表肯定停课调休了？', '末班十点，十点整肯定到东门吗？', '照视频顺序学就保证跟老师进度一样？', '到那里一定开着吗']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    assert.equal(isCampusQuestion(q, previous), true, q)
+  }
+  for (const q of ['保证金说明？', '《一定能学会》？', '肯定句练习', '学校图书馆吗？', '晚饭？'])
+    assert.equal(isCampusQuestion(q), false, q)
+})
+
 test('natural questions and requests use Q&A even without final punctuation', () => {
   for (const q of ['907 去高铁站在哪等？', '饭堂几点开门', '请问补办校园卡要带什么', '这里收不收快递', '能不能在小程序里看校历', '本学期重修还能报名吗？', '我想知道怎么找办事窗口', '帮我看看校历', '我想找回之前收藏的帖子', '从三号门走到服务台要多久', '去高铁站该坐东边还是西边的车', '办报名手续得找谁', '图书馆现在还开着？', '没开通也能看校历？']) {
     assert.equal(isCampusQuestion(q), true, q)
