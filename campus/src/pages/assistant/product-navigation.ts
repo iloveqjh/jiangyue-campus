@@ -1,6 +1,19 @@
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
 
+const affairTopic = 'student-affairs'
+const communityTopic = 'community-help'
+const occurrenceTopic = 'timetable-occurrence'
+const messageTopic = 'my-messages'
+const privateTopic = 'private-reply'
+const searchTopic = 'campus-search'
+const checkinTopic = 'daily-checkin'
+const correctionTopic = 'material-feedback'
+const homeTopic = 'home-layout'
+const favoriteTopic = 'my-favorites'
+const learningTopic = 'learning-resources'
+const publicationTopic = 'publishing-messages'
+
 export function guideExcerpt(body: string, ...markers: string[]) {
   const sentences = body.split('。').map(line => line.trim())
   const lines = markers.map(marker => sentences.find(line => line.includes(marker)))
@@ -30,7 +43,7 @@ export const sharedInvite = /用同一[份个张条]?邀请|同一[份个张条]
 export const followedOnHome = [/首页/, /关注|加[入到]?近期/, /显示|并排|出现|几条|两条|都放|放下|多少条/]
 export const noticeFact = /哪天|几[号点月]|什么时候|何时|截止(?:到|日(?!期?的)|时(?!间?的))|报名(?:费|截止|入口|材料)|哪些材料|什么材料|要[带交]|怎么报名/
 
-const timetable = article('timetable-occurrence')
+const timetable = article(occurrenceTopic)
 const term = 'timetable-semester'
 const termBackup = () => article(term, '本学期备份', '更新当前备份')
 
@@ -112,9 +125,9 @@ function quickTimetableEdit(q: string) {
   // A week or weekday can qualify the page name. Do not strip arbitrary owners.
   const action = q.replace(/^(?:我的|本[机地]|(?:[这本下]周[一二三四五六日天]?|周[一二三四五六日天])的?)(?=课程?表)/, '')
   if (/^只[改调换](?:[这本下]周[一二三四五六日天]?|周[一二三四五六日天])的?课程?表(?:怎么|咋|如何)(?:[弄改调]|操作)[?。!]*$/.test(q))
-    return article('timetable-occurrence', '我的课表', '只改这一次', '停这一次', '只影响本机')
+    return article(occurrenceTopic, '我的课表', '只改这一次', '停这一次', '只影响本机')
   if (/^(?:调课|课程?表(?:怎么|如何|咋)(?:[修更]?改|调整?)|(?:怎么|如何|咋)(?:调课|[修更]?改课程?表))[?。!]*$/.test(action)) {
-    const topic = article('timetable-occurrence', '我的课表', '只改这一次', '只影响本机', '每周都要改')
+    const topic = article(occurrenceTopic, '我的课表', '只改这一次', '只影响本机', '每周都要改')
     return topic && { ...topic, title: '课表 · 调整一次或每周的课' }
   }
 }
@@ -136,7 +149,7 @@ function oneRoomChange(q: string) {
   const changeRoom = /(?:[这那下]一?|一)[节堂]|本次课|临时/.test(q) && /[换改].{0,8}(?:教室|上课地点)|教室.{0,4}[换改]/.test(q)
   const localChange = /本[机地]课表/.test(q) && /换教室|改[到为]|调课/.test(q) && /[那这]次|第.{1,2}次|一[节次回]|两次/.test(q)
   if (localChange || (changeRoom && (navigation.test(q) || /记[一在进到下上]|标[注记]/.test(q))))
-    return article('timetable-occurrence', '我的课表', '只改这一次', '只影响本机')
+    return article(occurrenceTopic, '我的课表', '只改这一次', '只影响本机')
 }
 
 // “看自己的本机课表” can describe a destination. Don't generalize this
@@ -167,10 +180,10 @@ export function localTimetablePage(q: string) {
     return topic && access && { ...topic, body: `${topic.body.split('；')[0]}。${access.body}` }
   }
   if (/课程详情|[点选看].{0,12}(?:课表|门课)/.test(q) && /复习[资料材]|学习[资料材]|配套资料/.test(q) && /[找翻搜]|就地|直接|不回/.test(q))
-    return article('learning-resources', '课程详情')
+    return article(learningTopic, '课程详情')
 }
 
-const study = article('learning-resources', '课程详情', '关联课程', '共享公开帖')
+const study = article(learningTopic, '课程详情', '关联课程', '共享公开帖')
 export const discussionGuide = study && timetable && {
   ...study,
   title: '本机课表 · 课程讨论',
@@ -191,7 +204,7 @@ function scheduleGuide(q: string) {
     return article('calendar', '无需开通社区', '查校园')
   const stopped = /点.{0,3}停(?:课|这一次)/.test(q)
   if ((stopped || (/课表/.test(q) && /[停调改]过|[调改]错|[调停].{0,4}一[次回]|停课了/.test(q))) && /还原|恢复|撤销|改回|弄回|找回/.test(q))
-    return article('timetable-occurrence', '回原周', '只影响本机')
+    return article(occurrenceTopic, '回原周', '只影响本机')
   if (/专业|模板/.test(q) && /调课|课程|课表|学期/.test(q) && /留[个一份]*底|备份|存档/.test(q) && /保留|备份|恢复|改选|换/.test(q) && !/作业|文件|云端|导出/.test(q))
     return termBackup()
   if (/^(?:我的|本[机地])?课程?表[?。!]*$/.test(q) && timetable)
@@ -223,7 +236,7 @@ function scheduleGuide(q: string) {
   const weekly = /每周|每个?星期|[单双]周|以后都/.test(q) && /[换改调].{0,6}(?:教室|地点|节次|时间|(?:周|星期)[一二三四五六日天])/.test(q)
   if (weekly && /课/.test(q) && (navigation.test(q) || /一节节|每节|逐[一节次]|(?:这样|这么|一样)(?:操作|[点改调])/.test(q))
     && !outsideCourseEdit(q) && !/校历|补课|调休|学校安排/.test(q)) {
-    const topic = article('timetable-occurrence', '我的课表', '编辑课程')
+    const topic = article(occurrenceTopic, '我的课表', '编辑课程')
     if (!topic)
       return
     const field = /教室|地点/.test(q) ? '修改「上课地点」' : '核对星期和起止节次'
@@ -316,35 +329,35 @@ function homeGuide(q: string) {
     return article(agenda, '最近要做')
   if (/江粤|首页|每日签到|校园火花|手册|本机/.test(q) && /点亮|签到/.test(q)
     && /点名|到过|出勤|考勤/.test(q) && !otherPerson.test(q) && !/代签|补签|签到码|(?:活动|课堂|上课|讲座)签到/.test(q)) {
-    return article('daily-checkin', '不能代替')
+    return article(checkinTopic, '不能代替')
   }
   if (/点亮|签到/.test(q) && /首页|每日签到|校园火花|签到与称号/.test(q)
     && /[再又还].{0,4}[签点亮]|两次|[两二2]天|同一天|重复/.test(q) && !/点名|考勤|补签|代签|活动|课堂|讲座/.test(q) && !otherPerson.test(q)) {
-    return article('daily-checkin', '同一天', '本周记录', '校园签到暂未开放')
+    return article(checkinTopic, '同一天', '本周记录', '校园签到暂未开放')
   }
   if (/漏签|没签到/.test(q) && /本周|这周|这个?(?:礼拜|星期)/.test(q) && navigation.test(q)
     && !otherPerson.test(q) && !/课|考勤|点名|补签|代签/.test(q)) {
-    const topic = article('daily-checkin', '本周记录', '不能代替', '校园签到暂未开放')
+    const topic = article(checkinTopic, '本周记录', '不能代替', '校园签到暂未开放')
     return topic && { ...topic, title: '每日签到 · 查看本周记录', body: `在本机体验版首页「常用工具」下找到「每日签到」。${topic.body}` }
   }
   if (!/首页|常用工具/.test(q))
     return
   if (/区块|整块|整个板块|近期事务|校园动态/.test(q) && /[上下]移|[往向][上下]|调[整换]|换位置|排序|调顺序|隐藏|藏起来|关掉/.test(q))
-    return article('home-layout', '编辑首页', '首页区块', '保存首页')
+    return article(homeTopic, '编辑首页', '首页区块', '保存首页')
   if (/工具/.test(q) && /更多/.test(q) && /删光|移除|[藏隐]|去掉/.test(q))
-    return article('home-layout', '更多」始终保留', '常用工具」区块', '保存首页')
+    return article(homeTopic, '更多」始终保留', '常用工具」区块', '保存首页')
   if (/格|工具/.test(q) && /满|七个|7个|位置/.test(q) && /替换|换[掉成一]|换个/.test(q) && !/换手机|小组件|壁纸|排序|调顺序|换位置/.test(q))
-    return article('home-layout', '编辑首页', '已有七个', '预览首页', '保存首页')
+    return article(homeTopic, '编辑首页', '已有七个', '预览首页', '保存首页')
   if (/工具/.test(q) && /顺序/.test(q) && /[调改换]/.test(q) && !/满|替换/.test(q))
-    return article('home-layout', '编辑首页', '选中要移动', '保存首页')
+    return article(homeTopic, '编辑首页', '选中要移动', '保存首页')
   if (/工具/.test(q) && /拖动?|挪[到去]|[放移搬]到/.test(q) && /[第最][一前后左右1]|位置|顺序|前面|后面/.test(q))
-    return article('home-layout', '编辑首页', '选中要移动', '已有七个', '保存首页')
+    return article(homeTopic, '编辑首页', '选中要移动', '已有七个', '保存首页')
 }
 
 function assistantGuide(q: string) {
   if (/助手动作|小粤动作|动作预览/.test(q) && /查资料/.test(q) && /[点按]|搜索结果|没反应|没查询/.test(q)) {
     const topic = article('assistant-motion', '只用于预览', '提问请回')
-    const search = article('campus-search')
+    const search = article(searchTopic)
     return topic && search && { ...topic, route: search.route, title: '查校园 · 搜索资料' }
   }
   if (/小粤|助手/.test(q) && /浮窗|小窗|悬浮/.test(q)) {
@@ -358,7 +371,7 @@ function assistantGuide(q: string) {
   const selfSearch = /[不没无].{0,8}(?:聊天|问小粤|问助手|对话)/.test(q) || (/按名/.test(q) && navigation.test(q))
   if ((/查校园|校园搜索/.test(q) && /同名|好几条|名字.{0,5}(?:像|一样|差不多)|多个结果/.test(q))
     || (selfSearch && /资料原文|校园资料|学校资料|按名[字称]?(?:搜索?|查[看找询]?|翻|检索)资料/.test(q))) {
-    return article('campus-search')
+    return article(searchTopic)
   }
   if (/校园服务|服务目录/.test(q) && navigation.test(q) && /资料日期|资料来源|来源日期|信息核对|整理日期|(?:信息|资料|时候|哪天).{0,10}整理/.test(q)) {
     const topic = article('places-services', '进入「校园服务」')
@@ -475,7 +488,7 @@ export function taskStep(q: string, continuing = false, invitedBefore = false) {
 }
 
 export function taskGuide(step: keyof typeof taskInstructions) {
-  const topic = article('community-help', ...taskInstructions[step])
+  const topic = article(communityTopic, ...taskInstructions[step])
   if (topic) {
     if (step === 'claim')
       return { ...topic, title: '校园 · 任务协助', body: `任务还在征集时，其他同学也可以申请。${topic.body}` }
@@ -515,7 +528,7 @@ function lostPostGuide(q: string) {
 }
 
 export function lostStatus(pickedUp?: boolean, implicit = false) {
-  const topic = article('community-help', '标记已找回')
+  const topic = article(communityTopic, '标记已找回')
   if (!topic)
     return
   const body = pickedUp === undefined ? topic.body : topic.body.replace(pickedUp ? '「标记已找回」或' : '或「标记已归还」', '')
@@ -538,7 +551,7 @@ export function appFeedback(q: string) {
 
 function communityGuide(q: string, brokenLink = false) {
   if (/^(?:请问)?(?:在?校园墙)?(?:[从去在]?哪[里儿]?(?:能|可以)?查?看)?(?:失物(?:招领)?|招领|寻物)(?:帖子?|线索|频道|入口)?(?:在哪[里儿]?看?)?[?。!]*$/.test(q)) {
-    const topic = article('community-help', '看线索')
+    const topic = article(communityTopic, '看线索')
     return topic && { ...topic, title: '校园 · 失物' }
   }
   const lost = lostPostGuide(q)
@@ -549,8 +562,8 @@ function communityGuide(q: string, brokenLink = false) {
     const picked = /[捡拾][到了]/.test(q)
     const seeking = /[丢掉落][了的]/.test(q)
     if (picked || seeking) {
-      const topic = article('community-help', '发帖点', '保存到本机', '共享版核对')
-      const publish = article('publishing-messages')
+      const topic = article(communityTopic, '发帖点', '保存到本机', '共享版核对')
+      const publish = article(publicationTopic)
       if (topic && publish) {
         const body = picked === seeking ? topic.body : topic.body.replace(picked ? '自己丢了选「我在寻找」，' : '捡到别人的东西选「我捡到了」，', '')
         return { ...topic, body, route: publish.route, title: '去发布页选「失物」' }
@@ -559,7 +572,7 @@ function communityGuide(q: string, brokenLink = false) {
   }
   if (/任务/.test(q) && /[没未]有?(?:[选挑]|邀请|确认)|(?:邀请|确认)[之以]?前/.test(q)
     && /分享|定向/.test(q) && /交接|联系方式|电话|手机号/.test(q) && !/查|[替帮代给]我|代发|他人|别人|对方的|[他她]的|\d{5}/.test(q)) {
-    const topic = article('community-help', '邀请接下', '主动分享')
+    const topic = article(communityTopic, '邀请接下', '主动分享')
     return topic && {
       ...topic,
       title: '校园 · 任务交接',
@@ -573,34 +586,34 @@ function communityGuide(q: string, brokenLink = false) {
     && !/草稿|收藏|举报|管理员|申请|反馈|投稿|课表|日程|资料|评价|微信|共享|不是在?本机|失败|长按|推送|通知/.test(q) && !publicReplyChange.test(q)) {
     const reply = /私密|仅我和|回复|留言|评论/.test(q)
     if (reply ? /帖|校园墙|私密回复/.test(q) : /招领|寻物|失主|(?:动态|求助帖).*(?:同学|别人|其他人|[室舍]友|全班)/.test(q)) {
-      const topic = reply ? article('private-reply', '本机试用') : article('community-help', '保存到本机')
+      const topic = reply ? article(privateTopic, '本机试用') : article(communityTopic, '保存到本机')
       return topic && { ...topic, title: '校园 · 本机试用提示' }
     }
   }
   if (/帖|留言|校园墙/.test(q) && /认领|失物|捡到|留言/.test(q)
     && /只想?.{0,5}[问回给].{0,5}(?:一[个人位]|这位|那位)|[只仅就][给让].{0,6}(?:一[个人位]|这位|那位).{0,4}(?:看|可见)/.test(q)
     && !/微信|群聊|私信|代发|帮我发|不想[只仅]/.test(q) && !publicReplyChange.test(q)) {
-    return article('private-reply', '打开原帖', '待选同学', '本机试用')
+    return article(privateTopic, '打开原帖', '待选同学', '本机试用')
   }
   if (/私密(?:对话|回复|聊)/.test(q) && /楼主|帖主|发帖[人者的]/.test(q) && /看|读到|可见|旁听/.test(q)
     && !/微信|群聊|转发|举报人|举报者|[帮替代]我/.test(q) && !external.test(q) && !publicReplyChange.test(q)) {
-    const topic = article('my-messages', '私密回复限双方')
+    const topic = article(messageTopic, '私密回复限双方')
     return topic && { ...topic, body: topic.body.replace('限双方查看，', '限双方查看。发帖人不在对话中就看不到内容。') }
   }
   if (/私密(?:对话|回复|草稿)/.test(q) && !/微信|群聊|转发|举报人|举报者/.test(q)) {
     if (stayPrivate.test(q))
-      return article('private-reply', '打开原帖', '待选同学', '本机试用')
+      return article(privateTopic, '打开原帖', '待选同学', '本机试用')
     if (/路过|旁人|旁观|普通同学|其他同学|其他人|管理员|举报/.test(q) && /看|读到|可见|核查/.test(q) && !publicReplyChange.test(q))
-      return article('my-messages', '私密回复限双方')
+      return article(messageTopic, '私密回复限双方')
     if (publicReplyChange.test(q)) {
       // A reply inside a private thread cannot change audience, even after discarding a draft.
-      const topic = article('private-reply', '清空')
+      const topic = article(privateTopic, '清空')
       return topic && /私密对话/.test(q) ? { ...topic, body: topic.body.replace(/^.*，(?=私密对话)/, '') } : topic
     }
   }
   if (/保存到本机/.test(q) && /同学|别人|其他人/.test(q) && /[刷看收][得不]?[到见]|可见|共享/.test(q)
     && !/帖|草稿|收藏|私密|评论|回复|反馈|投稿|课表|日程|资料/.test(q)) {
-    return article('publishing-messages', '保存到本机')
+    return article(publicationTopic, '保存到本机')
   }
   if (/探店|分店|门店/.test(q) && /评价|打分|评分/.test(q) && /同名|分店|名字一样|哪一?家/.test(q) && !/外卖|平台|发票/.test(q))
     return article('shop-reviews', '同名分店')
@@ -612,23 +625,23 @@ function communityGuide(q: string, brokenLink = false) {
   }
   if (/草稿已保存在本机/.test(q) && /同学|别人|公开|发出|发布|看到|可见/.test(q)
     && !/反馈|投稿|资料|申请|微信|[他她]的|别人[的说]/.test(q)) {
-    return article('publishing-messages', '草稿已保存在本机', '只在当前设备可见', '发布到校园')
+    return article(publicationTopic, '草稿已保存在本机', '只在当前设备可见', '发布到校园')
   }
   const history = /(?:我|自己).{0,6}发过的(?:帖子?)?都?[在从去](?:哪|什么地方)/.test(q)
   if ((history || /帖/.test(q)) && !otherPerson.test(q) && !/微信|评论|回复|回收站|[帮替代]我|投稿|反馈|消息|邮件/.test(q)) {
     if (history || (/我(?:自己)?(?:以前|之前|刚才|刚刚|原来|曾经)?(?:写完)?(?:发(?:出去|[过布的])|写过)/.test(q) && navigation.test(q))) {
-      const topic = article('publishing-messages', '我的发布')
-      const profile = article('my-favorites')
+      const topic = article(publicationTopic, '我的发布')
+      const profile = article(favoriteTopic)
       return topic && profile && { ...topic, title: '我的 · 我的发布', route: profile.route }
     }
     if (/点[了过]?星|星标/.test(q) && (navigation.test(q) || /翻[出回]|找[出回]/.test(q)))
-      return article('my-favorites', '我的收藏', '星形')
+      return article(favoriteTopic, '我的收藏', '星形')
   }
   if (/我的收藏|收藏[里的夹]/.test(q) && /不可访问|没法访问|无法访问|访问不了/.test(q) && !otherPerson.test(q))
-    return article('my-favorites', '我的收藏', '不可访问')
+    return article(favoriteTopic, '我的收藏', '不可访问')
   if (postRecovery(q)) {
-    const topic = article('publishing-messages', '我的回收站')
-    const profile = article('my-favorites')
+    const topic = article(publicationTopic, '我的回收站')
+    const profile = article(favoriteTopic)
     if (!topic || !profile)
       return
     let body = topic.body
@@ -642,22 +655,22 @@ function communityGuide(q: string, brokenLink = false) {
   }
   if (/收藏/.test(q) && /帖/.test(q) && /取消|移除|[拿去移撤]掉|移出/.test(q)
     && /我的收藏|我收藏|取消收藏|收藏夹/.test(q) && !/微信|[替帮代]我/.test(q)) {
-    return article('my-favorites', '我的收藏', '已收藏」取消', '收藏保存在本机', '共享社区需')
+    return article(favoriteTopic, '我的收藏', '已收藏」取消', '收藏保存在本机', '共享社区需')
   }
   if (/我的收藏[夹页]?(?:在哪[里儿]?看?|怎么[进看])[呀啊呢吗?。!]*$/.test(q) && !otherPerson.test(q))
-    return article('my-favorites', '我的收藏')
+    return article(favoriteTopic, '我的收藏')
   if (/消息/.test(q) && /红点|未读|角标/.test(q) && /没了|不见|消失/.test(q) && !/微信|推送|[删清]|他人|别人|室友/.test(q))
-    return article('my-messages', '已有的未读', '消息仍留')
+    return article(messageTopic, '已有的未读', '消息仍留')
   if (/站内|我的消息|互动提醒/.test(q) && /通知|提醒|消息|推送/.test(q) && /微信/.test(q) && /一定|保证|肯定|代表|等于|送达|[会能](?:弹|通知|提醒)|微信.{0,5}没/.test(q) && !/设置|订阅|开通|帮我/.test(q))
-    return article('my-messages', '站内通知')
+    return article(messageTopic, '站内通知')
   const hours = /(?:新的?)?(?:营业|开放|办公|服务|开门|关门)时[间段]/.exec(q)?.[0] ?? ''
   const reportHours = hours && /(?:告诉|告知|转告|报给)(?!我)|反馈|反映|纠错|报个?错/.test(q)
   if ((brokenLink || reportHours || /资料|条目|校园服务/.test(q)) && /维护[者人]|维护的人|整理[者资的人]|(?:管理?|负责)资料的人|资料管理员|反馈|反映|纠错|报[个过了]?错|改错/.test(q)
     && !appFeedback(q) && !/投稿|申请资料|我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
     if (/等待维护者处理|回[复执音]|回[了的]?(?:啥|什么)|进度|结果|是否收到|[已刚]提交/.test(q)) {
       if (otherPerson.test(q) || /[他她](?:提[交过]|报过)/.test(q))
-        return article('material-feedback', '仅提交者与维护者')
-      const status = article('material-feedback', '查回执', '还没回复', '未接通')
+        return article(correctionTopic, '仅提交者与维护者')
+      const status = article(correctionTopic, '查回执', '还没回复', '未接通')
       if (status && /等待维护者处理/.test(q))
         return { ...status, body: `${status.body}手册没有承诺回复时限。` }
       return status
@@ -667,8 +680,8 @@ function communityGuide(q: string, brokenLink = false) {
       return
     // A correction needs an item id. The feedback page alone only lists receipts.
     const services = /公交|站牌|校园服务|校内设施/.test(q)
-    const directory = services ? article('places-services', '进入「校园服务」') : article('campus-search', '进入「查校园」')
-    const topic = article('material-feedback', '资料详情', '未接通', '本机演示')
+    const directory = services ? article('places-services', '进入「校园服务」') : article(searchTopic, '进入「查校园」')
+    const topic = article(correctionTopic, '资料详情', '未接通', '本机演示')
     return topic && directory && {
       ...topic,
       route: directory.route,
@@ -691,23 +704,23 @@ export function productNavigation(q: string) {
   // Only remove the recipient clause. Keep a second person's inbox or an external channel in scope.
   const inbox = q.replace(/私密回复?[了过]?给?我(?!的?(?:同学|同桌|[室舍]友|朋友))/, '收到回复')
   if (inbox !== q && navigation.test(q) && !external.test(q) && !keepsAccountOrInboxLocal(inbox) && !/[帮替给]我|代[读查]|转发|私聊/.test(inbox))
-    return article('my-messages', '我的消息', '点对应通知', '私密回复限双方')
+    return article(messageTopic, '我的消息', '点对应通知', '私密回复限双方')
   if (keepsAccountOrInboxLocal(q))
     return
   if (/近期事务|学生事务|(?:[比竞]赛|活动|办事)通知/.test(q) && !external.test(q) && !noticeFact.test(q) && !otherPerson.test(q)) {
     if (/加入近期|关注/.test(q) && /(?:算|等于|代表|意味).{0,6}报名/.test(q))
-      return article('student-affairs', '按原通知办理', '不等于报名')
+      return article(affairTopic, '按原通知办理', '不等于报名')
     if (/取消关注|不再关注|移出近期/.test(q))
-      return article('student-affairs', '移出近期')
+      return article(affairTopic, '移出近期')
     if (followedOnHome.every(rule => rule.test(q)) && !/隐藏|关闭|关掉|不显示/.test(q)) {
-      const topic = article('student-affairs', '近期事务')
-      const home = article('home-layout')
+      const topic = article(affairTopic, '近期事务')
+      const home = article(homeTopic)
       return topic && home && { ...topic, route: home.route, title: '首页 · 近期事务' }
     }
   }
   if (/学生事务|(?:[比竞]赛|活动|办事)(?:报名)?通知|[带有]截止(?:时间|日期|日)的?(?:正式)?通知/.test(q) && !external.test(q.replace('浏览器', ''))) {
     if (/原[文件话]|来源链接|通知链接|pdf/i.test(q) && !/多少|怎么定/.test(q) && !noticeFact.test(q.replace(/(?:报名)?截止(?:时间|日期|日)/g, ''))) {
-      const topic = article('student-affairs', '原文打不开')
+      const topic = article(affairTopic, '原文打不开')
       const source = '在「学生事务」打开通知详情，点「查看来源」找到「信息来源与核验」。'
       if (/[点打]不开|无法(?:预览|打开)|预览不了|链接失效|复制|浏览器/.test(q))
         return topic && { ...topic, body: `${source}有来源链接时，${topic.body}` }
@@ -715,7 +728,7 @@ export function productNavigation(q: string) {
         return topic && { ...topic, body: `${source}有原文时点「阅读通知原文」，有链接可「复制来源链接」。都没有时请向发布方核实。` }
     }
     if (!noticeFact.test(q.replace(/[带有]截止(?:时间|日期|日)/g, '')) && /怎么|如何|哪里|想|点哪/.test(q) && /关注|加入近期|[放加]到近期|出现在近期/.test(q) && !/改|更新|修订|取消|不再|移出|消息|首页/.test(q)) {
-      const topic = article('student-affairs', '加入近期')
+      const topic = article(affairTopic, '加入近期')
       return topic && { ...topic, body: `在「校园服务 → 学生事务」打开对应的通知详情。${topic.body}` }
     }
   }
@@ -729,7 +742,7 @@ export function productNavigation(q: string) {
   // The resource page copies either a web address or a platform search term.
   if (studyResource && /搜索词|链接|网址|网页地址/.test(q) && /复制|[粘贴]|播放|打开|[从往到去]哪/.test(q)
     && !external.test(q.replace(/浏览器|网页/g, '')) && !/微信|通知|申请|投稿|发帖|下载/.test(q)) {
-    const topic = article('learning-resources', '有链接可复制')
+    const topic = article(learningTopic, '有链接可复制')
     if (topic) {
       const [link, words] = topic.body.split('，')
       const body = /搜索词/.test(q) && !/复制链接/.test(q) && words
@@ -745,7 +758,7 @@ export function productNavigation(q: string) {
   if (activity && /日程|记下/.test(q) && /[加放记存][入到进上下]/.test(q)
     && !/移出|改期|另改|取消|报名|发布|手机日历|代我|帮我|已加入/.test(q)) {
     const topic = article(agenda, '确认加入活动')
-    const wall = article('community-help')
+    const wall = article(communityTopic)
     return topic && wall && { ...topic, route: wall.route, title: '校园 · 找到活动帖', body: `回到活动帖。${topic.body}` }
   }
   if ((/日程|待办|事项/.test(q) || /改回.{0,3}[没未]完成/.test(q)) && !/手机日历|任务|作业|活动报名|[帮替代]我|别人的|他人的/.test(q)) {
@@ -795,15 +808,15 @@ export function productNavigation(q: string) {
     return article(poll, '查共同空档', '邀同学填报')
   if (/关注|加入近期/.test(q) && /事务|通知/.test(q) && /改|修订|更新|新版/.test(q)
     && navigation.test(q) && /[看找翻查]|新版/.test(q) && !noticeFact.test(q) && !/微信|他人|别人|帮我查|取消关注/.test(q)) {
-    const topic = article('student-affairs', '查看修订')
-    const messages = article('my-messages')
+    const topic = article(affairTopic, '查看修订')
+    const messages = article(messageTopic)
     return topic && messages && { ...topic, route: messages.route, title: '我的消息 · 事务修订' }
   }
   if (/事务|通知/.test(q) && /材料/.test(q)) {
     if (/勾|打[上好]?[钩勾]/.test(q) && /提交|收到|申请|交[到给上]/.test(q))
-      return article('student-affairs', '勾选')
+      return article(affairTopic, '勾选')
     if (/办事|[比竞]赛通知|学生事务/.test(q) && /搜|关键词|检索/.test(q) && !/哪些材料|什么材料|要交|要带/.test(q))
-      return article('student-affairs', '材料找通知')
+      return article(affairTopic, '材料找通知')
   }
   return communityGuide(q) ?? assistantGuide(q) ?? homeGuide(q)
     ?? (otherPerson.test(q) || requestRecord.test(q) ? undefined : scheduleGuide(q) ?? timedAgenda(q))
