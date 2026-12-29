@@ -9,6 +9,22 @@ const { isCampusQuestion } = await import('../src/pages/assistant/query-intent.t
 const { COURSE_RESOURCE_GROUPS } = await import('../src/data/course-resources.ts')
 const now = new Date('2026-12-27T12:00:00+08:00')
 
+test('限时复习改为从头学，保留原科目并重新挑选详细课程', () => {
+  const ask = createCampusTurnAnswerer([])
+  const first = '高数上马上期末了，就剩仨小时。资源里有没有短一点的复习课？'
+  const review = ask(first, now)
+  assert.equal(review.sources[0]?.resourceId, 'advanced-math-hou-exam')
+  const previous = followUpContext(first, review)
+  for (const q of ['那要是打算从头慢慢学，谁的讲得细一点？', '我准备从零学，哪个老师讲得详细？', '从头学的话，谁讲得更细？', '谁讲得详细？']) {
+    assert.ok(isCampusQuestion(q, previous), q)
+    const result = ask(q, now, previous)
+    assert.equal(result.sources[0]?.resourceId, 'advanced-math-songhao-tongji', q)
+    assert.match(result.text, /同济版[\s\S]*课时较长[\s\S]*待核实/)
+  }
+  for (const q of ['那要是打算从头慢慢学法语，谁的讲得细一点？', '从头学，大学物理谁讲得详细？', '从头学，图书馆还有位吗？', '从头学，谁讲日语更细一点？', '从头学，谁讲大学物理？', '打算从头学，哪个学校有这个专业？'])
+    assert.ok(!ask(q, now, previous).sources.some(s => s.resourceId?.startsWith('advanced-math-')), q)
+})
+
 test('转专业前问老师用哪种语言，不把目录收录当成本班安排', () => {
   const ask = createCampusTurnAnswerer([])
   const first = '想找黑马的C++入门网课'

@@ -81,9 +81,10 @@ function studyFollowUp(query: string) {
   const timeLimit = studyMinutes(rest) && (budget || (/^(?:现在)?[只就还]?(?:剩|最多|能(?:挤出|空出|抽出|[花留用看听]))/.test(rest)
     && /复习|哪[版套]|[看听]完|来得及|换(?:另?一|个)?[条套版短]/.test(rest)))
   const style = /^听?(?:风格|讲得?|讲解)?(?:更|稍微|比较)?轻松(?:一?点|些)?(?:的|教程|课程?|视频)?(?:[吗么呢?。!]*$|,)/.test(rest)
-  const related = similar || detail || practice || preference || timeLimit || style || !!levelOf(rest)
+  const compareTeachers = /^(?:是?(?:打算|准备)?(?:从[头零]|系统)(?:慢慢)?学(?:习|的话)?[,。]?)?(?:找?谁的?|哪[个位]老师)讲(?:解|得)(?:更|比较)?(?:详细|细)/.test(rest)
+  const related = similar || detail || practice || preference || timeLimit || style || compareTeachers || !!levelOf(rest)
     || /^(?:配套|指定)?的?(?:教材|课本|讲义|笔记|课件|题库)|^(?:老师|学校)指定|他家|同一个老师|说错|长一点|短一点|太长/.test(rest)
-  return { related, detail, practice, similar }
+  return { related, detail: detail && !compareTeachers, practice, similar }
 }
 
 // A follow-up can omit the course entirely. Recheck the catalog before reusing its source.
