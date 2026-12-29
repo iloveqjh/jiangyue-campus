@@ -602,6 +602,20 @@ test('新生按入学学期问集中考试时核对同一份校历，不把年�
     assert.ok(!ask(q, clock).sources.some(row => row.type === 'calendar-event'), q)
 })
 
+test('跨月长假结束后问返校日可省略假期名，换问其他服务和寒假不借用返校日', () => {
+  const first = '翻以前校历，2026年中秋国庆合起来放了几天？'
+  const prior = followUpContext(first, ask(first, clock))
+  for (const q of ['完了以后哪天正式回来上课的？', '结束后几号返校？', '放完假以后哪天恢复上课？']) {
+    assert.ok(isCampusQuestion(q, prior), q)
+    const answer = ask(q, clock, prior)
+    assert.equal(answer.sources[0]?.sourceId, 'return-to-class-2026', q)
+    assert.match(answer.text, /10月8日/)
+  }
+  for (const q of ['结束后几号图书馆开门', '寒假结束后几号返校', '结束后几号期末考试', '结束后几号恢复报名'])
+    assert.ok(!ask(q, clock, prior).sources.some(s => s.sourceId === 'return-to-class-2026'), q)
+  assert.ok(!ask('结束后几号返校？', clock).sources.some(s => s.sourceId === 'return-to-class-2026'))
+})
+
 test('改换课程不追问补课日期，换到哪天上课仍能反查', () => {
   const first = '高数有考前突击视频吗'
   const prior = followUpContext(first, ask(first, clock))

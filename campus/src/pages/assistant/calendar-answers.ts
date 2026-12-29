@@ -96,6 +96,11 @@ function correctedOriginal(previous?: AcademicCalendarEvent, question = '') {
     return plan.sourceDate
 }
 
+function continuesEvent(q: string, previous?: AcademicCalendarEvent) {
+  return followUp.test(q) || (!!holiday && previous === holiday
+    && /^(?:完了|结束|放完假)以?后.{0,8}(?:回来|返校|回校|恢复(?:正常)?(?:上课|教学))/.test(q))
+}
+
 function vacationQuestion(q: string, previous?: AcademicCalendarEvent) {
   if (!/寒假/.test(q) && !(previous && previous === winter))
     return
@@ -141,7 +146,7 @@ function calendarIntent(q: string, previous?: AcademicCalendarEvent) {
   const asksSchedule = schedule.test(q) || asksMakeupDate(q) || asksMakeupSource(q)
   if (asksEventDate(q) || asksTermLength(q) || (examPeriod.test(q) && /周考|停(?:正常|普通)课|(?:正常|普通)课程?.{0,4}停/.test(q)))
     return true
-  return asksSchedule || ((termStart.test(q) || schoolTerm.test(q) || examPeriod.test(q) || holidays.test(q) || (!!previous && followUp.test(q)))
+  return asksSchedule || ((termStart.test(q) || schoolTerm.test(q) || examPeriod.test(q) || holidays.test(q) || (!!previous && continuesEvent(q, previous)))
     && /日期|[几哪](?:[天号日月周两]|一[天日]|个周)|时间|什么时候|何时|多久|多长|啥时|开始|结束|放假|返校|开学|学期|[前昨今明后]天|不用上|还上|现在|还算|算不算|多少[周天]|安排|通知|\d{1,2}[号日]/.test(q))
 }
 
@@ -286,7 +291,7 @@ export function answerCalendarQuestion(input: string, now: Date, previousId?: st
   const byActualDay = asksMakeupSource(q)
   const sameMakeup = byActualDay && /^(?:那[么天次]?|所以)?[,，]?(?:是|要)?[按照补]/.test(q) && previousMakeup(previous)
   const corrected = previousMakeup(previous) && makeupCorrection.test(q)
-  const prior = (followUp.test(q) && !asksTermLength(q)) || sameMakeup || corrected ? previous : undefined
+  const prior = (continuesEvent(q, previous) && !asksTermLength(q)) || sameMakeup || corrected ? previous : undefined
   const date = /(?:^|\D)(?:(\d{4})[年/.-])?(\d{1,2})[月/.-](\d{1,2})(?:[号日]|(?!\d))/.exec(q)
   const months = q.match(/\d+(?=月)/g)
   const dayNumbers = q.match(/\d+(?=[号日])/g)
