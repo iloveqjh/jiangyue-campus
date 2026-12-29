@@ -107,6 +107,15 @@ function scheduleGuide(q: string) {
     return article('timetable', '我的课表', '先创建空课表', '添加个人课程')
   if (/课表/.test(q) && /[停调改]过|[调改]错|[调停].{0,4}一[次回]|点成停课|停课了/.test(q) && /还原|恢复|撤销|改回|弄回/.test(q))
     return article('timetable-occurrence', '回原周', '只影响本机')
+  if (/课程?表/.test(q) && /备份/.test(q) && !/新建学期|切回|导[入出]|帮我|同学|他人|[室舍]友/.test(q)) {
+    const topic = article('timetable-semester', '本学期备份', '更新当前备份')
+    return topic && { ...topic, title: '课表设置 · 本学期备份' }
+  }
+  if (/[切换]回|回到/.test(q) && /上学期|旧学期|老学期|原[来先]的(?:学期)?|旧课表/.test(q)
+    && /课程?表|学期管理|新学期|排课|空表/.test(q) && !/备份|日程|手机|界面/.test(q)) {
+    const topic = article('timetable-semester', '学期管理', '旧学期课程', '切回时')
+    return topic && { ...topic, title: '学期管理 · 切回旧课表' }
+  }
   const alternate = /[单双]周/.test(q)
   if ((/本[机地]课表/.test(q) || (alternate && /课/.test(q))) && /每周|每个?星期|[单双]周/.test(q)
     && /[换改].{0,6}(?:教室|地点|节次|时间)/.test(q) && (navigation.test(q) || /一节节|每节|逐[一节次]/.test(q))) {
@@ -114,11 +123,12 @@ function scheduleGuide(q: string) {
     if (!topic)
       return
     const field = /教室|地点/.test(q) ? '修改「上课地点」' : '核对星期和起止节次'
-    if (alternate) {
-      const body = `从「我的 → 我的课表」进入本机课程详情，点「编辑课程」，先看教学周次。只改部分周次时，先备份。若原课包含单周和双周，原课只保留不变的周次，点「保存课程」，再为变动的周次「添加个人课程」。若所有已选周次都要改，直接${field}再点「保存课程」。`
-      return { ...topic, body }
+    const title = '课表 · 编辑课程'
+    if (alternate || /后面|以后|接下来|开始|剩下|剩余/.test(q)) {
+      const body = `从「我的 → 我的课表」进入本机课程详情，点「编辑课程」，先看教学周次。只改部分周次时，先备份。${alternate ? '若原课包含单周和双周，' : ''}原课只保留不变的周次，点「保存课程」，再为变动的周次「添加个人课程」。若所有已选周次都要改，直接${field}再点「保存课程」。`
+      return { ...topic, title, body }
     }
-    return { ...topic, body: topic.body.replace('核对教学周次', `${field}，核对教学周次`) }
+    return { ...topic, title, body: topic.body.replace('核对教学周次', `${field}，核对教学周次`) }
   }
   const newTerm = /[开建创][了好过]?一?个?新的?学期/.test(q)
   if (newTerm && /旧学期|原来的|[老新旧]表|课表|学期管理/.test(q) && /[切留清丢]|哪里|哪儿|在哪|怎么|覆盖/.test(q))
@@ -438,6 +448,16 @@ export function productNavigation(q: string) {
   }
   if (external.test(q))
     return
+  if (/日程|待办/.test(q) && !/手机日历|任务|作业|[帮替代]我|别人的|他人的/.test(q)) {
+    if (/[点勾标].{0,5}完成|完成.{0,3}点错/.test(q) && /手滑|误点|不小心|改回|恢复|撤[销回]/.test(q)) {
+      const topic = article('personal-agenda', '误点「完成」')
+      return topic && { ...topic, title: '我的日程 · 恢复事项' }
+    }
+    if (/活动帖/.test(q) && /[加放记存][入到进上]|保存到/.test(q) && !/移出|改期|另改|取消/.test(q)) {
+      const topic = article('personal-agenda', '确认加入活动')
+      return topic && { ...topic, title: '我的日程 · 核对活动', body: `回到活动帖。${topic.body}` }
+    }
+  }
   if (/手机日历/.test(q) && /江粤|活动|日程|事项/.test(q) && /改期|取消|另改|日期变/.test(q) && !otherPerson.test(q))
     return article('personal-agenda', '不会自动同步')
   if (/发布页|发活动|活动草稿|写.{0,4}活动/.test(q) && /活动/.test(q) && /没课|有空|空[档闲]/.test(q)

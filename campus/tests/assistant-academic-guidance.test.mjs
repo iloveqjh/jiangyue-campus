@@ -14,11 +14,16 @@ const account = { timetableState: 'loading', timetableLoginAvailable: false }
 
 test('手册说明本学期备份和切回旧课表，不把操作当成查他人记录', () => {
   const answer = createCampusTurnAnswerer([])
-  for (const text of ['我调过一次课，这学期的课表怎么备份？', '下学期的课表建好了，还想切回原来的，点哪？']) {
+  assert.match(answer('怎么切换学期？').text, /设为当前[\s\S]*本学期备份.*单次调整.*当前设备/)
+  for (const [text, needed, unrelated] of [
+    ['我调过一次课，这学期的课表怎么备份？', /本学期备份.*保存一份备份.*单次调整.*当前设备.*覆盖旧备份.*替换本学期/, /新建学期/],
+    ['下学期的课表建好了，还想切回原来的，点哪？', /学期管理.*旧学期课程和调整会保留.*其他学期.*设为当前/, /创建并设为当前|恢复我的备份/],
+  ]) {
     assert.equal(isCampusQuestion(text), true, text)
     const result = answer(text)
     assert.equal(result.product?.topicId, 'timetable-semester', text)
-    assert.match(result.text, /设为当前[\s\S]*本学期备份.*单次调整.*当前设备/)
+    assert.match(result.text, needed, text)
+    assert.doesNotMatch(result.text, unrelated, text)
   }
   for (const text of ['查下同学的课表，帮我备份一下', '把室友本学期的课表发给我', '查我的课表备份']) {
     const result = answer(text)

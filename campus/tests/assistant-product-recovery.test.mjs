@@ -152,3 +152,44 @@ test('刚发的帖子进了回收站，优先指向恢复操作，同时保留�
   for (const q of ['相册里的回收站怎么恢复我的照片？', '室友的校园帖进回收站了，我怎么替他恢复？'])
     assert.doesNotMatch(ask(q)[0].text, /我的回收站/)
 })
+
+test('切回旧学期和保存本学期备份不以新建空表为第一步', () => {
+  const [old] = ask('建完新学期现在是空表，我想切回上学期继续看，怎么弄')
+  assert.equal(old.product?.topicId, 'timetable-semester')
+  assert.match(old.product.title, /切回/)
+  assert.match(old.text, /课表设置.*学期管理.*会保留.*其他学期.*设为当前/)
+  assert.doesNotMatch(old.text, /新建学期|创建并设为当前|恢复我的备份/)
+  const [backup] = ask('我想把现在的课表留一份备份，要去哪儿存')
+  assert.equal(backup.product?.topicId, 'timetable-semester')
+  assert.match(backup.product.title, /备份/)
+  assert.match(backup.text, /课表设置.*本学期备份.*保存一份备份.*单次调整.*覆盖旧备份.*替换本学期/)
+  assert.doesNotMatch(backup.text, /新建学期|学期管理/)
+  const [newTerm] = ask('本机课表怎么开个新学期，还有原来的课表吗？')
+  assert.match(newTerm.text, /新建学期.*旧学期/)
+})
+
+test('剩余几周换教室要保留其他周次，改口后再切到单次操作', () => {
+  const [remaining, once] = ask('本机课表一门课后面每周都换教室，怎么一起改', '等下，班里刚说只换下周那一回，这个咋填')
+  assert.equal(remaining.product?.topicId, 'timetable-occurrence')
+  assert.match(remaining.product.title, /编辑课程/)
+  assert.doesNotMatch(remaining.product.title, /只调课|一次/)
+  assert.match(remaining.text, /备份.*保留不变的周次.*添加个人课程.*上课地点/)
+  assert.match(once.text, /只改这一次.*确认调课/)
+  assert.doesNotMatch(once.text, /添加个人课程/)
+})
+
+test('恢复误点完成、编辑一次和从原帖加入活动都不应提示新建重复记录', () => {
+  const [restore, once, phone, join, remove] = ask('我的日程里有条还没办完的事，手快点成完成了，怎么改回来', '这条原来每周都有，我只想把这周的改到下午，在哪改', '把这次加进手机日历，后面那几周也都自动写进去吗', '换个事儿，看到校园里的活动帖，怎么把活动记到我的日程', '我再把它移出日程，别人看的活动帖子不会也没了吧')
+  for (const reply of [restore, once, phone, join, remove]) {
+    assert.equal(reply.product?.route, '/pages/agenda/index')
+    assert.doesNotMatch(reply.text, /新建事项|添加个人课程/)
+    assert.doesNotMatch(reply.product.title, /添加个人事项/)
+  }
+  assert.match(restore.text, /原事项.*恢复/)
+  assert.match(once.text, /编辑这次/)
+  assert.match(phone.text, /只加这次.*不会自动同步/)
+  assert.match(join.text, /活动帖.*加入我的日程.*确认加入活动.*不等于报名/)
+  assert.match(remove.text, /移出日程.*不删原帖/)
+  assert.match(ask('我的日程怎么新建一个个人事项？')[0].text, /新建事项/)
+  assert.doesNotMatch(ask('作业系统手滑点成已完成怎么恢复？')[0].text, /原事项/)
+})

@@ -644,6 +644,8 @@ export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContex
     answer.text = typeof hint === 'string' ? hint : hint.text
   const route = (onAnotherPage ? previousHint.route : typeof hint === 'object' && hint.route) || topic.route
   answer.product = { ...answer.product, route, isTab: tabPages.has(route), lastFollowUp: onAnotherPage ? context.lastFollowUp : kind }
+  if (topic.id === agendaTopic && ['editOnce', 'restoreItem', 'exportOnce', 'removeActivity', 'remind'].includes(kind))
+    answer.product.title = '我的日程 · 查看原事项'
   if (isTaskStep(kind))
     answer.product.title = '校园 · 任务协助'
   if (answer.product.lastFollowUp === 'discussionScope')
