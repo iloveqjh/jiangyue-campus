@@ -1602,3 +1602,35 @@ test('临时换站的传言不能用日常候车点代答', () => {
   assert.match(result.text, /没有.*改站|不能确认.*改站/)
   assert.doesNotMatch(result.text, /三号门|让.*字牌/)
 })
+
+test('已经到下车站再问换乘，只说明有依据的下一段，不能让同学再坐一遍', () => {
+  for (const q of ['已经到幸福百货站了，去昌大昌要换车吗？', '刚到幸福百货这站了，去昌大昌恩平店还得换乘吗？', '我刚下车在望江府，要去昌大昌还得再换乘吗？']) {
+    const result = ask(q, when)
+    assert.equal(isCampusQuestion(q), true, q)
+    assertSource(result, realBusId)
+    assert.match(result.text, /不用换|无需换/)
+    assert.match(result.text, /步行.*昌大昌/)
+    assert.doesNotMatch(result.text, /坐4站|让.*字牌|西门车站方向/)
+  }
+  const shuttle = route('other-transfer', 649, '红亭')
+  shuttle.content.sections[1].text = '在“合成桥站”下车，再步行到接驳点。再换车到合成展览馆。'
+  const change = createCampusTurnAnswerer([shuttle])('刚到合成桥站，去合成展览馆还得换车吗？', when)
+  assert.doesNotMatch(change.text, /不用换|无需换/)
+  for (const q of ['刚到合成艺术站，去昌大昌得换车吗？', '刚到幸福百货北站，去昌大昌还得换乘吗？', '刚到幸福百货站，去昌大昌合成店还得换乘吗？']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    const result = ask(q, when)
+    assert.match(result.text, /不.*确认|无法确定|没有.*确认/)
+    assert.doesNotMatch(result.text, /坐4站|无需换|不用换|418米/)
+  }
+})
+
+test('从商场路线转问能否收银，不拿同名营业点或公交末班充当收银时间', () => {
+  const trip = '去昌大昌方向坐几站？'
+  const prior = previous(trip, ask(trip, when))
+  assert.equal(prior.tripContext?.destination, '昌大昌')
+  const result = ask('那家超市今晚还能结账吗？', when, prior)
+  assert.match(result.text, /昌大昌.*无法确认.*(?:收银|结账)/)
+  assert.doesNotMatch(result.text, /21:20|22:00|小卖部|西门车站/)
+  assert.doesNotMatch(ask('另一家超市还开门吗？', when, prior).text, /昌大昌/)
+  assert.doesNotMatch(createCampusTurnAnswerer([])('那家超市今晚还能结账吗？', when, prior).text, /昌大昌/)
+})

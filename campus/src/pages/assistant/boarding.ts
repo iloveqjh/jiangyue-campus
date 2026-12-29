@@ -42,9 +42,10 @@ const rejectedDestination = /不是?去[^，,。？！?]{1,24}[，,](?=[是我�
 const changedDestination = /(?:说错了?|不对|改口)[，,]?[是我想要改换成]{0,4}去|改去|换成去|去的是/
 const connectionDeadline = /到(?:学校|校门|[东西南北]门).{0,16}前.{0,6}到([^，,。？！?]{1,15}站)/
 const movedStop = /修路|施工|[移改换]站|改停|临时.{0,6}(?:[移搬换]|别的门)/
+const transferQuestion = /[换转](?:乘|[一\d]?[趟辆]?车)/
 const departureImage = /截图.*(?:发车|固定班次)|发车.*截图/
 export function asksTransitQuestion(q: string) {
-  return connectionDeadline.test(q) || (/公交|\d+路/.test(q) && (departureImage.test(q) || movedStop.test(q) || (mapStop.test(q) && /啥|全名/.test(q))))
+  return connectionDeadline.test(q) || (transferQuestion.test(q) && /[吗不么]/.test(q)) || (/公交|\d+路/.test(q) && (departureImage.test(q) || movedStop.test(q) || (mapStop.test(q) && /啥|全名/.test(q))))
 }
 
 const walkingDistance = /^(?:下了?车|下车后|然后|[那还要得再]|大概|步行|走路|走)+(?:多远|多久|几分钟|多长时间|几米|多少米|好久|远不远)[呢啊吗呀不]*$/
@@ -118,7 +119,7 @@ function destination(value: string) {
     return ''
   const boardingNoun = /的?(?:公交车?|巴士|接驳车|校车|[乘上]车点|候车(?:点|地点|位置)|等车点|站牌)|的车|的话/
   const boardingRoute = /(?:的|[搭坐乘]坐?)[a-z]?\d{1,5}[a-z]?(?:路|号线|线)?(?=$|[去往从在用要得]|哪[里儿个])|的?[a-z]?\d{1,5}[a-z]?(?:路(?!线)|号线)/i
-  const direction = /(?:[这那][一条]?个?)?方向(?=$|[在到从我要该得]|的?(?:[候乘上等]车|公交|巴士|站牌))/
+  const direction = /(?:[这那][一条]?个?)?方向(?=$|[在到从我要该得坐搭]|的?(?:[候乘上等]车|公交|巴士|站牌))/
   const stopQuestion = /的?(?:[是要该得]|应该|需要|我[站要该]?)?(?:[去到在从上]?(?:哪(?:[里儿边侧站块个]|一[个边侧站])|什么(?:地方|位置))|[去到在从上]哪(?=$|等|[乘上]车|候车))/
   const tripQuestion = /我?就?在(?:这|那)[儿里边]|能在|还得|还要|要不要|车牌|(?:应该|需要|[要该得])?(?:乘坐|[坐搭乘])(?:到|过)?(?:哪|几|多少)|能否|可以|是不是|[在从由][^，,。？！?]{1,14}(?:发车|出发|始发|停靠)|又?怎么|如何|(?:要|得|车费|票价)?(?:多少钱|几块钱?)/
   const end = Math.min(...[boardingNoun, boardingRoute, direction, stopQuestion, tripQuestion].map(term => term.exec(clause)?.index ?? clause.length))
@@ -443,6 +444,12 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   q = q.replace(/^.*?不是问?到站[，,]?是?/, '').replace(/^.*?不去了[，,]?/, '')
   const lastRoute = previous?.kind === 'service' && previous.content.category === 'transport' ? previous : undefined
   const lastTrip = previousTrip?.materialId === lastRoute?.id ? previousTrip : undefined
+  const shopName = lastTrip?.destination
+  if (lastRoute && shopName && !lastTrip.returning && /^(?:顺便[，,]?)?(?:[那这]家)?(?:超市|商场).{0,14}(?:结账|收银)/.test(q)) {
+    const names = shopHeadings(lastRoute, '商场').filter(s => s === shopName || s.startsWith(`${shopName}超市`) || branchName(s) === shopName)
+    if (names.length === 1)
+      return { text: `去${names[0]}的公交资料无法确认门店的收银时间，请向门店核对。`, sources: [] }
+  }
   const display = busDisplay(q)
   const tracking = /查车(?:软件|应用|app)|公交(?:软件|app)/i.test(q) && /几站|到站|查车/.test(q)
   const lookupName = mapStop.test(q)
@@ -479,7 +486,9 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   }
   if (!line && /高铁票|赶高铁/.test(q) && /几点|来得及|赶得上/.test(q))
     return { text: '仅凭站牌时刻不能确定出发时间，请核对实时路程、等车和进站时间。', sources: [] }
+  const off = transferQuestion.test(q) && /(?:坐到|刚到|已经?到|下车在)([^，,。？！?]{2,16}?)(?:这个|这)?站?了?[，,]/.exec(q)?.[1]
   const leg = /下车后?[,，]?(?:步行|走路?)?到([^,，。?!]{2,18}?)(?:[,，]|超过|还?[有要]|得走|远不远|多远)(?=.{0,18}(?:米|公里|多远|几分钟))/.exec(q)
+    ?? (off ? /去([^，,。？！?]{2,16}?)(?=[，,换转]|还?得|需?要)/.exec(q) : null)
   if (!leg && lastRoute && /下车.{0,6}(?:走到|走去|去)/.test(q))
     return { text: '公交站点资料不能确认下车后这段步行路线，请用地图核对下车站和目的地。', sources: [] }
   const deadline = connectionDeadline.exec(q)?.[1]
@@ -503,7 +512,7 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   const doorway = directStop && !services.some(row => matchesPlace(row, directStop))
     ? /^(.{2,16})门口$/.exec(directStop)?.[1]
     : undefined
-  const stop = leg && q.slice(0, leg.index).replace(/^.*[在从,，]/, '').replace(/^(?:[我搭坐]|乘坐|乘|公交车?)*[a-z]?\d{1,5}[a-z]?路?(?:公交车?)?/, '')
+  const stop = off || (leg && q.slice(0, leg.index).replace(/^.*[在从,，]/, '').replace(/^(?:[我搭坐]|乘坐|乘|公交车?)*[a-z]?\d{1,5}[a-z]?路?(?:公交车?)?/, ''))
   const walk = footLeg || /下(?:车|了).{0,15}走|步行/.test(q)
   const walkingTo = walk && /(?:到|往)([^，,。？！?]{2,14}?)(?:还?得|还?要|[走步]|多远)/.exec(q)?.[1]
   const toward = toTrain ? '高铁站' : shopping ? '商场' : destination(fare ? q.replace(/[搭乘坐]\d+路?到/, '要到') : q)
@@ -608,11 +617,16 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   if (leg) {
     const sections = outbound.filter(({ title, text }) => {
       const name = destinationName(title)
-      return name && (name === leg[1] || branchName(name) === leg[1])
+      return name && (name === leg[1] || branchName(name) === leg[1] || (off && name.startsWith(`${leg[1]}超市`)))
         && !formerLocation.test(text) && (!stop || alightsAt(text, stop))
     })
     if (sections.length !== 1)
-      return { text: '不能确认这段步行距离，请核对下车站和目的地。', sources }
+      return { text: off ? '不能确认是否要换乘，请核对下车站和目的地。' : '不能确认这段步行距离，请核对下车站和目的地。', sources }
+    if (off) {
+      const next = /下车[，,。]再?步行到([^，,。]+)。/.exec(sections[0]!.text)?.[1]
+      const direct = next && normalizeSearchText(next.normalize('NFKC')) === destinationName(sections[0]!.title)
+      return { text: direct ? `已经到下车站了，无需换车，步行到${next}。` : '资料不能确认下车后的换乘安排。', sources }
+    }
     if (!/步行|步程/.test(sections[0]!.text))
       return { text: '资料没有写明下车后要走多远，请核对地图。', sources }
     return { text: sections[0]!.text, sources, tripContext: { materialId: route.id, destination: leg[1], returning: false } }
