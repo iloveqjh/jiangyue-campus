@@ -31,7 +31,7 @@ export function otherPlatformAction(q) {
     && !(/保存到本机|本机保存/u.test(q) && /帖|动态|回复/u.test(q))) {
     return false
   }
-  const parts = q.split(/(?:高德|百度|腾讯)地图|学习通|超级课程表|(?:别的|其他)(?:平台|软件)/u)
+  const parts = q.split(/(?:高德|百度|腾讯)地图|学习通|超级课程表|小红书|微博|抖音|钉钉|(?:别的|其[他它]|另一个|外部)(?:平台|软件|应用|app)/iu)
   if (parts.length === 1)
     return false
   // Only a change of target after the last external app reopens local instructions.
