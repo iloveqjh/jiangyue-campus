@@ -76,6 +76,16 @@ test('多人认领时只跟一个人核对，保留选人失败和本机保存�
   assert.doesNotMatch(ask('微信里两个人认领，想只问其中一个，别让其他人看到')[0].text, /私密发送/)
 })
 
+test('任务从申请到受邀再切回发布人，区分谁还需要确认', () => {
+  const [apply, decline, owner] = ask('我在任务帖点完我想接，申请也提交了，就算我接到了吗', '对方已经选了我，临时去不了，还没点确认，该怎么办', '换成我是发任务的人，协助者说做完了，他一按就结束吗还是我还要点')
+  assert.match(apply.text, /提交申请.*邀请接下.*确认接下/)
+  assert.match(decline.text, /现在接不了.*确认.*通知发布者/)
+  assert.doesNotMatch(decline.text, /退出协助/)
+  assert.match(owner.text, /发布者.*核实交接.*核对并确认完成/)
+  assert.doesNotMatch(ask('我提交了任务申请，算接到了吗', '我接下后已经做了一半去不了了，怎么退出')[1].text, /现在接不了/)
+  assert.doesNotMatch(ask('实习申请提交了算接到通知了吗')[0].text, /邀请接下/)
+})
+
 test('问清理本机社区数据时给出删除范围和风险，卡片指向核对页面', () => {
   for (const question of ['我想清掉本机社区数据，会删掉个人课表吗？', '怎么清理这台手机上的社区数据？']) {
     const [result] = ask(question)

@@ -310,7 +310,7 @@ export function isTaskStep(step: string): step is keyof typeof taskInstructions 
 // The applicant, the invited student and the active helper have different buttons.
 // No personal task record is read here. Ask which stage is visible when unclear.
 function helperExit(q: string) {
-  if (!/撤|退出|取消申请|拒绝|没空|接不了|不想接|无法继续/.test(q)
+  if (!/撤|退出|取消申请|拒绝|没空|[接去来]不了|不想接|无法继续/.test(q)
     || /联系方式|酬谢|付款|撤销.{0,4}通知/.test(q)) {
     return
   }
@@ -352,7 +352,7 @@ export function taskStep(q: string, continuing = false) {
   const leaving = helperExit(q)
   if (leaving)
     return leaving
-  if (/(?:对方|[他她]|协助者|接单的).{0,6}完成|报[了过]?完成/.test(q) && /确认|核对|点|做[啥什]|[还要]得/.test(q))
+  if (/(?:对方|[他她]|协助者|接单的).{0,6}(?:完成|做完)|报[了过]?完成/.test(q) && /确认|核对|点|做[啥什]|[还要]得/.test(q))
     return 'finish'
   if (/我.{0,5}发[的了布起]|楼主/.test(q) && /申请|报名|来接/.test(q) && /[挑选]|怎么定|邀请|下一步|让.{0,6}接/.test(q))
     return 'owner'
@@ -409,7 +409,7 @@ function communityGuide(q: string) {
   const task = taskStep(q)
   if (task)
     return taskGuide(task)
-  if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && /[按点选][啥什哪]|[在从去]哪[里儿]?报|申请[完后了].{0,8}(?:算|能|可以).{0,6}接[到下]/.test(q) && !/比赛|班委|社团|奖学金/.test(q))
+  if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && /[按点选][啥什哪]|[在从去]哪[里儿]?报|申请(?:也?提?交)?[完后了].{0,8}(?:算|能|可以).{0,6}接[到下]/.test(q) && !/比赛|班委|社团|奖学金/.test(q))
     return article('community-help', '我想接', '确认接下')
   if (/帖|留言|校园墙/.test(q) && /认领|失物|捡到|留言/.test(q) && /只想?.{0,5}[问回给].{0,5}(?:一[个人位]|这位|那位)/.test(q)
     && !/微信|群聊|私信|代发|帮我发/.test(q)) {
