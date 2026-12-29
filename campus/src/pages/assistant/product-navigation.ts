@@ -543,7 +543,9 @@ export function productNavigation(q: string) {
     const topic = article('common-availability', '当前投票')
     return topic && { ...topic, route: `${topic.route}?mode=poll`, body: `点「查共同空档 → 邀同学填报 → 发起和收票」。${topic.body}` }
   }
-  if (/共同空档/.test(q) && noBallot.every(rule => rule.test(q)))
+  if (/整[份张个]?课表|私人课表/.test(q) && /不想|不[用愿]|无需/.test(q) && /什么时候|协调时间|有空|空[闲档]/.test(q) && !/帮我查|查看|查[他她]|代填/.test(q))
+    return article('common-availability', '查共同空档', '邀同学填报', '成员填报')
+  if (/共同空档|填.{0,4}空[档闲]|答复码/.test(q) && noBallot.every(rule => rule.test(q)) && !/报名|问卷/.test(q))
     return article('common-availability', '未答不能算能到', '时段汇总')
   if (/共同空档|邀同学填报/.test(q) && sharedInvite.test(q) && !/报名|注册|招新|选课|任务|代发|帮我/.test(q))
     return article('common-availability', '下一份邀请')

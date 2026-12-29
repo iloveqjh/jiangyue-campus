@@ -50,6 +50,24 @@ test('首页格子满时只替换一项，预览和保存分开，同一天两�
   assert.doesNotMatch(ask('讲座签到今天能签两次吗')[0].text, /签到与称号/)
 })
 
+test('跨专业约时间不收整份课表，单人填空答复和撤回都要交给发起人', () => {
+  const [start, pass, none, withdraw] = ask('社团同学专业不同，想知道大家什么时候能一起开会，不想收整张课表', '刚复制的第一份能发群里一起填吗', '我是收到邀请的人，这几天都没空也要交吗', '已经发过去才发现填错了日期，能收回来吗')
+  assert.equal(start.product?.topicId, 'common-availability')
+  assert.match(start.text, /邀同学填报.*每人单独/)
+  assert.match(pass.text, /单独.*下一份邀请/)
+  assert.match(none.text, /没有空档.*确认并生成答复码.*发起人/)
+  assert.match(withdraw.text, /生成撤回答复码.*复制撤回码.*发起人.*收取/)
+  assert.doesNotMatch(ask('共同空档怎么建？', '刚发出去的帖子怎么撤回')[1].text, /撤回答复码/)
+  assert.doesNotMatch(ask('共同空档怎么建？', '公众号发的消息怎么撤回')[1].text, /撤回答复码/)
+  assert.doesNotMatch(ask('我不想填整张课表，帮我查室友什么时候有空')[0].text, /发起和收票/)
+})
+
+test('看见共同时间不代表所有人都答了', () => {
+  const [missing] = ask('组里还有个人没填空闲，显示的时间就算全员有空吗？')
+  assert.match(missing.text, /未答不能算能到.*三份答复/)
+  assert.doesNotMatch(ask('我们组还有人没填问卷，活动报名算全员吗')[0].text, /时段汇总/)
+})
+
 test('问清理本机社区数据时给出删除范围和风险，卡片指向核对页面', () => {
   for (const question of ['我想清掉本机社区数据，会删掉个人课表吗？', '怎么清理这台手机上的社区数据？']) {
     const [result] = ask(question)

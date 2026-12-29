@@ -455,6 +455,9 @@ const articleSteps = {
   exportOnce: [agendaTopic, [/手机日历/, /重复|每周|[几本后]周|这次|其[他余]周/, /[写加]|同步/], '重复事项只加这次', '不会自动同步'],
   removeActivity: [agendaTopic, /移出(?:我的?)?日程/, '不删原帖'],
   remind: [agendaTopic, /手机(?:日历)?[也能上设置]*提醒(?:我|一下)?$/, '提醒'],
+  onePass: [availabilityTopic, [/[份张]|邀请/, /群里|共用/, /填|大家|每人|所有人|一人/], '下一份邀请'],
+  noTimes: [availabilityTopic, [/没[有得]?空|都不行|都去不了|全没时间/, /[交填选答]|确认/], '没有空档时'],
+  takeBack: [availabilityTopic, [/答复|看错|填错|发[出过了]|交[了完错]/, /撤回|收回/], '复制撤回码'],
   invite: [availabilityTopic, [/^邀请|[一这那同][份个张条]?邀请|邀请码|投票/, sharedInvite], '下一份邀请'],
   unanswered: [availabilityTopic, noBallot, '未答不能算能到'],
   replyCount: [availabilityTopic, [/已答|答复码/, /人数.{0,5}[没未不]有?(?:变|更新|增加)/], '收取答复'],
@@ -515,7 +518,7 @@ const differentSubject = new Map([
   [proposalTopic, /任务|申请|请假|报名|评价|发帖|校园墙|回复|课表|日程|纠错|反馈|[替帮代]我|(?:同学|[室舍]友|别人|他人|[他她])的/],
   ['timetable', /成绩|考试|报名|教务|申请|[室舍]友的|同学的|哪门课|上什么课|几节课|学号/],
   ['timetable-semester', /成绩|考试|报名|教务|申请|草稿|资料|日程|消息|照片|反馈|文件|联系人|设备|同学|[室舍]友/],
-  [availabilityTopic, /报名|选修|选课|网课|注册|助学|招新|班委|选举|评选|任务|[帮替代]我|代发|不[是问].{0,5}(?:投票|共同空档)/],
+  [availabilityTopic, /帖子?|聊天|消息|评论|报名|选修|选课|网课|注册|助学|招新|班委|选举|评选|任务|[帮替代]我|代发|不[是问].{0,5}(?:投票|共同空档)/],
   [communityTopic, /课表|日程|校历|成绩|学号|奖学金|助学|社团|社联|事务|竞赛|比赛|办证|学生证|证件|请假/],
 ])
 
