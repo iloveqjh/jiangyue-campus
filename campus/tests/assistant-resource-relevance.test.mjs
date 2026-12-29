@@ -290,6 +290,27 @@ test('核验追问保留当前条目，筛选只看已核实则必须排除待�
   assert.equal(ask('别推速成课，想看管理学', when).sources[0]?.resourceId, 'management-zju-xing')
 })
 
+test('换系列后「能学到」沿用最后一次点名的课程，没写的内容不能替老师承诺', () => {
+  const ask = createCampusTurnAnswerer([])
+  const python = '程序设计基础，帮我找黑马的Python教程'
+  const cpp = '我说错了，要他家C++那门'
+  const next = ask(cpp, when, followUpContext(python, ask(python, when)))
+  assert.equal(next.sources[0]?.resourceId, 'programming-heima-cpp')
+  const context = followUpContext(cpp, next)
+  for (const query of ['这门能学到STL吗', '那这套课可以学到 STL 吗？']) {
+    const result = ask(query, when, context)
+    assert.equal(result.sources[0]?.resourceId, 'programming-heima-cpp', query)
+    assert.match(result.text, /STL/)
+    assert.match(result.text, /待核实/)
+    assert.doesNotMatch(result.text, /未提及|无法确认/)
+    assert.equal(isCampusQuestion(query, context), true)
+  }
+  const unknown = ask('这门能学到渲染管线吗？', when, context)
+  assert.equal(unknown.sources[0]?.resourceId, 'programming-heima-cpp')
+  assert.match(unknown.text, /未提及.*无法确认/)
+  assert.equal(ask('图书馆能学到几点？', when, context).sources.some(row => row.resourceId), false)
+})
+
 test('简介未列出的章节不推断为课程内容，追问时保留同一来源', () => {
   const ask = createCampusTurnAnswerer([])
   const q = '黑马的C++入门网课讲到STL吗？'

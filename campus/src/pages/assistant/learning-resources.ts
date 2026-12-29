@@ -72,7 +72,7 @@ function studyFollowUp(query: string) {
     .replace(/^(?:快|马上)?(?:考试|期末)了?[,!。]?/, '')
     .replace(/^(?:课时?|视频|内容)?(?:太多|太长)?(?:[听看]不完|来不及),/, '')
     .replace(/^(?:[那请我想要找还偏换改成为个练看再,]|只(?!能)|有(?:没有)?|侧重|适合|来个)*/, '')
-  const detail = /^(?:这[条门个套位]?(?:课|视频)?|它)?的?是?(?:哪位|谁讲|老师是谁|主讲|作者|来源|(?:目录里)?(?:已经?)?核[实验]|讲到|会讲|包括|覆盖|搜索词|[在去用]?(?:哪[个家]?|什么|啥)平台|平台|在哪[里儿]?能?[看听])/.test(rest)
+  const detail = /^(?:这[条门个套位]?(?:课|视频)?|它)?的?是?(?:哪位|谁讲|老师是谁|主讲|作者|来源|(?:目录里)?(?:已经?)?核[实验]|讲到|会讲|(?:能|可以)?学到|包括|覆盖|搜索词|[在去用]?(?:哪[个家]?|什么|啥)平台|平台|在哪[里儿]?能?[看听])/.test(rest)
     || (/^(?:[这它能]|光?看它|就?是|[老教]师|按这|可以|全包|考试范围|同步|跟教材)/.test(rest) && (courseProgress.test(rest) || examScope.test(rest)))
   const practice = /^(?:精听|听力|阅读|真题)/.test(rest)
   const preference = /^(?:这门课?)?(?:有(?:没有)?)?(?:期末|考前)?(?:速成|冲刺|突击|复习|系统|零基础|从头学|轻松(?:一点)?|[一两二三四五六七八九十\d]个?小时)(?:版|网课|课程?|视频|资料)?(?:[这那][个种]|[的吗么呢?。!])*$/.test(rest)
@@ -120,7 +120,7 @@ function scopeNote(group: CourseResourceGroup, query: string, resource?: CourseR
     return `${group.description || ''}公开资料仅供辅助复习，不能保证覆盖本班全部考点和题型，请以任课老师划定的范围为准。`
   if (courseProgress.test(query))
     return `${group.description || ''}公开资源不能保证与本班教学进度一致，请以任课老师的安排为准。`
-  const topic = /(?:讲到|教到|会讲到?|涉及|包括)([\p{Script=Han}a-z+]{2,16}?)[吗么呢?。!]*$/u.exec(query)?.[1]
+  const topic = /(?:讲到|教到|学到|会讲到?|涉及|包括)([\p{Script=Han}a-z+]{2,16}?)[吗么呢?。!]*$/u.exec(query)?.[1]
   if (resource && topic && ![resource.title, resource.description, resource.appliesTo].some(part => part && normalize(part).includes(topic)))
     return '公开简介未提及这个知识点，暂时无法确认是否讲到。'
   return ''
@@ -165,7 +165,7 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
   }
   if (otherSubject.test(query))
     return
-  if (/复制/.test(query) && /链接|网址|地址/.test(query))
+  if (/复制/.test(query) && /链接|网址|地址/.test(query) && !/复制(?:它的|这条|这个)?搜索词/.test(query))
     return
   const { requested, excluded } = studyChoices(query)
   const { related, detail, practice, similar } = studyFollowUp(requested)

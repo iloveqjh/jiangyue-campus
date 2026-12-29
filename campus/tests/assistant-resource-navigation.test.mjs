@@ -10,6 +10,20 @@ const { productFollowUpKind } = await import('../src/pages/assistant/product-gui
 const ask = createCampusTurnAnswerer([])
 const now = new Date('2026-12-23T08:00:00+08:00')
 
+test('点名课程链接打不开时，复制搜索词仍定位到原资源，复制网址另走通用说明', () => {
+  for (const q of ['小甲鱼那套链接打不开，能从哪复制搜索词', '小甲鱼的Python视频网址失效了，怎么复制搜索词？']) {
+    const answer = ask(q, now)
+    assert.equal(answer.sources[0]?.resourceId, 'programming-fishc-python', q)
+    assert.match(answer.text, /待核实/)
+    assert.match(answer.text, /复制搜索词.*平台搜索/)
+    assert.doesNotMatch(answer.text, /https?:|已修复|可以正常打开/)
+    assert.equal(isCampusQuestion(q), true)
+  }
+  const generic = ask('学习资源的网页链接在哪复制？', now)
+  assert.equal(generic.product?.route, '/pages/course-resources/index')
+  assert.deepEqual(generic.sources, [])
+})
+
 test('区分复制搜索词和网页地址，不编平台、直达网址和站内播放能力', () => {
   for (const question of [
     '学习资源只显示搜索词，粘到哪儿才能看视频？',
