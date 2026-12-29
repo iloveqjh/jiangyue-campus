@@ -80,8 +80,13 @@ function setupGuide(q: string) {
     const topic = local('本机课表 · 查看重叠课程')
     return topic && { ...topic, body: '在本机课表点标有「重叠」的色块，再从课程列表选要看的那一门，进详情看教室和节次。查看不会改动课程。' }
   }
-  if (/待同步|没有?同步|尚未同步/.test(q) && /手填|自己填|[旧老]表|本机课表|旧课表/.test(q) && navigation.test(q))
-    return local('查看本机旧课表', '手填课', '待同步时')
+  if (/待同步|没有?同步|尚?未同步/.test(q)) {
+    const topic = local('查看本机旧课表', '手填课', '待同步时')
+    if (/手填|自己填|[旧老]表|本机课表|旧课表/.test(q) && navigation.test(q) && !/[没无有上]课/.test(q))
+      return topic
+    if (topic && /排课|课程?表/.test(q) && !/手机|设备|备份|日历|微信/.test(q))
+      return { ...topic, body: '排课待同步不代表没课。请核对老师最新通知，本机旧课表仅供参考。' }
+  }
   if (requestRecord.test(q) || /作业|报名|选课|小组|比赛|共同空档|查询|查我/.test(q))
     return
   if (/课/.test(q) && customWeeks(q)) {

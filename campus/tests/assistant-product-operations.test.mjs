@@ -92,3 +92,16 @@ test('周表重叠课程可点选查看，不建议删除或重录', () => {
   }
   assert.equal(answer('我加的日程和课表重叠，怎么取消一次？').product?.topicId, 'personal-agenda')
 })
+
+test('排课待同步不能推断没课，本机旧课表仅供参考', () => {
+  for (const question of ['我的课表显示待同步，是否表示今天没课？', '首页写着排课还没同步，能直接当空课吗？', '教务课表未同步，该去哪确认？', '本机课表还未同步怎么办，是没课了吗？']) {
+    const result = answer(question)
+    assert.match(result.text, /待同步不代表没课.*通知.*仅供参考/, question)
+    assert.equal(result.product?.route, '/pages/timetable/index?source=legacy')
+    assert.doesNotMatch(result.text, /登录|已同步|不用上课|今天没课/)
+  }
+  assert.match(answer('排课待同步时，我自己填的课在哪找？').text, /手填课.*查看本机旧课表/)
+  assert.match(answer('室友的排课待同步，你能查他的课表吗？').text, /无法查询他人/)
+  for (const q of ['日程还没同步到系统日历', '换新手机后我备份的课表没有同步'])
+    assert.doesNotMatch(answer(q).text, /待同步不代表没课/, q)
+})
