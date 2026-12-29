@@ -339,9 +339,13 @@ function communityGuide(q: string) {
     return article('my-messages', '站内通知')
   if (/资料|条目|校园服务/.test(q) && /维护者|整理[者资的人]|反馈|反映|纠错|报[过了]?错|改错/.test(q)
     && !/意见反馈|申请资料|我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
+    if (/等待维护者处理/.test(q) && !otherPerson.test(q)) {
+      const status = article('material-feedback', '查回执', '还没回复')
+      return status && { ...status, body: `${status.body}手册没有承诺回复时限。` }
+    }
     if (/回[复执音]|进度|结果|是否收到|[已刚]提交/.test(q) && !otherPerson.test(q))
       return article('material-feedback', '查回执', '还没回复')
-    if (!/有变|变了|过期|不准|不对|写错|有[误错]/.test(q))
+    if (!/有变|变了|过期|不准|不对|对不上|不一样|不一致|有出入|写错|有[误错]/.test(q))
       return
     // A correction needs an item id. The feedback page alone only lists receipts.
     const services = /公交|站牌|校园服务|校内设施/.test(q)

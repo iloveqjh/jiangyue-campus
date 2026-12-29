@@ -42,3 +42,23 @@ test('未给出误删对象时先问清楚，明确对象后不沿用笼统提�
     assert.doesNotMatch(ask(text)[0].text, /哪.{0,9}帖子、通知、日程/)
   }
 })
+
+test('资料纠错私密可见与程序故障反馈分开，分辨提交前后', () => {
+  const [report, audience, pictures, sent] = ask('校园服务里商家写的营业时间和现场不一样，在哪告诉维护者？', '共享收件箱接通后，其他学生也能看到这条吗？', '另外，小程序闪退，我给反馈加错了截图，提交前能拿掉吗？', '提交完才发现，能把整单撤回吗')
+  assert.equal(report.product?.topicId, 'material-feedback')
+  assert.match(report.text, /资料详情.*变化.*私密提交/)
+  assert.match(audience.text, /仅提交者与维护者可见/)
+  assert.equal(pictures.product?.route, '/pages/feedback/index')
+  assert.match(pictures.text, /提交前.*移除/)
+  assert.match(sent.text, /提交后.*没有整单撤回/)
+  const [, changed] = ask('意见反馈怎么发？', '我给校外商店的订单提交完了能撤回吗？')
+  assert.doesNotMatch(changed.text, /整单撤回按钮/)
+  assert.notEqual(ask('打印店在哪，另外我想报小程序闪退，截图怎么移除')[0].product?.topicId, 'product-feedback')
+})
+
+test('学生等纠错回信时不承诺时限，重新投稿仍以入口开放为前提', () => {
+  const [waiting] = ask('资料显示等待维护者处理，多久一定能收到回复？')
+  assert.match(waiting.text, /还没回复.*(?:没有|不能|未).{0,8}(?:时限|时间|保证)/)
+  const [retry] = ask('投稿被退回，再投能带回之前的照片吗？')
+  assert.match(retry.text, /投稿开放时.*我的投稿.*修改后重投.*只带回文字.*照片/)
+})

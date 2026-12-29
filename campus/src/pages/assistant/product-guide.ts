@@ -19,7 +19,7 @@ const proposalTopic = 'material-proposal'
 const outsideProposal = /杂志|报社|公众号|校外|网站|网页|代投|[替帮代](?:别人|他人|同学)|帮我查|(?:同学|[室舍]友|别人|他人|[他她])的?(?:投稿|待审稿|退回稿)/
 const affairTopic = 'student-affairs'
 const localOnly = new Set([feedbackTopic, privateTopic, proposalTopic, 'shop-reviews'])
-const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住).{0,16}(?:截图|反馈)/
+const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住|闪退).{0,16}(?:截图|反馈)/
 const mixed = /顺便|另外(?![一两三四五六七八九十\d]+[条项件])|同时(?!段)|还想问|再帮我/
 
 type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
@@ -72,7 +72,7 @@ export function unrelatedToLocalGuide(q: string) {
     || /(?:[室舍]友|同学|朋友|别人|他人|[他她])的收藏/.test(q)
     || (/资料|材料/.test(q) && /身份证|个人信息|论文|作业|申请资料/.test(q) && /反馈|纠错|报错|有[错误]/.test(q))
     || (/申请材料/.test(q) && !/事务|通知|页面|清单/.test(q) && /提交|收到|交给|交到/.test(q))
-    || mixed.test(q) || (/投稿/.test(q) && outsideProposal.test(q))
+    || mixed.test(appFeedback.test(q) ? q.replace(/^另外,?/, '') : q) || (/投稿/.test(q) && outsideProposal.test(q))
     || /(?:微信|微博|抖音).{0,6}(?:意见反馈|私密回复|投稿)|(?:朋友|室友|同学|他人|别人).{0,6}收藏的帖|材料.{0,9}(?:盖|通过审核)|(?:查一下|删除).*意见反馈/.test(q)
     || /(?:帖子?|回复|评论)(?!通知).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学|[室舍]友|同桌|朋友|[他她])的(?:寻物|招领|失物帖)|(?:作业|道题|习题|课后题)的?答案/.test(q)
 }
@@ -446,7 +446,7 @@ const articleSteps = {
   voteCode: [availabilityTopic, [/[拿收]到[了一串份个]*码/, /[贴填]|怎么用/], '成员填报', '当前投票'],
   send: [availabilityTopic, /[选填][好完了](?:时间|时段).{0,9}[给交]|答复码给谁/, '答复码'],
   collect: [availabilityTopic, /(?:统计|汇总).{0,3}没(?:变|更新)/, '收取答复', '时段汇总'],
-  audience: [correctionTopic, /^(?:我[交提].{0,6})?(?:普通同学|其他人|别人).{0,4}看[到见]?$/, '仅提交者'],
+  audience: [correctionTopic, /^(?:我[交提].{0,6}|(?:共享)?收件箱.{0,6}接通[了后]?,?)?(?:这条)?(?:会给)?(?:普通同学|其他人|别人|(?:别的|其他)(?:学生|同学)).{0,4}看[到见]?(?:这条)?$/, '仅提交者'],
   pending: [correctionTopic, /等待维护者处理/, '还没回复'],
   disconnected: [correctionTopic, [/^(?:反馈|页面|系统|收件箱|[这那][边里]|还是|明明|显示|提示|写着|说是?|[它还,]){0,5}[未没]有?接通/, /[收看]到|看见|送达|发出/], '未接通'],
   read: [messageTopic, /进.{0,6}未读.{0,5}(?:没了|消失)/, '标记为已读'],
@@ -471,6 +471,7 @@ const articleSteps = {
   returnedProposal: [proposalTopic, [/退回/, /重投|再投|修改|原因|[看哪]|照片|附图/], '修改后重投'],
   note: [proposalTopic, [/备注/, /[看读]|可见|公开/], '仅审核'],
   review: [proposalTopic, /提交.{0,10}(?:目录|收录|公开)/, '待审核'],
+  retractFeedback: [feedbackTopic, [/提交(?:之后|[完后了])/, /整[单条].{0,4}撤|撤回整[单条]/], '没有整单撤回'],
   pictures: [feedbackTopic, /几张截?图|截图.*(?:几张|多少张)/, '三张'],
   remove: [feedbackTopic, /^(?:对了,?)?(?:[那这]?个|截图|反馈)?怎么撤[销回掉]?$/, '移除'],
 } as const
@@ -588,7 +589,7 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
     if (kind === 'withdrawProposal')
       return `${text}撤回后这条投稿会结束审核。`
     if (kind === 'returnedProposal')
-      return `打开「我的 → 我的投稿」。${text}`
+      return `投稿开放时，打开「我的 → 我的投稿」。${text}`
     return text
   }
   if (kind === 'group')
