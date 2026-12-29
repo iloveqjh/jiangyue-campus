@@ -1965,3 +1965,131 @@ test('票务和全程估计追问用当前线路资料，返校时不代入出�
   assert.match(outgoing.text, /全程52分钟.*参考.*不能确定/)
   assert.doesNotMatch(outgoing.text, /40分钟|坐8站/)
 })
+
+test('从校内改去车站接人，目的地和后续方向一起切换', () => {
+  const first = '我在学校，去昌大昌买东西，907该看车头写的哪个方向？'
+  const before = previous(first, ask(first, when))
+  assert.equal(before.tripContext.destination, '昌大昌')
+  const q = '改主意了，还是从学校走，先去恩平站接人。要坐几站？'
+  assert.ok(isCampusQuestion(q, before))
+  const answer = ask(q, when, before)
+  assertSource(answer, realBusId)
+  assert.match(answer.text, /恩平高铁站方向.*坐1站/)
+  assert.doesNotMatch(answer.text, /西门车站|坐4站|望江府/)
+  const next = previous(q, answer)
+  assert.equal(next.tripContext.destination, '恩平站')
+  assert.match(ask('那回学校呢？', when, next).text, /学校东门站下车.*往西门车站方向/)
+  for (const other of [
+    '从汽车站走，去恩平站接人要坐几站？',
+    '我在商场，去恩平站接人坐几站？',
+    '我在合成医院，去恩平站接人坐几站？',
+    '改坐999路去恩平站接人，坐几站？',
+    '去恩平站接人，换成坐地铁要坐几站？',
+    '改去恩平站接人服务中心，坐几站？',
+  ]) {
+    assert.doesNotMatch(ask(other, when, before).text, /高铁站方向|坐[14]站|望江府/, other)
+  }
+})
+
+test('车站接送按当期原文确认站数，保留完整地名和新线路', () => {
+  const bus = route('transfer-station', 635, '合成天桥')
+  const ride = { title: '去合成北站', text: '乘635路，选择合成湾方向，坐7站。' }
+  bus.content.sections.push(ride)
+  const q = '从学校坐635路去合成北站送朋友要坐几站？'
+  const read = () => createCampusTurnAnswerer([bus])
+  const a = read()(q, when)
+  assertSource(a, bus.id)
+  assert.match(a.text, /合成湾方向.*坐7站/)
+  ride.text = '乘635路，选择合成湾方向。'
+  assert.match(read()(q, when).text, /没有写明站数/)
+  const follow = '从学校去合成北站接同学，要坐几站？'
+  assert.match(read()(follow, when, previous(q, a)).text, /没有写明站数/)
+  bus.content.sections.push({ title: '去合成北站送朋友', text: '乘635路，选择合成剧院方向，坐2站。' })
+  assert.match(read()(q, when).text, /合成剧院方向.*坐2站/)
+})
+
+test('核实校门外的站牌说法时，“那里”指向本句地标，仍核实校门和实际起点', () => {
+  for (const q of [
+    '室友说出了三号门就往左走到东门站牌底下等907，真的在那里上车吗？',
+    '从三号门往左走到东门站牌底下等907，真的是在站牌那里上车吗？',
+    '三号门出来向左看到站牌，907在那儿上车吗？',
+    '我在三号门外，朋友说往左走到东门站牌底下等907，真的在那里上车吗？',
+  ]) {
+    assert.ok(isCampusQuestion(q), q)
+    const answer = ask(q, when)
+    assertBoarding(answer)
+    assert.match(answer.text, /三号门.*面对校外.*右手.*三角形.*让/)
+    assert.match(answer.text, /往左.*东门.*站牌.*实际候车点不同/)
+  }
+  for (const q of [
+    '出了二号门向左走到东门站牌等907，真的在那里上车吗？',
+    '出了东门向左看到站牌，907真的在那里上车吗？',
+    '出了学校东门左转看见站牌就是907的上车点吗？',
+    '刚到恩平站，听说三号门左边站牌等907，真的在那里上车吗？',
+    '三号门往左走到二号门站牌等907，真的在那里上车吗？',
+    '朋友说三号门左边有站牌，改停了，907真的在那里上车吗？',
+    '我在汽车站，听说出了三号门往左看到站牌，907真的在那里上车吗？',
+    '从合成车站出发，听说三号门往左有站牌，907在那里上车吗？',
+    '三号门外向左到站牌等907，今天临时换站，真的在那里上车吗？',
+    '从恩平站回学校，907在三号门站牌那里上车吗？',
+    '我在车站右边看见一个站牌，907在那里上车吗？',
+  ]) {
+    assert.doesNotMatch(ask(q, when).text, /右手边|三角形|让.*字牌/, q)
+  }
+})
+
+test('核实路牌按所问线路读当期原文，异地同线不能沿用', () => {
+  const bus = route('sign-check', 615, '四号门旁的合成绿亭')
+  const q = '出了四号门往右见到路牌，615路真的在那边上车吗？'
+  const read = () => createCampusTurnAnswerer([bus])(q, when)
+  assertSource(read(), bus.id)
+  assert.match(read().text, /四号门旁的合成绿亭/)
+  bus.content.sections[0].text = '请到五号门对面的合成白塔候车。'
+  const changed = read()
+  assert.doesNotMatch(changed.text, /合成绿亭|合成白塔|三号门/)
+  assert.match(changed.text, /没有确认|无法确认/)
+})
+
+test('去车站接人后“从站里回校”承接这一站，末班不承诺在校门准点到站', () => {
+  const shop = '我在学校，去昌大昌买东西，907该看车头写的哪个方向？'
+  const mall = previous(shop, ask(shop, when))
+  const go = '改主意了，还是从学校走，先去恩平站接人。要坐几站？'
+  const out = previous(go, ask(go, when, mall))
+  const q = '接上了。我们从站里一起回学校，上哪边的车，在哪下？'
+  const back = ask(q, when, out)
+  assert.ok(isCampusQuestion(q, out))
+  assertSource(back, realBusId)
+  assert.match(back.text, /学校东门站下车.*从恩平高铁站.*往西门车站方向/)
+  assert.doesNotMatch(back.text, /三号门|高铁站方向|望江府|坐[14]站/)
+  assert.deepEqual(back.tripContext, { ...out.tripContext, returning: true })
+  const arrival = ask('往西门那边写着末班十点，那十点整肯定到南粤学院东门吗？', when, previous(q, back))
+  assertSource(arrival, realBusId)
+  assert.match(arrival.text, /末班.{0,12}不能.{0,20}到.{0,12}候车点/)
+  assert.match(arrival.text, /掌上公交/)
+  assert.doesNotMatch(arrival.text, /22:00|三号门/)
+  for (const context of [undefined, mall, previous(q, back)])
+    assert.doesNotMatch(ask(q, when, context).text, /西门车站方向|东门站下车/)
+  for (const other of ['我到合成北站了，从站里回学校在哪下？', '接上了，从站里一起回学校，坐999路在哪下？', '我们从合成东站一起回学校，在哪下？'])
+    assert.doesNotMatch(ask(other, when, out).text, /西门车站方向|东门站下车/, other)
+})
+
+test('车站代指保留原线路，回校方向按当前资料查，出口与站数另核实', () => {
+  const bus = route('pickup-return', 629, '合成青亭')
+  const home = { title: '怎样返校', text: '在学院北门站下车。从合成北站出发时，选择往合成黄桥方向的车。' }
+  bus.content.sections.push({ title: '去合成北站', text: '乘629路，选择合成北站方向，坐7站。' }, home)
+  const start = '从学校坐629路去合成北站接同学，要坐几站？'
+  const out = previous(start, createCampusTurnAnswerer([bus])(start, when))
+  const query = '从车站里面一起回校要坐几个站？'
+  const read = rows => createCampusTurnAnswerer(rows)(query, when, out)
+  const another = route('other-pickup', 628, '合成金亭')
+  another.content.sections.push(bus.content.sections[2], { title: '返校', text: '在学院南门站下车，选择合成蓝桥方向。' })
+  const reply = read([bus, another])
+  assertSource(reply, bus.id)
+  assert.match(reply.text, /没有写明返程站数[\s\S]*北门站下车.*合成黄桥方向/)
+  assert.doesNotMatch(reply.text, /坐7站|蓝桥/)
+  const gate = createCampusTurnAnswerer([bus])('从站里一起回学校，在哪个出口等车？', when, out)
+  assert.match(gate.text, /没有写明.*出口/)
+  home.text = '在学院西门站下车。从合成北站出发时，选择往合成红桥方向的车。'
+  assert.match(read([bus]).text, /西门站下车.*合成红桥方向/)
+  assert.doesNotMatch(read([another]).text, /北门站下车|南门站下车|红桥|蓝桥|黄桥/)
+})
