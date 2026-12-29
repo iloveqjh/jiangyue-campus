@@ -50,7 +50,8 @@ function weekShift(q: string) {
 function asksMakeupDate(q: string) {
   if (/[按照](?:哪一?天|几号|(?:哪个)?(?:周|星期|礼拜)几)补课/.test(q))
     return false
-  return /课/.test(q) && /挪到|调到|补到|改到|换到|提前到|(?:什么时候|啥时候|何时|哪一?天|几号|(?:周|星期|礼拜)几)[再才要]?补(?:[课上回]|[呢呀啊吗?。!]*$)/.test(q)
+  const moved = /[改换]到了?(?:哪一?[天日周]|几[号月]|什么时候|啥时候|何时|[上下这本]?(?:周|星期|礼拜)|[昨今明后前]天|\d)/.test(q)
+  return /课/.test(q) && (moved || /挪到|调到|补到|提前到|(?:什么时候|啥时候|何时|哪一?天|几号|(?:周|星期|礼拜)几)[再才要]?补(?:[课上回]|[呢呀啊吗?。!]*$)/.test(q))
 }
 
 // Only a question about which day's timetable applies can bypass a record lookup.

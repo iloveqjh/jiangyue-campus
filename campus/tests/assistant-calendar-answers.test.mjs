@@ -549,3 +549,12 @@ test('跨月调休仅在提到紧邻假期的返校日时核对补课，保留�
   for (const other of ['9月8号补哪天的课', '2027年10月8日补课吗', '10月8号的课挪到哪天补', '10月8号周六补哪天课', '8号图书馆开门吗'])
     assert.deepEqual(ask(other, clock, prior).sources, [], other)
 })
+
+test('改换课程不追问补课日期，换到哪天上课仍能反查', () => {
+  const first = '高数有考前突击视频吗'
+  const prior = followUpContext(first, ask(first, clock))
+  for (const q of ['换到会计原理也有类似的课吗？', '改到微积分有什么课能学'])
+    assert.doesNotMatch(ask(q, clock, prior).text, /原来那节课|补课日/, q)
+  assert.match(ask('九月二十九日的课改到什么时候上？', clock).text, /10月24日.*09-29/)
+  assert.match(ask('这周原来的课换到哪天上？', clock).text, /几月几号/)
+})
