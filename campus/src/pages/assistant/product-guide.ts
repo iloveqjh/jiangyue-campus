@@ -68,6 +68,7 @@ export function unrelatedToLocalGuide(q: string) {
     || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
     || /微信[首主]页/.test(q) || (/失物|[找领]回/.test(q) && /银行|挂失|补办/.test(q) && !/帖|发布/.test(q))
     || /招领处|失物处/.test(q)
+    || (/微信|微博|抖音|公众号|小红书/.test(q) && /星标|点.{0,3}星|收藏的帖/.test(q))
     || (/回收站/.test(q) && /微信|微博|抖音|相册|电脑|[室舍]友|同学的|他人|别人|[他她]的/.test(q))
     || /(?:[室舍]友|同学|朋友|别人|他人|[他她])的收藏/.test(q)
     || (/资料|材料/.test(q) && /身份证|个人信息|论文|作业|申请资料/.test(q) && /反馈|纠错|报错|有[错误]/.test(q))
@@ -461,6 +462,8 @@ const articleSteps = {
   lost: [communityTopic, /(?:我|自己).{0,6}(?:丢了|不见了)$|(?:自己|我)[掉丢](?:了|的).{0,14}(?:类型|选哪)/, '我在寻找'],
   pickedUp: [communityTopic, /(?:自己|我)[捡拾](?:到|了).{0,14}(?:类型|选哪)/, '我捡到了'],
   found: [communityTopic, /(?:找到了|找回了|归还了).{0,8}(?:结|关|标记|状态)/, '标记已找回'],
+  unavailablePost: ['my-favorites', /(?:内容|帖子?|收藏).{0,5}(?:不可访问|访问不了|无法访问)/, '不可访问'],
+  favoriteDevice: ['my-favorites', [/(?:换|新).{0,3}(?:手机|设备)/, /收藏|星星|星标/], '收藏保存在本机', '共享社区需'],
   unstar: ['my-favorites', /取消.*(?:帖|发帖人).{0,10}(?:删|没了|还在)/, '不删原帖'],
   keepPrivate: [privateTopic, stayPrivate, '打开原帖', '待选同学', '本机试用'],
   visibility: [privateTopic, publicReplyChange, '清空'],
@@ -484,6 +487,7 @@ function articleStep(kind: string): kind is keyof typeof articleSteps {
 // layout over to a course, an availability vote to registration, or a task
 // application to a student service.
 const differentSubject = new Map([
+  ['my-favorites', /消息|聊天|好友|联系人|门店|评分|同学的|别人|[室舍]友|微信|课程|日程|资料|微博|抖音/],
   ['home-layout', /课程|课表|日程|推送|论文|文档/],
   [agendaTopic, /课表|调课|教室|考试|预约|预订|报名|退订/],
   [occurrenceTopic, /日程|活动|预约|考试|报名|事项|开会/],
@@ -499,7 +503,8 @@ const differentSubject = new Map([
 // Short steps inherit their subject from the current article. A new task goes back to the normal answerer.
 export function productFollowUpKind(question: string, context?: ProductContext): FollowUpKind | undefined {
   const q = question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!.。！]+$/u, '').replace(/^(?:那么?|所以)[，,]?/u, '').replace(/干嘛$/, '做什么').replace(/[呢呀啊吗嘛]$/u, '')
-  if (mixed.test(q) || /还有个?问题|还想查|换个|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信(?!号)|公众号|打印店/.test(q) || keepsAccountOrInboxLocal(q))
+  const scope = context?.topicId === 'my-favorites' ? q.replace(/((?:换[台部个]?|新)(?:手机|设备))(?:重新)?登录/, '$1') : q
+  if (mixed.test(q) || /还有个?问题|还想查|换个|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信(?!号)|公众号|打印店/.test(scope) || keepsAccountOrInboxLocal(q))
     return
   if (context && differentSubject.get(context.topicId)?.test(q))
     return

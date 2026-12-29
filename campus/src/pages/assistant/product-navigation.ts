@@ -320,6 +320,19 @@ function communityGuide(q: string) {
     const topic = article('community-access', '本机社区身份可用', '无需开通')
     return topic && { ...topic, title: '数据与隐私 · 核对社区身份' }
   }
+  if (/草稿已保存在本机/.test(q) && /同学|别人|公开|发出|发布|看到|可见/.test(q)
+    && !/反馈|投稿|资料|申请|微信|[他她]的|别人[的说]/.test(q)) {
+    return article('publishing-messages', '草稿已保存在本机', '只在当前设备可见', '发布到校园')
+  }
+  if (/帖/.test(q) && !otherPerson.test(q) && !/微信|评论|回复|[帮替代]我/.test(q)) {
+    if (/我(?:自己)?(?:以前|之前|刚才|刚刚|原来|曾经)?(?:写完)?(?:发(?:出去|[过布的])|写过)/.test(q) && navigation.test(q)) {
+      const topic = article('publishing-messages', '我的发布')
+      const profile = article('my-favorites')
+      return topic && profile && { ...topic, title: '我的 · 我的发布', route: profile.route }
+    }
+    if (/点[了过]?星|星标/.test(q) && (navigation.test(q) || /翻[出回]|找[出回]/.test(q)))
+      return article('my-favorites', '我的收藏', '星形')
+  }
   if (/我的收藏|收藏[里的夹]/.test(q) && /不可访问|没法访问|无法访问|访问不了/.test(q) && !otherPerson.test(q))
     return article('my-favorites', '我的收藏', '不可访问')
   if (/回收站/.test(q) && /帖/.test(q) && /恢复|还原|[救找取]回|捞回/.test(q)) {
