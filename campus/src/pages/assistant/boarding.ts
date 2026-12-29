@@ -24,7 +24,7 @@ const compareTrip = /同一个?方向|方向(?:也?一样|相同|相反)/
 const campusDestination = /(?:来校|[来去回到往](?:我们?|咱们?)?的?(?:学校|校区|校园))(?=$|[，,。？?呀啊呢吗能咋要坐搭乘往哪该我]|怎么|在哪|方向|可以|[东西南北]门|宿舍|的?[a-z]?\d)/
 const stopAnnouncement = /(?:语音|自动|车上|司机|喇叭).{0,5}报站|报站.{0,4}[吗么呢]/
 const alternate = /另一个?方向|反方向/
-const sameDirection = /这(?:一?个|边)?方向|这边的方向/
+const sameDirection = /同方向|这(?:一?个|边)?方向|这边的方向/
 const gateName = /[一二三四五六七八九十\d]+号门|[东西南北]门(?!车站)/
 const nearestStop = /最近的?(?:公交|巴士|乘车)?站|附近(?:有|的)?(?:哪个|哪一)?(?:公交站|站台)/
 const mapStop = /站(?:点|牌)?全名.{0,4}[搜查询填]|(?:地图|导航|掌上公交).*(?:站名|[搜查填输])|(?:站牌|下车的?那?站).*全名|(?:站名|站点名称|公交站全名).*(?:怎么[写填搜]|叫什么|写什么|填什么)/
@@ -41,9 +41,10 @@ const campusGate = /^(?:(?:学校|校园)?[东西南北]门|[一二三四五六�
 const rejectedDestination = /不是?去[^，,。？！?]{1,24}[，,](?=[是我想要改换成]{0,4}去)/
 const changedDestination = /(?:说错了?|不对|改口)[，,]?[是我想要改换成]{0,4}去|改去|换成去|去的是/
 const connectionDeadline = /到(?:学校|校门|[东西南北]门).{0,16}前.{0,6}到([^，,。？！?]{1,15}站)/
+const movedStop = /修路|施工|[移改换]站|改停|临时.{0,6}(?:[移搬换]|别的门)/
 const departureImage = /截图.*(?:发车|固定班次)|发车.*截图/
 export function asksTransitQuestion(q: string) {
-  return connectionDeadline.test(q) || (/公交|\d+路/.test(q) && departureImage.test(q))
+  return connectionDeadline.test(q) || (/公交|\d+路/.test(q) && (departureImage.test(q) || movedStop.test(q) || (mapStop.test(q) && /啥|全名/.test(q))))
 }
 
 const walkingDistance = /^(?:下了?车|下车后|然后|[那还要得再]|大概|步行|走路|走)+(?:多远|多久|几分钟|多长时间|几米|多少米|好久|远不远)[呢啊吗呀不]*$/
@@ -113,7 +114,7 @@ function destination(value: string) {
     return ''
   // “去等这趟车” asks for the boarding point without introducing another place.
   const action = clause.replace(vehicleReference, '')
-  if (/^(?:等(?:公交车?|巴士|车)?|[候乘搭坐上]车)[呀啊呢吧吗么]*$/.test(action))
+  if (/^[这那]个方向/.test(action) || /^(?:等(?:公交车?|巴士|车)?|[候乘搭坐上]车)[呀啊呢吧吗么]*$/.test(action))
     return ''
   const boardingNoun = /的?(?:公交车?|巴士|接驳车|校车|[乘上]车点|候车(?:点|地点|位置)|等车点|站牌)|的车|的话/
   const boardingRoute = /(?:的|[搭坐乘]坐?)[a-z]?\d{1,5}[a-z]?(?:路|号线|线)?(?=$|[去往从在用要得]|哪[里儿个])|的?[a-z]?\d{1,5}[a-z]?(?:路(?!线)|号线)/i
@@ -216,6 +217,8 @@ export function busArrivalText(route: Service, catching = false) {
 
 // A fare or a route name does not establish additional conditions of carriage.
 function rideCondition(q: string) {
+  if (movedStop.test(q))
+    return '临时改站安排'
   if (/半价|打折|优惠|几折|学生票|免费/.test(q))
     return /换乘|转乘/.test(q) ? '换乘优惠' : '优惠政策'
   if (/按站|计费|统一价|全程统一|分段/.test(q))
@@ -398,6 +401,9 @@ function studentExcerpt(question: string, boarding: string, direction?: string) 
     const distinction = lines.find(s => warning.test(s))
     if (distinction)
       excerpts.push(distinction)
+    const same = lines.find(s => /方向都在/.test(s))
+    if (same && /过马路|对面/.test(question))
+      excerpts.push(same)
   }
   return excerpts.join('\n')
 }
@@ -452,6 +458,8 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   const walkFrom = /从(?:我的?)?(宿舍|(?:快递)?驿站)(?=[去到走往]|出发|如何|怎么)/.exec(q)?.[1]
   const sharedStop = /同一个?(?:地点|站|位置|地方)|(?:一起|一块儿?)(?:候车|上车|等车?)/.test(q)
   const toTrain = sharedStop && /(?:我想?|我要|我得)去?赶(?:动车|高铁)/.test(q)
+  const pair = sharedStop && !toTrain && /去(?:商场|超市)(?=[和的我他她，,。?!]|$)/.test(q) && /去高铁站?(?=[和的我他她，,。?!]|$)/.test(q)
+  const campusStop = /学校|校门|号门/.test(q) && ((/公交/.test(q) && (lookupName || /标志|哪只手/.test(q))) || (walkFrom && /号门[等坐搭]/.test(q)))
   const shopping = /去逛超市/.test(q) && !/不去|改去|换成去/.test(q) && (!!lastRoute || /公交|车头|坐\d+/.test(q))
   const stationCount = /按站数|只问站数|只说几站/.test(q)
   const afterTransfer = /(?:到|抵达)([^，,。？！?]{1,12}站)[，,](?:到站|下车|出来)/.exec(q)?.[1]
@@ -499,13 +507,13 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   const walk = footLeg || /下(?:车|了).{0,15}走|步行/.test(q)
   const walkingTo = walk && /(?:到|往)([^，,。？！?]{2,14}?)(?:还?得|还?要|[走步]|多远)/.exec(q)?.[1]
   const toward = toTrain ? '高铁站' : shopping ? '商场' : destination(fare ? q.replace(/[搭乘坐]\d+路?到/, '要到') : q)
-  const place = deadline || leg?.[1] || mappedTo || (incoming || tracking || schedule || duration || paying || condition || (walkFrom && /到上车点|去[坐搭乘等]|等车的地方/.test(q)) ? '' : doorway || directStop || walkingTo || toward)
+  const place = deadline || leg?.[1] || mappedTo || (incoming || pair || campusStop || tracking || schedule || duration || paying || condition || (walkFrom && /到上车点|去[坐搭乘等]|等车的地方/.test(q)) ? '' : doorway || directStop || walkingTo || toward)
   const stops = /经停|先经过|途经|经不经过/.test(q)
   const correction = lastRoute && place && change
   const journey = correction || ((place || line) && (walkFrom || compareTrip.test(q) || rideDirection.test(q) || /怎么去|怎么[坐搭乘](?:公交|车)|坐几站|坐哪路|(?:[东西南北]门|号门).{0,4}[上有等]|车牌|站牌全名|哪块牌|牌子等|牌(?:底下|旁|下)|(?:地方|位置|原地|那[里儿边])等|宿舍|左手|右手|起点|始发|换乘/.test(q) || (boardingSide.test(q) && /等|排队|上车/.test(q)) || display || uncertainOrigin || directStop || sharedStop || stops))
   const returnJourney = incoming && (!!line || !!origin || rideDirection.test(q) || /怎么[坐搭走]|在哪.*下|上车|下车|哪路|站台|车站|几号出口|高铁站/.test(q))
   const walking = walkToStop.test(q)
-  const tripDetail = deadline || image || leg || tracking || screenshot || condition || (walk && (line || followup)) || numberedArrival || fare || schedule || interval || paying || connection || duration || lookupName
+  const tripDetail = campusStop || pair || deadline || image || leg || tracking || screenshot || condition || (walk && (line || followup)) || numberedArrival || fare || schedule || interval || paying || connection || duration || lookupName
   const asksRoute = numberedDeparture || walking || asksBoardingPlace(q) || followup || journey || returnJourney || (origin && /上车|候车|等车/.test(q)) || /[坐搭]车出门/.test(q)
   if (!tripDetail && (!asksRoute || (!stationCount && /多久|几分钟|车费|票价|收费/.test(q))))
     return
@@ -534,7 +542,8 @@ export function boardingAnswer(question: string, published: readonly CampusMater
     // without a destination or route needs a clarification even in a tiny directory.
     const continuesTrip = /^(?:请问|那么?|我们?|应该|到底|可以|[要是从在到上该呀啊呢吗吧？?。！!]|哪个站|哪一站|哪[儿里边]?|等车?|公交车?|候车|乘车|上车)+$/u.test(q)
     const incomingRoutes = incoming && origin && !fromCampus ? candidates.filter(row => matchesPlace(row, origin) || matchingRailHeadings(row, origin).length === 1) : []
-    if (!image || (lastRoute && !/公交/.test(q)))
+    const schoolQuery = campusStop && !named.length
+    if (!schoolQuery && (!image || (lastRoute && !/公交/.test(q))))
       candidates = incomingRoutes.length ? incomingRoutes : named.length ? named : candidates.filter(row => row.id === lastRoute?.id && (continuesTrip || followup || image))
     if (!candidates.length)
       return { text: '你要去哪儿，或打算坐哪条线路？我可以按目的地或线路帮你找候车点。', sources: [] }
@@ -544,7 +553,7 @@ export function boardingAnswer(question: string, published: readonly CampusMater
         if (row.kind !== 'affair' || row.content.verificationStatus !== 'verified' || !['open', 'long-term'].includes(affairTimeStatus(row.content, now)))
           return false
         const subject = normalizeSearchText([row.content.title, ...(row.content.aliases ?? [])].join(' ').normalize('NFKC'))
-        if (!/候车|乘车点|上车点|上车地点/.test([subject, row.content.originalText, row.content.summary].join(' ')))
+        if (!/候车|乘车点|上车点|上车地点|改站|改停/.test([subject, row.content.originalText, row.content.summary].join(' ')))
           return false
         if (place && !candidates.length && destination(normalizeSearchText(row.content.title)) !== place
           && !(row.content.aliases ?? []).some(alias => normalizeSearchText(alias) === place)) {
@@ -723,6 +732,11 @@ export function boardingAnswer(question: string, published: readonly CampusMater
     return { text: '这份线路资料没有确认从你说的出发地可以在哪里上车，请核对原资料或补充站点。', sources }
   if (sharedStop) {
     const sameLocation = boarding.boarding.text.split('\n').find(s => /方向都在|同一.*候车/.test(s))
+    if (pair && sameLocation) {
+      const signs = ['商场', '高铁站'].map(destination => tripDirections(route, { ...tripContext, destination })[0]?.match(/选择“([^”]+方向)”/)?.[1])
+      if (signs[0] && signs[1] && signs[0] !== signs[1])
+        return { text: `${sameLocation}\n去商场乘${signs[0]}的车，去高铁站乘${signs[1]}的车。`, sources, tripContext }
+    }
     const direction = toTrain && railHeadings.length === 1 ? boarding.direction?.text : undefined
     const location = sameLocation && direction ? sameLocation : boarding.boarding.text
     return { text: [sameLocation ? location : '原文没有确认两个方向是否在同一地点候车。', direction].filter(Boolean).join('\n'), sources, tripContext }

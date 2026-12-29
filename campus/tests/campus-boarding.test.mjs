@@ -822,6 +822,10 @@ test('有效期内的候车变更通知先于常规地点，待核实的线路�
   assert.match(result.text, /现行通知/)
   assert.doesNotMatch(result.text, /常规北门黄亭/)
   const otherLine = { ...notice, content: { ...notice.content, title: '613路合成展览馆候车点临时调整' } }
+  const relocation = { ...notice, content: { ...notice.content, title: '613路临时改站', originalText: '临时改停在广场。' } }
+  const moved = createCampusTurnAnswerer([shuttle, relocation])('613路今天施工换站了吗？', when)
+  assert.equal(moved.sources[0].sourceId, notice.id)
+  assert.match(moved.text, /现行通知/)
   const noMatch = createCampusTurnAnswerer([shuttle, otherLine])('999路去合成展览馆在什么地方上车？', when)
   assert.deepEqual(noMatch.sources, [])
   const differsInBody = { ...notice, content: { ...notice.content, originalText: '725路施工期间，请在专用广场候车。' } }
@@ -1553,4 +1557,48 @@ test('追问线路时段排除否认的到站含义，再追问校门到站时�
       assert.doesNotMatch(reply.text, /\d{2}:\d{2}/)
     }
   }
+})
+
+test('学校站全名按查车原文回答，在校内去候车点时给实际地标', () => {
+  for (const q of ['掌上公交查学校东门的站名要输入啥？', '掌上公交里恩平这边学校站应该搜啥全名？']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    const answer = ask(q, when)
+    assertSource(answer, realBusId)
+    assert.match(answer.text, /恩平907.*南粤学院东门/)
+  }
+  const sign = ask('校门外等公交看哪个标志，出门哪只手？', when)
+  assertBoarding(sign)
+  assert.match(sign.text, /三角形/)
+  for (const q of ['从快递驿站走去三号门等公交，往哪边走？', '从宿舍去三号门坐车，过了驿站往哪边拐？']) {
+    const answer = ask(q, when)
+    assertBoarding(answer)
+    assert.match(answer.text, /驿站.*往右.*三号门/)
+  }
+  assert.doesNotMatch(ask('合成西校区校门外等公交看哪个标志？', when).text, /让.*字牌/)
+  assert.doesNotMatch(ask('从宿舍去六号门坐公交往哪边走？', when).text, /右手边.*让/)
+})
+
+test('两种去向同一候车点，辨认车头时分开，并保留过马路的不确定性', () => {
+  const q = '我和室友在三号门一起等907路，我去高铁站她去商场，能上同一辆吗？'
+  const pair = ask(q, when)
+  assertSource(pair, realBusId)
+  assert.match(pair.text, /方向都在这里候车/)
+  assert.match(pair.text, /商场|超市/)
+  assert.match(pair.text, /西门车站.*方向/)
+  assert.match(pair.text, /高铁站方向/)
+  const shop = '改去昌大昌坐几站？'
+  const cross = ask('去这个方向还得到马路对面等吗？', when, previous(shop, ask(shop, when)))
+  assertBoarding(cross)
+  assert.match(cross.text, /方向都在这里候车/)
+  assert.match(cross.text, /没有说明是否需要过马路/)
+  assert.doesNotMatch(ask('我去商场北区她去高铁站，一起等907路上车吗？', when).text, /西门车站.*方向/)
+})
+
+test('临时换站的传言不能用日常候车点代答', () => {
+  const q = '907路今天施工换站了吗？'
+  assert.equal(isCampusQuestion(q), true)
+  const result = ask(q, when)
+  assertSource(result, realBusId)
+  assert.match(result.text, /没有.*改站|不能确认.*改站/)
+  assert.doesNotMatch(result.text, /三号门|让.*字牌/)
 })
