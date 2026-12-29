@@ -478,6 +478,10 @@ export function lostStatus(pickedUp?: boolean, implicit = false) {
   return { ...topic, title: '校园 · 失物帖状态', body: `${lead}${body}共享版状态公开，本机试用同学看不到。` }
 }
 
+export function postRecovery(q: string) {
+  return /回收站/.test(q) && /帖/.test(q) && /恢复|还原|[救找取]回|捞回/.test(q)
+}
+
 function communityGuide(q: string) {
   const lost = lostPostGuide(q)
   if (lost)
@@ -555,10 +559,19 @@ function communityGuide(q: string) {
   }
   if (/我的收藏|收藏[里的夹]/.test(q) && /不可访问|没法访问|无法访问|访问不了/.test(q) && !otherPerson.test(q))
     return article('my-favorites', '我的收藏', '不可访问')
-  if (/回收站/.test(q) && /帖/.test(q) && /恢复|还原|[救找取]回|捞回/.test(q)) {
+  if (postRecovery(q)) {
     const topic = article('publishing-messages', '我的回收站')
     const profile = article('my-favorites')
-    return topic && profile && { ...topic, title: '我的 · 恢复帖子', route: profile.route }
+    if (!topic || !profile)
+      return
+    let body = topic.body
+    if (/永久删除/.test(q) && !/之前|还没|尚未|没[有点]|不想/.test(q))
+      body = '确认永久删除后，帖子和关联评论都无法恢复。'
+    else if (/处置状态不允许恢复/.test(q))
+      body = '如果页面提示当前处置状态不允许恢复，这条帖子暂时无法还原。'
+    else if (/已过恢复期限|已过期|过期了/.test(q) && !/还没|未过|没过|快|即将|明天|后天/.test(q))
+      body = '若已过恢复期限，原帖就不能恢复了。永久删除也无法还原。'
+    return { ...topic, body, title: body === topic.body ? '我的 · 恢复帖子' : '我的 · 回收站', route: profile.route }
   }
   if (/收藏/.test(q) && /帖/.test(q) && /取消|移除|[拿去移撤]掉|移出/.test(q)
     && /我的收藏|我收藏|取消收藏|收藏夹/.test(q) && !/微信|[替帮代]我/.test(q)) {

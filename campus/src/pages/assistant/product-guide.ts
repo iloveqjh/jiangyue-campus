@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep, weekHint } from './product-navigation'
+import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, postRecovery, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep, weekHint } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -84,7 +84,8 @@ export function unrelatedToLocalGuide(q: string) {
     || (/申请材料/.test(q) && !/事务|通知|页面|清单/.test(q) && /提交|收到|交给|交到/.test(q))
     || mixed.test(appFeedback.test(q) ? q.replace(/^另外,?/, '') : q) || (/投稿/.test(q) && outsideProposal.test(q))
     || /(?:微信|微博|抖音).{0,6}(?:意见反馈|私密回复|投稿)|(?:朋友|室友|同学|他人|别人).{0,6}收藏的帖|材料.{0,9}(?:盖|通过审核)|(?:查一下|删除).*意见反馈/.test(q)
-    || /(?:帖子?|回复|评论)(?!通知).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学|[室舍]友|同桌|朋友|[他她])的(?:寻物|招领|失物帖)|(?:作业|道题|习题|课后题)的?答案/.test(q)
+    || (!postRecovery(q) && /(?:帖子?|回复|评论)(?!通知).{0,8}删除|已删[除了]?的?帖/.test(q))
+    || /(?:他人|别人|同学|[室舍]友|同桌|朋友|[他她])的(?:寻物|招领|失物帖)|(?:作业|道题|习题|课后题)的?答案/.test(q)
 }
 
 // Only route a request to check the next lesson. An edit or an errand between

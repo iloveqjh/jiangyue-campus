@@ -239,6 +239,24 @@ test('外部通知、他人的评价与无关申请不提供本人操作', () =>
   }
 })
 
+test('过期、处置中和永久删除不能套用刚移入回收站的恢复步骤', () => {
+  for (const [q, status] of [
+    ['我发的帖子进回收站后显示已过恢复期限，还能救回来不？', /已过恢复期限.*不能恢复/],
+    ['校园墙回收站里的帖子过期了，是不是点不了恢复了？', /已过恢复期限.*不能恢复/],
+    ['我那条回收站里的帖子写着当前处置状态不允许恢复，这时能恢复吗？', /处置.*不允许恢复/],
+    ['回收站的帖子永久删除了，有办法还原吗？', /永久删除.*无法恢复/],
+  ]) {
+    const [reply] = ask(q)
+    assert.match(reply.text, status, q)
+    assert.doesNotMatch(reply.text, /可立即恢复|点「恢复」|我的收藏/, q)
+    assert.equal(reply.product?.topicId, 'publishing-messages', q)
+    assert.ok(isCampusQuestion(q))
+  }
+  for (const q of ['回收站里的帖子还没过期，怎么恢复', '我的回收站里帖子明天过期了，现在怎么还原？', '回收站帖子永久删除之前怎么恢复？'])
+    assert.match(ask(q)[0].text, /期限内点「恢复」/, q)
+  assert.doesNotMatch(ask('微信里回收站那个帖子过期了怎么恢复')[0].text, /我的回收站|已过恢复期限/)
+})
+
 test('刚发的帖子进了回收站，优先指向恢复操作，同时保留普通找帖路径', () => {
   for (const q of ['我发的帖子刚扔回收站了，想恢复怎么弄', '我刚刚发布的校园帖放进回收站了，在哪找回来？']) {
     assert.equal(isCampusQuestion(q), true, q)
