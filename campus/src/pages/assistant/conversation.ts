@@ -37,7 +37,7 @@ export function followUpContext(question: string, answer: CampusAnswer, guide?: 
   if (product)
     return { question, sourceIds: [], productContext: { topicId: product.topicId, revision: product.revision, lastFollowUp: product.lastFollowUp } }
   if (answer.sources.length || answer.serviceContext || answer.campusContext || clarified)
-    return { question, sourceIds: answer.sources.map(source => source.sourceId), tripContext: answer.tripContext, campusContext: answer.campusContext, serviceContext: answer.serviceContext }
+    return { question, sourceIds: answer.sources.map(source => source.sourceId), resourceId: answer.sources.length === 1 ? answer.sources[0]?.resourceId : undefined, tripContext: answer.tripContext, campusContext: answer.campusContext, serviceContext: answer.serviceContext }
 }
 
 export const useAssistantConversation = defineStore('assistant-conversation', () => {

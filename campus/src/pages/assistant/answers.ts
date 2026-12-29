@@ -567,7 +567,7 @@ export function createCampusAnswerer(directory: readonly CampusMaterial[], acade
   const published = directory.filter(row => row.state === 'published')
   const answer = createDirectoryAnswerer(published, groups, stableResourceLinks, resourcesUnavailable)
   const scopes = createCampusScopes(published)
-  return (question: string, now = new Date(), previousSourceId?: string, previousQuestion?: string, previousTrip?: TripContext, previousCampus?: CampusContext, previousService?: ServiceContext): CampusAnswer => {
+  return (question: string, now = new Date(), previousSourceId?: string, previousQuestion?: string, previousTrip?: TripContext, previousCampus?: CampusContext, previousService?: ServiceContext, previousResourceId?: string): CampusAnswer => {
     const q = normalizeSearchText(question)
     if (!q)
       return { text: '', sources: [] }
@@ -586,7 +586,7 @@ export function createCampusAnswerer(directory: readonly CampusMaterial[], acade
     const calendar = answerCalendarQuestion(q, now, previousSourceId)
     if (calendar)
       return calendar
-    const learningAnswer = answerCourseResourceQuestion(question, groups, stableResourceLinks)
+    const learningAnswer = answerCourseResourceQuestion(question, groups, stableResourceLinks, previousSourceId, previousQuestion, previousResourceId)
     if (learningAnswer)
       return learningAnswer
     const namedResource = stableResourceLinks && namedLearningResources(q, groups).length > 0

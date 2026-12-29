@@ -9,7 +9,17 @@ export function courseResourceTopics(query: string) {
 }
 
 export function isCourseResourceQuery(query: string) {
-  return /学习资源|学习资料|课程资料|课程资源|复习资料|网课|教材|课件|题库|辅导课|公开课|练习题|考前突击课|期末速成课|c\+\+|python/i.test(query)
+  if (/学习资源|学习资料|课程资料|课程资源|复习资料|网课|教材|课件|题库|辅导课|公开课|练习题|考前突击课|期末速成课|c\+\+|python/i.test(query))
+    return true
+  // In conversational requests the subject can be a course or a presenter.
+  // A generic video, event or beginner question should not fetch the catalog.
+  if (!/课本|笔记|讲义|真题|精听|听力|阅读|视频|备考|复习|速成|冲刺|零基础|入门|完整讲解|搜索词|一个钟|[一二三四五六七八九十\d]小时/.test(query)
+    || /报名|准考证|截止|监控|会议|开会|发视频|上传/.test(query)) {
+    return false
+  }
+  const q = query.toLowerCase()
+  return COURSE_RESOURCE_GROUPS.some(group => [group.canonicalName, ...group.aliases, ...group.resources.map(item => item.source)]
+    .some(name => name && name.length >= 2 && q.includes(name.toLowerCase())))
 }
 
 export function isPublicCourseResource(item: CourseResource) {

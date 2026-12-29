@@ -203,7 +203,7 @@ function resetAnswer() {
 function followUpContext(): PreviousQuestion | undefined {
   const sources = answer.value.sources
   if (submitted.value && !answer.value.product && (sources.length || answer.value.serviceContext || answer.value.campusContext))
-    return { question: submitted.value, sourceIds: sources.map(source => source.sourceId), tripContext: answer.value.tripContext, campusContext: answer.value.campusContext, serviceContext: answer.value.serviceContext }
+    return { question: submitted.value, sourceIds: sources.map(source => source.sourceId), resourceId: sources.length === 1 ? sources[0]?.resourceId : undefined, tripContext: answer.value.tripContext, campusContext: answer.value.campusContext, serviceContext: answer.value.serviceContext }
 }
 function open(result: SearchResult) {
   const target = searchResultDestination(result)

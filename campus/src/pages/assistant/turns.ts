@@ -12,7 +12,7 @@ import { createCampusAnswerer } from './answers'
 import { localCampusChoice } from './campus-scope'
 import { productFollowUpAnswer, productFollowUpKind } from './product-guide'
 
-export interface PreviousQuestion { question: string, sourceIds: string[], tripContext?: TripContext, campusContext?: CampusContext, serviceContext?: ServiceContext, productContext?: ProductContext, academicKind?: AcademicKind }
+export interface PreviousQuestion { question: string, sourceIds: string[], resourceId?: string, tripContext?: TripContext, campusContext?: CampusContext, serviceContext?: ServiceContext, productContext?: ProductContext, academicKind?: AcademicKind }
 
 // Only an explicit change of person can reuse the category of a private question.
 function academicClauseAudience(part: string): 'self' | 'other' | 'clarify' | undefined {
@@ -56,6 +56,6 @@ export function createCampusTurnAnswerer(directory: CampusMaterial[], access?: A
         return createCampusAnswerer(candidates, access, groups, stableResourceLinks, resourcesUnavailable)(question, now, undefined, previous.question, undefined, previous.campusContext, previous.serviceContext)
       }
     }
-    return answer(question, now, previous?.sourceIds.length === 1 ? previous.sourceIds[0] : undefined, previous?.question, previous?.tripContext, previous?.campusContext, previous?.serviceContext)
+    return answer(question, now, previous?.sourceIds.length === 1 ? previous.sourceIds[0] : undefined, previous?.question, previous?.tripContext, previous?.campusContext, previous?.serviceContext, previous?.resourceId)
   }
 }

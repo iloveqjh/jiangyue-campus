@@ -1,4 +1,5 @@
 import type { PreviousQuestion } from './turns'
+import { isCourseResourceQuery } from '../../utils/course-resources'
 import { tripFollowup } from './boarding'
 import { isCalendarQuestion } from './calendar-answers'
 import { localCampusChoice } from './campus-scope'
@@ -19,6 +20,10 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
     return false
   if (isCalendarQuestion(plain, previous?.sourceIds[0]) && /[几哪吗呢么没]|多久|上不上|说错|要不要/.test(plain))
     return true
+  if ((isCourseResourceQuery(plain) && /[想吗呢么没找换]|帮我|只要|来个|只剩|就剩|有谁/.test(plain))
+    || (previous?.sourceIds.length === 1 && /太长|长一点|短一点|他家|这门课?|换成|换个/.test(plain))) {
+    return true
+  }
   if (questionWords.test(plain) || alternatives.test(plain) || questionEnding.test(plain) || request.test(plain) || asksServiceCapability(query, !!previous))
     return true
   if (/[?？]\s*$/u.test(query) && implicitQuestion.test(plain))
