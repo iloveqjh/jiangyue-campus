@@ -17,6 +17,8 @@ export interface SearchResult {
   snippet: string
   metadata: string[]
   badge?: string
+  /** A specific day within a multi-day calendar source, in YYYY-MM-DD form. */
+  calendarDate?: string
   resourceQuery?: string
   resourceGroupName?: string
   resourceId?: string

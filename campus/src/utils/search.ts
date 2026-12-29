@@ -2,6 +2,7 @@ import type { CourseResourceGroup } from '../types/course-resources'
 import type { CampusMaterial } from '../types/materials'
 import type { SearchResult } from '../types/search'
 import type { StudentAffair, StudentAffairTimeStatus } from '../types/student-affairs'
+import { ACADEMIC_CALENDAR_EVENTS } from '../data/calendar'
 import { COURSE_RESOURCE_GROUPS } from '../data/course-resources'
 import { SERVICE_CATEGORIES } from '../data/services'
 import { AFFAIR_CATEGORIES, AFFAIR_TIME_STATUS_LABELS } from '../data/student-affairs'
@@ -204,8 +205,19 @@ export function searchCampus(materials: readonly CampusMaterial[], input: string
   return createCampusSearch(materials)(input)
 }
 export function searchResultDestination(result: SearchResult): { url: string, isTab?: boolean } | undefined {
-  if (result.type === 'calendar-event')
+  if (result.type === 'calendar-event') {
+    const day = result.calendarDate
+    if (day !== undefined) {
+      const event = ACADEMIC_CALENDAR_EVENTS.find(item => !item.isDemo && item.id === result.sourceId)
+      // Recheck the cited range before switching from an event link to a day link.
+      if (!event?.endDate || typeof day !== 'string' || day < event.startDate || day > event.endDate
+        || !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day) {
+        return
+      }
+      return { url: `/pages/calendar/index?date=${day}` }
+    }
     return { url: `/pages/calendar/index?eventId=${encodeURIComponent(result.sourceId)}` }
+  }
   if (result.type === 'campus-service')
     return { url: `/pages/services/detail?id=${encodeURIComponent(result.sourceId)}` }
   if (result.type === 'student-affair')

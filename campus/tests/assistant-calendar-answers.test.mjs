@@ -51,6 +51,43 @@ test('补课原日期和实际课表方向一致，来源指向补课当天，�
   assert.match(ask('国庆后第一个周六按哪天上课', clock).text, /10月10日.*10-02/)
 })
 
+test('补的是哪天和原课哪天补都能打开实际补课日，原日期与星期由校历提供', async () => {
+  for (const { actualDate, sourceDate } of MAKEUP_SCHEDULES) {
+    for (const question of [`${actualDate}那次补的是哪天的课`, `${sourceDate}的课什么时候补`]) {
+      assert.equal(isCampusQuestion(question), true, question)
+      const result = ask(question, clock)
+      assert.ok(result.text.includes(sourceDate), question)
+      assert.match(result.text, /星期[一二三四五六日]/)
+      assert.deepEqual(await recheckAssistantSource(result.sources[0], () => true), { url: `/pages/calendar/index?eventId=makeup-${actualDate}` })
+    }
+  }
+  for (const q of ['十月二十四号补的周几的课', '10.24是按哪一天的课表？', '9月29号的课改到哪天上？']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    assert.match(ask(q, clock).text, /10月24日.*09-29（星期二）/, q)
+  }
+  const previous = '10月17号学校补课吗'
+  const context = followUpContext(previous, ask(previous, clock))
+  assert.match(ask('那补的是几号的课？', clock, context).text, /10月17日.*09-28/)
+  assert.equal(ask('那星期二补的是哪天的课？', clock, context).sources.length, 0)
+})
+
+test('问补课不能把假期当作补课日，也不替学生选择多个或未核实的日期', () => {
+  for (const q of ['9月29号补的是哪天的课', '10月17号的课程哪天补', '10月17号和24号补哪天的课', '10月25号补的是哪天的课', '明年10月17号按星期几的课表', '27年10月24日补的是哪天的课', '2月30号按哪一天的课表来']) {
+    const result = ask(q, clock)
+    assert.match(result.text, /不能确认|请先/, q)
+    assert.deepEqual(result.sources, [], q)
+  }
+  for (const q of ['10月24号补的是哪天的签到', '9月29日的签到什么时候补', '10月24号的校车什么时候补班', '9月29日的校园卡什么时候补办', '10月24日补的是哪天的课，在哪上']) {
+    assert.ok(!ask(q, clock).sources.some(row => row.type === 'calendar-event'), q)
+  }
+  for (const q of ['我舍友10月24号是按哪一天的课表来？', '10月24号我朋友按哪一天的课表？', '10月24号补的是几号的课表，我想查张三的课表']) {
+    const other = ask(q, clock)
+    assert.match(other.text, /仅限本人/, q)
+    assert.deepEqual(other.sources, [], q)
+  }
+  assert.ok(!ask('查看我的课表，10月24号是按哪一天的课表', clock).sources.length)
+})
+
 test('没有确认的停课、跨学年的问法和个人查询不借校历推断', () => {
   const newYear = '元旦确认放假了吗'
   const result = ask(newYear, clock)
@@ -61,4 +98,277 @@ test('没有确认的停课、跨学年的问法和个人查询不借校历推�
     assert.ok(!ask(q, clock).sources.some(row => row.type === 'calendar-event'), q)
   assert.match(ask('10月17号我室友的课表在哪查', clock).text, /仅限本人/)
   assert.match(ask('从校历怎么去看那天的课表', clock).text, /当天课表/)
+})
+
+test('日常说法仍要分清原课程日与实际上课日，不把校历当作个人记录', () => {
+  for (const q of ['核对考勤，十月二十四日借的是周几的课？', '2026年10月24日借了周一还是周二的课？', '九月二十九放假那天的课挪到几号？']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    const result = ask(q, clock)
+    assert.match(result.text, /10月24日.*09-29（星期二）/, q)
+    assert.equal(result.sources[0].sourceId, 'makeup-2026-10-24')
+  }
+  for (const q of ['10月24号我朋友照几号那张课表？', '10月24号我舍友按几号那份课表？', '10月24号照几号那份课表，还想查李四的课表', '按校历我朋友10月24号照哪天的课表，他那天第几节去教室？']) {
+    assert.match(ask(q, clock).text, /仅限本人/, q)
+    assert.deepEqual(ask(q, clock).sources, [], q)
+  }
+  for (const q of ['按校历我朋友10月24号照哪天的课表？', '10月24号我舍友按学校统一安排，按几号那份课表？']) {
+    const result = ask(q, clock)
+    assert.match(result.text, /10月24日.*09-29（星期二）/, q)
+    assert.match(result.text, /不能确认.*个人/, q)
+    assert.equal(result.sources[0].sourceId, 'makeup-2026-10-24', q)
+  }
+})
+
+test('相邻整周追问锚定上次补课日期，不能推断个人课次、楼栋或临时补课', () => {
+  const start = '十月二十四号校历要补课吗'
+  const context = followUpContext(start, ask(start, clock))
+  for (const [q, expected] of [['往前一周的星期六呢', /10月17日.*09-28/], ['再往后一个礼拜的周六呢', /10月31日.*09-30/]]) {
+    assert.equal(isCampusQuestion(q, context), true, q)
+    const result = ask(q, clock, context)
+    assert.match(result.text, expected, q)
+    const next = followUpContext(q, result)
+    const room = '那你能确定我那天第二大节去教学楼？'
+    assert.equal(isCampusQuestion(room, next), true)
+    const reply = ask(room, clock, next)
+    assert.match(reply.text, /不能确认.*(节次|教室|上课地点)/)
+    assert.equal(reply.academicKind, undefined)
+  }
+  for (const q of ['再往前一周的星期五呢', '上一周图书馆开门吗', '10月24号查我同学课表'])
+    assert.ok(!ask(q, clock, context).sources.some(source => source.type === 'calendar-event'), q)
+})
+
+test('按北京时间重算相对补课日，过零点后不沿用上一轮的今天', () => {
+  const before = new Date('2026-10-16T15:59:55Z')
+  const after = new Date('2026-10-16T16:00:05Z')
+  const q = '明天周六按哪个星期几补课？'
+  const first = ask(q, before)
+  assert.match(first.text, /10月17日.*09-28/)
+  const today = '今天照几号那张课表来？'
+  const second = ask(today, after, followUpContext(q, first))
+  assert.match(second.text, /10月17日.*09-28/)
+  const next = '那明天还要接着补一天吗'
+  const context = followUpContext(today, second)
+  assert.equal(isCampusQuestion(next, context), true)
+  const missing = ask(next, after, context)
+  assert.match(missing.text, /10月18日.*(?:未列|没有|未查到).*补课/)
+  assert.match(missing.text, /临时|通知/)
+  assert.doesNotMatch(missing.text, /不用上课|没有课|放心/)
+  assert.deepEqual(missing.sources, [])
+  assert.match(ask('昨天补的是哪天的课', new Date('2026-10-18T02:00:00Z')).text, /10月17日.*09-28/)
+  assert.deepEqual(ask('明天和后天补哪天的课', before).sources, [])
+  assert.deepEqual(ask('明天周日补哪天的课', before).sources, [])
+})
+
+test('从校历相邻安排查间隔和活动，核对年级与学期', () => {
+  const middle = '2026级新生报到和正式上课之间有哪些活动？'
+  const result = ask(middle, clock)
+  assert.match(result.text, /开学典礼.*9月13日|9月13日.*开学典礼/)
+  assert.equal(result.sources[0].sourceId, 'opening-ceremony-2026')
+  assert.deepEqual(ask(middle.replace('2026级', '27级'), clock).sources, [])
+  const exam = ask('下个学期之前的考试周跨哪几周，什么时候结束', clock)
+  assert.match(exam.text, /18.*19.*1月24日/)
+  assert.deepEqual(ask('下学期集中考试何时结束', clock).sources, [])
+  const gap = ask('考试周结束与寒假开始相隔几个整天', clock)
+  assert.match(gap.text, /1月24日.*1月25日.{0,15}(?:0|没有|无).{0,8}整天/)
+  assert.deepEqual(gap.sources.map(source => source.sourceId), ['final-exams-2026-fall', 'winter-vacation-2027'])
+  assert.match(ask('寒假含首尾一共有几天', clock).text, /33\s*天/)
+})
+
+test('假期含首尾，明确日子按区间判断，不能借相邻日期或无效日期作证', () => {
+  const holiday = ask('10月7号已经恢复上课还是国庆假最后一天？', clock)
+  assert.match(holiday.text, /10月7日.*最后一天.*10月8日.*恢复/)
+  assert.deepEqual(holiday.sources.map(source => source.sourceId), ['mid-autumn-national-day-2026', 'return-to-class-2026'])
+  assert.match(ask('1月25号算寒假吗？', clock).text, /1月25日.*第一天/)
+  assert.match(ask('二月二十六号还在寒假吗', clock).text, /2月26日.*最后一天/)
+  for (const q of ['1月24日已经放寒假了吗', '2027年2月27日还算寒假吗'])
+    assert.match(ask(q, clock).text, /不在.*寒假/, q)
+  for (const q of ['2028年2月26日还算寒假吗', '2027年2月29日算寒假吗', '2026年10月7号和8号都放假吗', '2027年1月25日和26日算寒假吗'])
+    assert.deepEqual(ask(q, clock).sources, [], q)
+})
+
+test('校历只证实公共安排，不能推出个人考试场次、假期住宿资格和包车时间', () => {
+  const q = '1月15日考试，我本人英语确定在下午第二场吗'
+  assert.equal(isCampusQuestion(q), true)
+  const result = ask(q, clock)
+  assert.match(result.text, /(?:不能确认|未列出).*(?:场次|科目)/)
+  assert.equal(result.sources[0].sourceId, 'final-exams-2026-fall')
+  const winter = '寒假放到哪一天'
+  const context = followUpContext(winter, ask(winter, clock))
+  const lodging = '那期间可以在宿舍留宿吗'
+  const answer = ask(lodging, clock, context)
+  assert.match(answer.text, /(?:没有|未|不能确认).*留宿/)
+  const next = followUpContext(lodging, answer)
+  const bus = '学校统一包车的发车时间告诉我'
+  assert.equal(isCampusQuestion(bus, next), true)
+  const unknown = ask(bus, clock, next)
+  assert.match(unknown.text, /(?:没有|未|不能确认).*包车/)
+  assert.doesNotMatch(unknown.text, /907|发车时间是/)
+  assert.deepEqual(unknown.sources, [])
+  for (const other of ['寒假宿舍几点关门', '寒假坐907怎么去高铁站', '我室友什么时候考试', '寒假期间图书馆有活动吗'])
+    assert.ok(!ask(other, clock, context).sources.some(source => source.type === 'calendar-event'), other)
+})
+
+test('相对天数和总天数分开，跨月追问不猜月份', () => {
+  for (const q of ['寒假总共多少天', '寒假有多长？']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    assert.match(ask(q, clock).text, /33\s*天/, q)
+  }
+  const countdown = '今天离寒假还有几天'
+  assert.match(ask(countdown, new Date('2027-01-23T15:59:59Z')).text, /还有\s*2\s*天/)
+  assert.match(ask(countdown, new Date('2027-01-23T16:00:00Z')).text, /还有\s*1\s*天/)
+  assert.match(ask('寒假还剩几天', new Date('2027-02-25T16:00:00Z')).text, /含今天.*1\s*天/)
+  assert.match(ask('寒假还剩几天', new Date('2027-02-26T16:00:00Z')).text, /已结束/)
+  const start = '寒假几号结束'
+  const reply = ask('那27号还算吗', clock, followUpContext(start, ask(start, clock)))
+  assert.match(reply.text, /几月|月份/)
+  assert.deepEqual(reply.sources, [])
+})
+
+test('调休核对不采信矛盾或残缺的日期，保留跨周的日期方向', () => {
+  for (const q of ['10月17日周二按几号的课表', '2月30号要补课吗', '9月31号要补课吗', '24号我补哪天的课？', '国庆放假的课什么时候补？']) {
+    const result = ask(q, clock)
+    assert.match(result.text, /日期|星期|几月|月份|月日/, q)
+    assert.deepEqual(result.sources, [], q)
+  }
+  assert.match(ask('2026年十月十七星期六补课吗？', clock).text, /10月17日.*09-28/)
+  assert.match(ask('九月二十五的课提前到几号上？', clock).text, /9月20日.*09-25/)
+  const start = '10月31日按哪一天的课表'
+  const context = followUpContext(start, ask(start, clock))
+  assert.match(ask('往前两周的周六呢', clock, context).text, /10月17日.*09-28/)
+  assert.match(ask('上一周的周六呢', clock, context).text, /10月24日.*09-29/)
+  assert.match(ask('那天我在哪个教室上课？', clock, context).text, /不能确认.*教室/)
+})
+
+test('多日事件带日期的出处落在当天，下一条返校安排保留自己的日期', async () => {
+  for (const [q, day] of [
+    ['1月25号在寒假里吗', '2027-01-25'],
+    ['2月14日还在寒假吗', '2027-02-14'],
+    ['二月二十六号算寒假吗', '2027-02-26'],
+    ['1月17号考试周我英语确定是下午第一场吗', '2027-01-17'],
+    ['集中考试几号结束', '2027-01-24'],
+  ]) {
+    const source = ask(q, clock).sources[0]
+    assert.equal(source.calendarDate, day, q)
+    const route = { url: `/pages/calendar/index?date=${day}` }
+    assert.deepEqual(searchResultDestination(source), route)
+    assert.deepEqual(await recheckAssistantSource(source, () => true), route)
+  }
+  const last = ask('10月7号是假期最后一天还是恢复上课了', clock)
+  assert.deepEqual(last.sources.map(source => searchResultDestination(source).url), [
+    '/pages/calendar/index?date=2026-10-07',
+    '/pages/calendar/index?eventId=return-to-class-2026',
+  ])
+  const returned = ask('10月8号是国庆假期吗，还是已经恢复上课？', clock)
+  assert.equal(searchResultDestination(returned.sources[0]).url, '/pages/calendar/index?eventId=return-to-class-2026')
+  assert.equal(returned.sources[1].calendarDate, undefined)
+  const gap = ask('考试周结束与寒假开始相隔几个整天', clock)
+  assert.deepEqual(gap.sources.map(source => searchResultDestination(source).url), [
+    '/pages/calendar/index?date=2027-01-24',
+    '/pages/calendar/index?eventId=winter-vacation-2027',
+  ])
+})
+
+test('只在日期真实且仍属于该事件时使用按日入口，普通过期行为和非校历搜索不受影响', async () => {
+  const result = ask('寒假放几天', clock)
+  const card = result.sources[0]
+  assert.equal(card.calendarDate, undefined)
+  assert.deepEqual(searchResultDestination(card), { url: '/pages/calendar/index?eventId=winter-vacation-2027' })
+  const outside = ask('2月27日还是寒假吗', clock)
+  assert.equal(outside.sources[0].calendarDate, undefined)
+  assert.equal(searchResultDestination(outside.sources[0]).url, '/pages/calendar/index?eventId=winter-vacation-2027')
+  const holiday = ask('国庆调休共几天', clock).sources[0]
+  for (const stale of [
+    { ...card, sourceId: 'missing', calendarDate: '2027-02-20' },
+    { ...card, calendarDate: '2027-02-27' },
+    { ...card, calendarDate: '2027-01-24' },
+    { ...holiday, calendarDate: '2026-09-31' },
+    { ...holiday, calendarDate: '2026-10-07&date=2026-10-08' },
+    { ...holiday, calendarDate: '' },
+  ]) {
+    assert.equal(searchResultDestination(stale), undefined)
+    assert.deepEqual(await recheckAssistantSource(stale, () => true), {})
+  }
+  const ordinary = { type: 'campus-service', sourceId: 'local-demo', calendarDate: '2027-02-14' }
+  assert.deepEqual(searchResultDestination(ordinary), { url: '/pages/services/detail?id=local-demo' })
+})
+
+test('两位年只对应已收录年份，开学典礼和授课起点分别有出处', () => {
+  const first = ask('26年秋开学典礼和正式上课是同一天吗', clock)
+  assert.match(first.text, /典礼.*9月13日.*上课.*9月14日/)
+  assert.deepEqual(first.sources.map(row => row.sourceId), ['opening-ceremony-2026', 'term-start-2026-fall'])
+  assert.match(ask('２６年九月二十九日的课换到哪天上', clock).text, /10月24日.*09-29/)
+  const winter = ask('27年寒假最后一天几号', clock)
+  assert.match(winter.text, /2月26日/)
+  assert.equal(winter.sources[0].calendarDate, '2027-02-26')
+  for (const q of ['28年寒假放到几号', '26年寒假是什么时候', '1926年秋开学典礼什么时候', '27年9月29日的课挪到哪天补'])
+    assert.deepEqual(ask(q, clock).sources, [], q)
+})
+
+test('学期起始年和自然年分开核对，集中考试跨年不代表某一科的排考时间', () => {
+  for (const q of ['2026年秋这学期集中考试从哪天到哪天', '26年秋季学期考试周从几号开始', '2026-2027学年第一学期期末考试是什么时候', '今年秋季学期的考试周是几号']) {
+    const result = ask(q, clock)
+    assert.match(result.text, /2027年1月11日.*1月24日/, q)
+    assert.match(result.text, /未列出.*个人/, q)
+    assert.equal(result.sources[0].sourceId, 'final-exams-2026-fall')
+  }
+  for (const q of ['2026年1月17号还是考试周吗', '27年秋学期集中考试在几月', '2027年春季学期考试周几号开始', '第二学期集中考试是哪几天', '2026-2028学年第一学期考试周几号开始', '明年秋季学期期末考试几号开始'])
+    assert.deepEqual(ask(q, clock).sources, [], q)
+})
+
+test('换到相邻周六要校验更正的日号，继续追问个人教室不猜地点', () => {
+  const first = '十月十七号学校补哪天的课'
+  const prior = followUpContext(first, ask(first, clock))
+  const correction = '我记岔了，是后一个周六，24号那个'
+  assert.equal(isCampusQuestion(correction, prior), true)
+  const reply = ask(correction, clock, prior)
+  assert.match(reply.text, /10月24日.*09-29/)
+  assert.equal(reply.sources[0].sourceId, 'makeup-2026-10-24')
+  const next = followUpContext(correction, reply)
+  assert.match(ask('那天第一节我在哪间教室上', clock, next).text, /10月24日.*不能确认.*教室.*课表/)
+  assert.match(ask('前一个周六，17号呢', clock, next).text, /10月17日.*09-28/)
+  for (const q of ['后一个周六，31号呢', '后一个周五，24号呢', '前一个周六，10号还是24号', '下一个周六图书馆开门吗'])
+    assert.deepEqual(ask(q, clock, prior).sources, [], q)
+})
+
+test('北京时间过零点重新判断集中考试周与寒假，校历不承诺个人考试', () => {
+  const before = new Date('2027-01-24T15:59:59Z')
+  const after = new Date('2027-01-24T16:00:00Z')
+  const q = '今天还算集中考试周吗'
+  const old = ask(q, before)
+  assert.match(old.text, /1月24日.*集中考试/)
+  assert.equal(old.sources[0].calendarDate, '2027-01-24')
+  const previous = followUpContext(q, old)
+  const outside = ask(q, after, previous)
+  assert.match(outside.text, /1月25日.*不在.*集中考试/)
+  assert.equal(outside.sources[0].calendarDate, undefined)
+  const holiday = '那现在开始放寒假了吧'
+  assert.equal(isCampusQuestion(holiday, previous), true)
+  assert.match(ask(holiday, before, previous).text, /1月24日.*不在.*寒假/)
+  assert.match(ask(holiday, after, previous).text, /1月25日.*第一天/)
+})
+
+test('元旦仅标注节日，寒假返校时限和校历未列活动需另核实', () => {
+  const holiday = '2027元旦已经确定不用上原来的课了吧'
+  assert.equal(isCampusQuestion(holiday), true)
+  assert.match(ask(holiday, clock).text, /元旦.*停课.{0,20}待.*通知/)
+  const back = ask('27年寒假过后第二学期要求几点前回宿舍报到', clock)
+  assert.match(back.text, /未|不能确认/)
+  assert.match(back.text, /报到|返校/)
+  assert.match(back.text, /通知/)
+  assert.doesNotMatch(back.text, /新生报到|9月11日/)
+  const absent = ask('校历里的新生军训开营是哪天', clock)
+  assert.match(absent.text, /校历.{0,10}(?:未|不能确认).*通知/)
+  assert.deepEqual(absent.sources, [])
+})
+
+test('问校历具体时刻不猜课铃，点日期看课保留操作指引', () => {
+  const q = '开学典礼那天就开始上课吗'
+  assert.match(ask(q, clock).text, /9月13日.*9月14日/)
+  assert.match(ask('26年9月14日是开学典礼还是正式上课？', clock).text, /9月13日.*9月14日/)
+  assert.match(ask('学校开学典礼几点开始', clock).text, /9月13日.{0,15}(?:未|不能确认).*通知/)
+  assert.match(ask('十月十七号上原来哪天的课？', clock).text, /10月17日.*09-28/)
+  assert.match(ask('从校历点哪天能看上课安排', clock).text, /当天课表/)
+  const next = '国庆后第一个周六按哪天上课'
+  const last = ask('那十月最后一个周六按哪天上课', clock, followUpContext(next, ask(next, clock)))
+  assert.match(last.text, /10月31日.*09-30/)
 })

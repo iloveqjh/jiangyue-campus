@@ -31,7 +31,7 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
   const action = /[吗么没呢吧?想]|点哪|我[要把点]|说反|改口|会不会|[到完好]了$/.test(plain)
   if (/想.{0,4}(?:收藏|关注)/.test(plain) || (action && localProductTopicFor(query)))
     return true
-  if (isCalendarQuestion(plain, previous?.sourceIds[0]) && /[几哪吗呢么没]|多久|上不上|说错|要不要/.test(plain))
+  if (isCalendarQuestion(plain, previous?.sourceIds[0]) && (/[几哪吗呢么没吧]|多久|多长|上不上|说错|要不要|能确定|告诉我|发我/.test(plain) || (previous && /\d{1,2}[号日]/.test(plain))))
     return true
   if ((isCourseResourceQuery(plain) && /[想吗呢么没找换]|帮我|只要|来个|只剩|就剩|有谁/.test(plain))
     || (previous?.sourceIds.length === 1 && /太长|长一点|短一点|他家|这门课?|换成|换个/.test(plain))) {
