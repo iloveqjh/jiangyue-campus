@@ -11,14 +11,18 @@ type Reference = (item: CampusMaterial) => SearchResult | undefined
 export interface TripContext { materialId: string, destination?: string, returning: boolean, unknownOrigin?: true, reverseSchedule?: true }
 
 const back = /返[校程]|回(?:学校|校区|校|程)|[坐搭乘]回[来去]|从那[边里儿]再?回来|回来(?:[呢从要坐哪]|怎么)/
+const reverseRide = /(?:反着|反过来|反向|原路)再?[坐搭乘](?:回去)?|[坐搭乘]回去/
+const studentDiscount = /^(?:那么?|在?车上|[上乘坐搭]车时?|这[趟辆班]车|可以|能不能|[我能用刷凭拿])*(?:大学生|学生[卡证票]?)(?:能不能|可以|[也还有能])*(?:打几?折|半价|优惠|折扣|免费)[吗呢么嘛不呀啊]*$/
+const discountTerms = /优惠|折扣|半价|打.{0,3}折|[一二三四五六七八九\d]折|免票|免费|立减/
+const segmentTime = /[这那]一?段(?:路程?|车程)?[也是得还需要有坐花真都]*(?:[这那]么久|多久|几分钟)/
 const boardingSide = /往[左右]|向[左右]|左[边侧手]|右[边侧手]|站牌|路牌|牌子|让字牌|(?:路|街)对面|过马路/
 const rideDirection = /车头.*哪头|按站数|哪(?:个|一)?方向|什么方向|哪边的车|车头.*(?:什么|啥|哪边)|[坐搭乘数](?:过|到)?(?:第?几个?|多少)站|几站下|哪(?:一|个)?站下|在哪[里儿]?下/
 const firstOrLastBus = /收车|尾班|最早那班|头一?班|第一[班趟]|首班|始班|末班|最后一[班趟辆]|最[早晚].{0,4}(?:发车|几[时点])/
 const fareWords = /车费|票价|车票|多少钱|几块钱?|几元|(?:块钱?|元)[钱还能]?够/
 const headway = /(?:固定|每)?隔[一二两三四五六七八九十百半\d]+分钟?一[班趟辆]|班次间隔|发车间隔|(?:多久|多长时间|几分钟|多少分钟).{0,6}一[班趟辆]/
 const catchPromise = /(?:担保|保证|肯定).{0,6}(?:赶上|搭上|坐上|上车|有车)/
-const payment = /支付|付款|付车费|微信|刷卡|扫码|投币|现金|乘车码/
-const payFollowup = /^(?:那么?|[上乘坐搭]车时?|车费|这[趟辆班]车|可以|能不能|[我能用])*(?:微信|支付宝|手机|乘车码|扫码|刷卡|投币|现金)(?:能不能|可以|直接|扫码?|刷卡|付钱|支付|付车费|付款|乘车|上车|[能用行吗呢么嘛不呀啊])*$/
+const payment = /支付|付款|付车费|微信|刷卡|学生卡|扫码|投币|现金|乘车码/
+const payFollowup = /^(?:那么?|在?车上|[上乘坐搭]车时?|车费|这[趟辆班]车|可以|能不能|[我能用])*(?:微信|支付宝|手机|乘车码|扫码|刷卡|刷?学生卡|投币|现金)(?:能不能|可以|直接|扫码?|刷卡|付钱|支付|付车费|付款|乘车|上车|[能用行吗呢么嘛不呀啊])*$/
 const shortFare = /^(?:[我他她们跟和]|准备|同学|室友|朋友)*[一二两俩三四五六七八九十\d]个?人[，,]?单程(?:一共|总共|准备|[要带备得花])*(?:几块钱?|几元|多少钱)[呢呀啊吗？?。！!]*$|^(?:那么?|这[趟班]车)?(?:站牌上?写的?)?(?:车票|车费|票价)?(?:[得是要收花钱呢呀啊吗？?。！!]|大概|多少|几块|几元|一人)+$/
 const compareTrip = /同一个?方向|方向(?:也?一样|相同|相反)/
 const campusDestination = /(?:来校|[来向去回到往](?:我们?|咱们?)?的?(?:学校|校区|校园))(?=$|[，,。？?呀啊呢吗能咋要坐搭乘往哪该我看选得走了]|怎么|在哪|方向|可以|应该|的?公交|的车|[东西南北]门|宿舍|的?[a-z]?\d)/
@@ -53,7 +57,7 @@ function remainingStops(q: string) {
 }
 
 function tripEstimate(q: string) {
-  return /截图|全程|地图|导航/.test(q) && /分钟/.test(q) && /在车上|坐[那这]么久|车程|要坐|坐车的?时间/.test(q)
+  return /截图|全程|地图|导航/.test(q) && /分钟|小时/.test(q) && (/在车上|坐[那这]么久|车程|要坐|坐车的?时间/.test(q) || segmentTime.test(q))
 }
 
 function departureEstimate(q: string) {
@@ -77,6 +81,8 @@ const walkingDistance = /^(?:下了?车|下车后|然后|[那还要得再]|大�
 // place or a new route still has to match the current directory on its own.
 export function tripFollowup(question: string) {
   const q = normalizeSearchText(question.normalize('NFKC')).replace(/[？?！!。]+$/u, '')
+  if (studentDiscount.test(q) || (tripEstimate(q) && segmentTime.test(q) && !/地铁|高铁(?!站)|火车|动车|步行|走路|骑车|打车/.test(q)))
+    return true
   if (/^(?:学校|校门|[东西南北]门)几[时点]到$/.test(q) || (firstOrLastBus.test(q) && /整条线|线路/.test(q) && !/[去往]|[站场]方向/.test(q)))
     return true
   if (remainingStops(q) || checksStopCount(q) || shopEntrance.test(q))
@@ -97,10 +103,12 @@ export function tripFollowup(question: string) {
     return true
   if (stopAnnouncement.test(q) || /^(?:[那我他她要得坐搭数过第有]|上去|上了?车后?|一共|从学校出发是?)*(?:几个?|多少)站(?:[就得要才能该了后到下呢啊]|下车|下来|来着)*$/u.test(q))
     return true
-  const topic = boardingSide.test(q) || walkToStop.test(q) || rideDirection.test(q) || back.test(q) || asksBoardingPlace(q) || firstOrLastBus.test(q) || alternate.test(q)
+  const topic = boardingSide.test(q) || walkToStop.test(q) || rideDirection.test(q) || back.test(q) || reverseRide.test(q) || asksBoardingPlace(q) || firstOrLastBus.test(q) || alternate.test(q)
   if (!topic)
     return false
   const withoutTripWords = q.replace(/^(?:所以|于是|这么说|接着)[，,]?/, '')
+    .replace(reverseRide, '')
+    .replace(/过[一二两三四五六七八九十几\d]+天|下次|后天|校门口|多少站/gu, '')
     .replace(priorVehicleReference, '')
     .replace(vehicleReference, '')
     .replace(priorStopReference, '')
@@ -250,7 +258,7 @@ export function busArrivalText(route: Service, catching = false, stops = false) 
 function rideCondition(q: string) {
   if (movedStop.test(q))
     return '临时改站安排'
-  if (/半价|打折|优惠|几折|学生票|免费/.test(q))
+  if (/半价|打折|折扣|优惠|几折|学生票|免费/.test(q))
     return /换乘|转乘/.test(q) ? '换乘优惠' : '优惠政策'
   if (/按站|计费|统一价|全程统一|分段/.test(q))
     return '计费方式'
@@ -268,12 +276,11 @@ function fareText(route: Service, discount = false) {
   const price = (route.content.sections ?? []).flatMap(({ title, text }) => {
     if (formerLocation.test(title))
       return []
-    const deal = /优惠|学生票|学生卡|折扣|半价|打.{0,3}折|免票|免费/
     const policy = /^(?:优惠政策|学生票优惠|乘车优惠|学生票|票价优惠)$/.test(title)
     const fares = /票价|车费|乘车费用/.test(title)
     // Keep connected conditions together, even after a full stop.
     return text.split('\n').filter((part) => {
-      if (policy || (deal.test(part) && (fares || /车票|票价|学生票|乘车|车费/.test(part))))
+      if (policy || ((discountTerms.test(part) || /学生票|学生卡/.test(part)) && (fares || /车票|票价|学生票|乘车|车费/.test(part))))
         return true
       return !discount && ((fares && /仅限|仅适用|另计|另收|加收|分段|除外/.test(part))
         || (/票价|车费|乘车费用/.test(title + part) && /元|块钱|不收费/.test(part)))
@@ -496,6 +503,8 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   const shop = /^从(超市|商场|购物中心)(?:回来|返校|回校)/.exec(q)?.[1]
   const previousShop = shop && lastTrip?.destination?.includes(shop)
   const followup = !!lastRoute && !change && (previousShop || tripFollowup(q) || lookupName || uncertainOrigin || !!display || /^(?:如果|[那我想要换坐搭])*另(?:一条|一|条)路/.test(q))
+  // Remove the direction adverb before extracting an origin such as “从学校反着坐”.
+  const rideQuery = followup && lastTrip?.destination ? q.replace(reverseRide, '坐') : q
   if (followup && /另(?:一条|一|条)路/.test(q) && !lineNumber(q))
     return { text: '你还想查哪条线路？请告诉我线路号或目的地。', sources: [] }
   const walkFrom = /从(?:我的?)?(宿舍|(?:快递)?驿站)(?=[去到走往]|出发|如何|怎么)/.exec(q)?.[1]
@@ -507,7 +516,7 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   const stationCount = /按站数|只问站数|只说几站/.test(q)
   const afterTransfer = /(?:到|抵达)([^，,。？！?]{1,12}站)[，,](?:到站|下车|出来)/.exec(q)?.[1]
   const trainTransfer = /^我?坐?(?:动车|高铁)(?:下来|刚下车)/.test(q) && /返校|回校|回学校|回宿舍/.test(q)
-  const origin = sharedStop || previousShop || (lastTrip && /从那[边里儿]再?回来/.test(q)) ? undefined : walkFrom || afterTransfer || (trainTransfer ? '高铁站' : boardingOrigin(q))
+  const origin = sharedStop || previousShop || (lastTrip && /从那[边里儿]再?回来/.test(q)) ? undefined : walkFrom || afterTransfer || (trainTransfer ? '高铁站' : boardingOrigin(rideQuery))
   const fromCampus = !origin || !!walkFrom || campusOrigin.test(origin) || campusGate.test(origin)
   const explicitLines = numberedLines(q)
   const line = explicitLines[0] || lineNumber(q) || /(?:号门|[东西南北]门).{0,3}(?:有|等)([a-z]?\d{1,5}[a-z]?)(?=$|[吗呢呀？?。])/.exec(q)?.[1]
@@ -543,7 +552,10 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   const fare = fareWords.test(q) && (line || (lastRoute && shortFare.test(q)))
   const timeQuery = firstOrLastBus.test(q) || /时刻表|发车时间|点.{0,6}(?:还有|每天)|每天都有|到.{0,10}(?:几点|几时|什么时候|时间)|(?:几点|几时|什么时候)到/.test(q)
   const schedule = timeQuery && (line || followup || (change && !!lastRoute) || /方向|公交|站台/.test(q))
-  const incoming = !deadline && (trainTransfer || campusDestination.test(q) || back.test(q))
+  const explicitDestination = destination(fare ? rideQuery.replace(/[搭乘坐]\d+路?到/, '要到') : rideQuery)
+  // “坐回去” reverses the last journey. A timetable comparison never changes it.
+  const reverse = rideQuery !== q && !line && !schedule && !explicitDestination
+  const incoming = !deadline && (trainTransfer || campusDestination.test(q) || (reverse ? !origin && !lastTrip?.returning : back.test(q)))
   const directStop = line && /(?:[坐乘搭]到|直达|直接到)(?!哪|几|多少)([^，,。？！?]{2,16}?)(?:[，,吗么呢?？。]|$)/.exec(q)?.[1]?.replace(/的$/, '')
 
   const doorway = directStop && !services.some(row => matchesPlace(row, directStop))
@@ -552,7 +564,7 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   const stop = off || (leg && q.slice(0, leg.index).replace(/^.*[在从,，]/, '').replace(/^(?:[我搭坐]|乘坐|乘|公交车?)*[a-z]?\d{1,5}[a-z]?路?(?:公交车?)?/, ''))
   const walk = footLeg || /下(?:车|了).{0,15}走|步行/.test(q)
   const walkingTo = walk && /(?:到|往)([^，,。？！?]{2,14}?)(?:还?得|还?要|[走步]|多远)/.exec(q)?.[1]
-  let toward = toTrain ? '高铁站' : shopping ? '商场' : destination(fare ? q.replace(/[搭乘坐]\d+路?到/, '要到') : q)
+  let toward = toTrain ? '高铁站' : shopping ? '商场' : explicitDestination
   if (change && /[吧呀呢了]$/.test(toward) && !services.some(row => matchesPlace(row, toward)))
     toward = toward.slice(0, -1)
   const place = deadline || leg?.[1] || mappedTo || (incoming || pair || campusStop || tracking || (image && line) || schedule || duration || paying || condition || (walkFrom && /到上车点|去[坐搭乘等]|等车的地方/.test(q)) ? '' : doorway || directStop || walkingTo || toward)
@@ -674,6 +686,7 @@ export function boardingAnswer(question: string, published: readonly CampusMater
     return { text: sections[0]!.text, sources, tripContext: { materialId: route.id, destination: leg[1], returning: false } }
   }
   const previousContext = lastTrip?.materialId === route.id ? lastTrip : { materialId: route.id, returning: incoming }
+  const returning = incoming || (!!knownOrigin && !fromCampus && !place) || (!reverse && !place && !schedulePlace && continuing && !!lastTrip?.returning)
   if (image) {
     const note = outbound.flatMap(s => s.text.split('\n')).find(line => /(?:截图|举例).*发车.*(?:不作为|不是|仅供)/.test(line))
     return { text: note || estimateLimit, sources, tripContext: previousContext }
@@ -695,16 +708,18 @@ export function boardingAnswer(question: string, published: readonly CampusMater
       .flatMap(s => s.text.split('\n'))
       .flatMap(line => /(?:地图截图|截图|示意|示例|举例)[^，,。；;]{0,24}全程(?:大?约|要)?\d+分钟/.exec(line)?.[0] ?? [])
     const knownGate = !origin || !campusGate.test(origin) || outbound.some(s => /候车点|上车点/.test(s.title) && s.text.includes(origin))
-    if (fromCampus && knownGate && !incoming && destinations.length === 1 && estimates.length === 1) {
+    if (fromCampus && knownGate && !returning && destinations.length === 1 && estimates.length === 1) {
       const text = `${destinations[0]!.text}\n${estimates[0]}仅供参考，不能确定上车后的实际车程。`
       return { text, sources, tripContext: { materialId: route.id, destination: subject || undefined, returning: false } }
     }
-    return { text: '地图上的全程时间不能确定这段实际车程，请按上车站和目的地核对。', sources }
+    return { text: '地图上的全程时间不能确定这段实际车程，请按上车站和目的地核对。', sources, tripContext: previousContext }
   }
   if (followup && (asksCatchAtGate(q) || catchPromise.test(q)))
     return { text: busArrivalText(route, true), sources, tripContext: previousContext }
   if (condition) {
     const detail = condition === '优惠政策' ? fareText(route, true) : outbound.find(s => s.title.includes(condition))?.text
+    if (condition === '优惠政策' && q.includes('学生卡') && !detail?.split('\n').some(row => row.includes('学生卡') && discountTerms.test(row)))
+      return { text: '这份线路资料无法确认学生卡折扣，请向运营方核对。', sources, tripContext: previousContext }
     const price = condition === '计费方式' && /[一二两三四五六七八九十\d][元块]/.test(q) ? fareText(route) : ''
     const rule = detail || `这份线路资料没有写明${condition}，请向运营方确认。`
     return { text: [rule, price].filter(Boolean).join('\n'), sources, tripContext: previousContext }
@@ -712,6 +727,10 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   if (paying && !(fare && /够/.test(q))) {
     const methods = outbound.find(s => /支付方式|乘车支付|付款方式/.test(s.title)
       || (/票价|车费/.test(s.title) && /支付(?!宝)|付款|[刷扫]码|刷卡|投币|现金|乘车码/.test(s.text)))
+    if (q.includes('学生卡') && !methods?.text.includes('学生卡')) {
+      const policy = fareText(route, true)
+      return { text: policy.includes('学生卡') ? policy : '这份线路资料无法确认能否刷学生卡，请向运营方核对。', sources, tripContext: previousContext }
+    }
     return { text: methods?.text || '当前线路资料没有写明支付方式，请向运营方或司机核对。', sources, tripContext: previousContext }
   }
   if (duration)
@@ -725,11 +744,10 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   }
   if (fare)
     return { text: tripPrice(route, q), sources, tripContext: previousContext }
-  const returning = incoming || (!!knownOrigin && !fromCampus && !place) || (!place && !schedulePlace && continuing && !!lastTrip?.returning)
   const tripContext: TripContext = { materialId: route.id, destination: subject || undefined, returning }
   // Remember which side of the timetable was requested without turning a
   // timetable comparison into an unverified return itinerary.
-  if (continuing && !place && !incoming && !schedulePlace && !!lastTrip?.reverseSchedule !== !!(schedule && alternate.test(q)))
+  if (continuing && !reverse && !place && !incoming && !schedulePlace && !!lastTrip?.reverseSchedule !== !!(schedule && alternate.test(q)))
     tripContext.reverseSchedule = true
   if ((!lookupName && uncertainOrigin) || (followup && lastTrip?.unknownOrigin && boardingSide.test(q) && !/号门|校门|[东西南北]门/.test(q)))
     return { text: needsOrigin, sources, tripContext: { ...tripContext, unknownOrigin: true } }

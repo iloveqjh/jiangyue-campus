@@ -1879,3 +1879,89 @@ test('去商场后追问下车是否就在门口，核对同一条资料里最�
   const rail = '从学校去高铁站坐哪边的车？'
   assert.doesNotMatch(ask(question, when, previous(rail, ask(rail, when))).text, /望江府|昌大昌|坐1站/)
 })
+
+test('来校、刷学生卡、再从校门反向乘车后核对这段车程', () => {
+  let context
+  function next(question) {
+    assert.equal(isCampusQuestion(question, context), true, question)
+    const answer = ask(question, when, context)
+    assertSource(answer, realBusId)
+    context = previous(question, answer)
+    return answer.text
+  }
+  assert.match(next('我人刚到恩平高铁站，907坐哪边，回学校在哪个站下？'), /南粤学院东门.*往西门车站方向/)
+  const card = next('那在车上能刷学生卡打折不？')
+  assert.match(card, /没有写明.*优惠|无法确认.*折/)
+  assert.doesNotMatch(card, /参考票价|打[一二三四五六七八九\d]折/)
+  const out = next('过两天要反着坐回去，校门口上车要坐几站？')
+  assert.match(out, /恩平高铁站方向.*坐1站/)
+  assert.doesNotMatch(out, /西门车站方向|坐4站/)
+  assert.match(next('有人说全程得三十六分钟，我这段路也是这么久？'), /举例.*全程36分钟.*参考.*不能确定/)
+})
+
+function roundTrip() {
+  const bus = route('asymmetric-route', 749, '合成西门')
+  bus.content.sections[1].text = '乘749路，选择“合成展览馆方向”，坐5站。'
+  bus.content.sections.push(
+    { title: '返校', text: '从合成展览馆出发时，选择往合成西门方向的车，坐8站，在学校西门下车。' },
+    { title: '学生票优惠', text: '需先激活学生卡，刷卡乘车打七折。' },
+    { title: '站牌参考', text: '地图截图中的全程52分钟只供参考。' },
+  )
+  return bus
+}
+
+test('反向乘车分别读取去返两份原文，更新、撤下或换题后不沿用旧站数和折扣', () => {
+  const bus = roundTrip()
+  const read = createCampusTurnAnswerer([bus])
+  const start = '从合成展览馆坐749路回学校，坐几站？'
+  const home = read(start, when)
+  assert.match(home.text, /合成西门方向.*坐8站/)
+  const context = previous(start, home)
+  const q = '明天反过来坐要几站？'
+  const out = read(q, when, context)
+  assertSource(out, bus.id)
+  assert.match(out.text, /合成展览馆方向.*坐5站/)
+  assert.doesNotMatch(out.text, /坐8站/)
+  assert.match(read('过几天从学校反着坐回去要多少站？', when, context).text, /合成展览馆方向.*坐5站/)
+  const back = read('那原路坐回去要坐几站？', when, previous(q, out))
+  assert.match(back.text, /合成西门方向.*坐8站/)
+  assert.doesNotMatch(back.text, /坐5站/)
+  bus.content.sections[1].text = '乘749路，选择“合成南岸方向”，坐9站。'
+  assert.match(createCampusTurnAnswerer([bus])(q, when, context).text, /合成南岸方向.*坐9站/)
+  assert.deepEqual(createCampusTurnAnswerer([])(q, when, context).sources, [])
+  for (const other of ['饭堂刷学生卡也打折吗？', '反过来坐地铁要坐几站？', '反着坐去合成新区是三站吗？', '改去合成新区要坐几站？'])
+    assert.doesNotMatch(read(other, when, context).text, /七折|合成西门方向|坐5站/, other)
+})
+
+test('票务和全程估计追问用当前线路资料，返校时不代入出校行程', () => {
+  const bus = roundTrip()
+  const read = createCampusTurnAnswerer([bus])
+  const start = '从合成展览馆坐749路回学校，坐几站？'
+  const context = previous(start, read(start, when))
+  const card = '那学生卡有优惠吗？'
+  const discount = read(card, when, context)
+  assertSource(discount, bus.id)
+  assert.deepEqual(discount.tripContext, context.tripContext)
+  assert.match(discount.text, /先激活学生卡.*七折/)
+  const method = '那我能刷学生卡吗？'
+  assert.match(read(method, when, context).text, /先激活学生卡/)
+  const withoutDiscount = structuredClone(bus)
+  withoutDiscount.content.sections.splice(3, 1, { title: '支付方式', text: '可刷交通卡。' })
+  const check = createCampusTurnAnswerer([withoutDiscount])
+  assert.match(check(method, when, context).text, /无法确认.*学生卡/)
+  assert.match(check(card, when, context).text, /无法确认.*折/)
+  withoutDiscount.content.sections.push({ title: '票价', text: '单程8元，可用学生卡乘车。' })
+  const paymentOnly = createCampusTurnAnswerer([withoutDiscount])
+  assert.match(paymentOnly(method, when, context).text, /可用学生卡/)
+  assert.match(paymentOnly(card, when, context).text, /无法确认.*折/)
+  const timing = '听说全程用了40分钟，那我这一段也要这么久吗？'
+  const incoming = read(timing, when, context)
+  assertSource(incoming, bus.id)
+  assert.deepEqual(incoming.tripContext, context.tripContext)
+  assert.match(incoming.text, /不能确定.*车程/)
+  assert.doesNotMatch(incoming.text, /坐5站|合成展览馆方向|40分钟/)
+  const go = '从学校去合成展览馆坐几站？'
+  const outgoing = read(timing, when, previous(go, read(go, when)))
+  assert.match(outgoing.text, /全程52分钟.*参考.*不能确定/)
+  assert.doesNotMatch(outgoing.text, /40分钟|坐8站/)
+})
