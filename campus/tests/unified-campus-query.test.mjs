@@ -587,6 +587,74 @@ test('查校园切底栏回执到达前换号或另开查询，不把原问题�
   }
 })
 
+test('查校园从老师临时换教室进入原课次，长期变更、查实教室与替人修改另算', async (t) => {
+  const f = fixture(t)
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  const ask = text => enter(page, text, '查询')
+  for (const text of ['老师说周五这节课换教室了，课表怎么改', '周三那堂课临时换上课地点，怎么改我的课表？', '只改明天一节的教室，课表在哪改？']) {
+    await ask(text)
+    assert.equal(page.bindings.showAnswer, true)
+    assert.equal(page.bindings.answer.product?.topicId, 'timetable-occurrence', text)
+    assert.match(page.bindings.answer.text, /原日期.*只改这一次.*确认调课.*只影响本机/)
+    assert.doesNotMatch(page.bindings.answer.text, /新建学期|编辑课程/)
+  }
+  for (const text of ['老师说这节课换教室了，老师的课表要怎么改', '教务课表这节课换教室，能替我改吗', '老师说这节课换教室，课表里到底是哪间？']) {
+    await ask(text)
+    assert.doesNotMatch(page.bindings.answer.text, /只改这一次/, text)
+  }
+  await ask('老师说以后每周都换教室，本机课表怎么改')
+  assert.match(page.bindings.answer.text, /编辑课程/)
+})
+
+test('课表怎么改先说明调整范围，无匹配的关键词能找到入口', async (t) => {
+  const f = fixture(t)
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  for (const text of ['课表怎么改', '如何调课', '调课', '课表']) {
+    await enter(page, text, '查询')
+    assert.equal(page.bindings.showAnswer, true, text)
+    assert.match(page.bindings.answer.product?.route || '', /^\/pages\/timetable\/index/, text)
+    assert.doesNotMatch(page.bindings.answer.text, /新建学期|覆盖旧备份/)
+    if (text !== '课表')
+      assert.match(page.bindings.answer.text, /只改这一次.*每周.*编辑课程/)
+  }
+  await enter(page, '《课表》', '查询')
+  assert.equal(page.bindings.showAnswer, false)
+})
+
+test('调课同名的已发布资料仍按名称打开', async (t) => {
+  const f = fixture(t)
+  const id = 'material_initial_course-help'
+  const row = { id, kind: 'service', state: 'published', applicableTo: '合成校区', content: { id, category: 'living', name: '调课', summary: '合成办理窗口', dataStatus: 'verified' } }
+  globalThis.__campusTestMaterialsRepository = createLocalMaterialsRepository([], [row])
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  await enter(page, '调课', '查询')
+  assert.equal(page.bindings.showAnswer, false)
+  assert.ok(JSON.stringify(f.navigation.at(-1)).includes(id))
+})
+
+test('查校园口语改第二次课，改口停课后可连续核对范围再撤销', async (t) => {
+  const f = fixture(t)
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  for (const [question, expected] of [
+    ['这周有两次大英，第二次要换教室，我在本机课表咋记比较好', /只改这一次/],
+    ['改主意了，这次不上了', /停这一次/],
+    ['要是停了，下周还上吧', /下周仍/],
+    ['我把那一节停课了，去哪里撤销', /撤销本次调整/],
+  ]) {
+    await enter(page, question, '查询')
+    assert.equal(page.bindings.showAnswer, true, question)
+    assert.match(page.bindings.answer.text, expected)
+  }
+})
+
 test('校园查询从手册返回能追问改课范围，清空或换成资料名即结束手册话题', async (t) => {
   const f = fixture(t)
   const page = f.mount(queryPage, await magnifier(f))

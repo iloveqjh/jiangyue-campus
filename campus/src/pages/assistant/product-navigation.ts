@@ -126,7 +126,15 @@ function scheduleGuide(q: string) {
     return article('timetable-occurrence', '回原周', '只影响本机')
   if (/专业|模板/.test(q) && /调课|课程|课表|学期/.test(q) && /留[个一份]*底|备份|存档/.test(q) && /保留|备份|恢复|改选|换/.test(q) && !/作业|文件|云端|导出/.test(q))
     return article('timetable-semester', '本学期备份', '更新当前备份')
-  if (/本机课表|本地课表/.test(q) && /换教室|改[到为]|调课/.test(q) && /[那这]次|第.{1,2}次|一[节次回]|两次/.test(q) && !/每周都|所有|全部/.test(q))
+  if (/^(?:我的|本[机地])?课程?表[?。!]*$/.test(q) && timetable)
+    return { ...timetable, title: '我的课表', body: '点「我的 → 我的课表」，选择要看的教学周和日期。' }
+  if (/^(?:调课|课程?表(?:怎么|如何|咋)(?:[修更]?改|调整?)|(?:怎么|如何|咋)(?:调课|[修更]?改课程?表))[?。!]*$/.test(q)) {
+    const topic = article('timetable-occurrence', '我的课表', '只改这一次', '只影响本机', '每周都要改')
+    return topic && { ...topic, title: '课表 · 调整一次或每周的课' }
+  }
+  const changeRoom = /(?:[这那下]一?|一)[节堂]|本次课|临时/.test(q) && /[换改].{0,8}(?:教室|上课地点)|教室.{0,4}[换改]/.test(q)
+  const localChange = /本[机地]课表/.test(q) && /换教室|改[到为]|调课/.test(q) && /[那这]次|第.{1,2}次|一[节次回]|两次/.test(q)
+  if ((localChange || (changeRoom && /课表/.test(q) && navigation.test(q) && !/照旧|不变|查看|怎么查/.test(q))) && !/每周|每次|以后都|所有|全部|老师的|替我|帮我改|全班|哪间|哪个教室/.test(q))
     return article('timetable-occurrence', '我的课表', '只改这一次', '只影响本机')
   const switchBack = /[切换翻]回|回到|在哪[里儿]?切/.test(q) && !/日程|手机|界面|导[入出]|帮我/.test(q)
     && (earlierTimetable.test(q) || /上个?学期|前一个学期|[旧老原]学期|原[来先]的|旧课表/.test(q))

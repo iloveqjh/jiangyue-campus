@@ -261,9 +261,6 @@ function localWorkflow(q: string) {
   if (how && /校园墙/.test(q) && /给我.{0,4}(?:评论|留言|回复)/.test(q) && /消息入口|看消息/.test(q))
     return messageTopic
   if (/课程?表|[节门堂调停]课|(?:周[一二三四五六日天]?|星期[一二三四五六日天]?|今天|明天)的课/.test(q)) {
-    const changeRoom = /[这下]一?[节堂]课|本次课/.test(q) && /课表/.test(q) && /换教室|改.{0,8}(?:教室|上课地点)/.test(q)
-    if (changeRoom && /怎么|咋|如何|哪里|在哪/.test(q) && !/每周|每次|以后都/.test(q))
-      return occurrenceTopic
     const once = /只[调改停]课?(?:本次|这回|这?一[回次节堂])|(?:临时|本次|一次|这[节堂])(?:调|停|改期)|[节堂]课.{0,4}改期/.test(q)
     const keepWeeks = /(?:其他|别的|后面|以后)几?周(?:不[变动改]|照旧)|不(?:动|影响)(?:以后|其他|别的|后面)几?周/.test(q)
     if ((once && (how || /课表|还原|撤[回销]|改回|恢复/.test(q))) || (keepWeeks && /[停调挪改]|移到|换教室/.test(q)))

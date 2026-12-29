@@ -218,7 +218,7 @@ async function submitQuery(value = input.value) {
   const context = submitted.value ? followUpContext(submitted.value, answer.value) : undefined
   const resolvingService = context?.serviceContext && !context.serviceContext.materialId
   const asQuestion = isCampusQuestion(query, exactIds.value.size && !resolvingService ? undefined : context)
-  if (asQuestion) {
+  if (asQuestion || (!materialMatches.value.length && /^(?:调课|课表)$/.test(query))) {
     previousQuestion.value = context
     submitted.value = query
     answering.value = true
