@@ -476,6 +476,50 @@ test('寻物楼主先留私密草稿，随后从回复选人，丢失回执后�
 })
 
 for (const mode of ['local', 'cloud']) {
+  test(`${mode}：更改失物、求助和活动状态前说明谁能看到，取消不写入，确认后可以恢复`, async (t) => {
+    const author = mode === 'local'
+      ? await studentDevice(createLocalCommunityRepository())
+      : await student(createApi(memoryDb(), { moderation: { check: async () => 'pass' } }), 'synthetic-status-author')
+    const base = { type: 'lost-found', content: '合成水杯' }
+    for (const [input, label, restore, changed] of [
+      [{ ...base, lostFoundMode: 'lost' }, '标记已找回', '恢复处理中', 'returned'],
+      [{ ...base, lostFoundMode: 'found' }, '标记已归还', '恢复处理中', 'returned'],
+      [{ type: 'help', content: '合成复习求助' }, '标记已解决', '恢复待解决', 'resolved'],
+      [{ type: 'activity', content: '合成读书交流', eventTime: '周五下午' }, '取消活动', '恢复待开始', 'cancelled'],
+    ]) {
+      const post = await author.repository.createPost(input, `status-${input.type}-${input.lostFoundMode || 'item'}`)
+      const route = `/pages/community/post-detail?id=${post.id}`
+      let page = await openDetail(t, route)
+      const set = async (action, confirm, status) => {
+        let prompt
+        globalThis.uni.showModal = (options) => {
+          prompt = options
+          options.success({ confirm, cancel: !confirm })
+        }
+        page.view.postMenu()
+        await author.select(new RegExp(action))
+        assert.equal(prompt.title, action)
+        if (mode === 'local') {
+          assert.match(prompt.content, /本机.*同学看不到/)
+          assert.doesNotMatch(prompt.content, /公开/)
+        }
+        else {
+          assert.match(prompt.content, /公开.*同学/)
+          assert.doesNotMatch(prompt.content, /本机/)
+        }
+        assert.match(prompt.content, /恢复/)
+        assert.equal(page.view.post.value.status, status)
+        page.hooks.onHide()
+        page = await openDetail(t, route)
+        assert.equal(page.view.post.value.status, status)
+      }
+      await set(label, false, post.status)
+      await set(label, true, changed)
+      await set(restore, true, post.status)
+      page.hooks.onHide()
+    }
+  })
+
   test(`${mode}：活动时间包含联系方式时可取消并找回草稿，确认后原帖保留时间`, async (t) => {
     const author = mode === 'local'
       ? await studentDevice(createLocalCommunityRepository())

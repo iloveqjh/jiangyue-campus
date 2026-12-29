@@ -578,7 +578,10 @@ function authorMenu() {
           const action = actions[index - actionOffset]
           if (action) {
             const confirmation = await new Promise<boolean>((resolve) => {
-              uni.showModal({ title: action.label, content: '状态会公开展示给查看这条分享的同学；误操作可在这里恢复。', success: choice => resolve(choice.confirm), fail: () => resolve(false) })
+              const content = store.backendMode === 'local'
+                ? '状态只保存在本机，同学看不到。误操作可在这里恢复。'
+                : '状态会公开展示给查看这条分享的同学。误操作可在这里恢复。'
+              uni.showModal({ title: action.label, content, success: choice => resolve(choice.confirm), fail: () => resolve(false) })
             })
             if (!confirmation || !scope.isCurrent())
               return
