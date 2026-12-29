@@ -65,3 +65,21 @@ test('指定课程、资源或查作者时仍使用资料目录', () => {
   for (const q of ['校外官网课程资源为什么不能打开网页链接？', '通知里的网页链接失效了怎么复制？', '怎么在微信里复制搜索词看视频？', '图书馆的网页网址打不开，去哪查开放时间？'])
     assert.notEqual(ask(q, now).product?.topicId, 'learning-resources', q)
 })
+
+test('从课表找不到书或讲义时，告诉学生在哪关联课程和发布前应核对什么', () => {
+  for (const q of [
+    '课表里没找到教材，想发个帖子跟这门课关联，点哪？',
+    '从课表里进去没找到课件，想在课程下面发帖问问用什么书，该从哪里进？',
+    '课程详情没有讲义，怎么问上过这门课的人？',
+  ]) {
+    const answer = ask(q, now)
+    assert.ok(isCampusQuestion(q), q)
+    assert.equal(answer.product?.route, '/pages/timetable/index?source=legacy', q)
+    assert.match(answer.text, /有「同学讨论」.*「问问同学」.*关联课程.*核对后再提交/)
+    assert.match(answer.text, /共享公开帖不限同班.*本机试用不会送达同学/)
+    assert.doesNotMatch(answer.text, /自动关联|已经发布|指定版本|仅同班/)
+    assert.deepEqual(answer.sources, [])
+  }
+  for (const q of ['课表里没有教材，想在微信群发帖子，能关联课程吗？', '课表里没有教材，怎么给学校投稿？', '课表没教材，班里统一买哪个版本？'])
+    assert.notEqual(ask(q, now).product?.title, '本机课表 · 课程讨论', q)
+})

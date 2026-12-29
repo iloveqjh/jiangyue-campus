@@ -104,7 +104,7 @@ export function localTimetablePage(q: string) {
     return article('learning-resources', '课程详情')
 }
 
-const study = article('learning-resources', '课程详情', '共享公开帖')
+const study = article('learning-resources', '课程详情', '关联课程', '共享公开帖')
 export const discussionGuide = study && timetable && {
   ...study,
   title: '本机课表 · 课程讨论',
