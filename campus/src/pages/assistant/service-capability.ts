@@ -13,19 +13,26 @@ const policies = {
   实时余位: /[空余]位|(?:还有|有没有|剩余)(?:没有|空的?)?位置|(?:现在|还[有剩]|剩余|空着).{0,8}(?:座位|自习位|桌子)/,
   当日菜单: /(?:什么|哪些|啥|几道)菜|(?:今[天日]|明天|当[天日]).{0,6}菜单/,
   电话预订: /(?:电话|致电).{0,5}(?:[订定]|下单)/,
+  线上点单: /(?:线上|网上|在线|手机|小程序|微信)(?:[上里能先]|可以|提前){0,3}(?:下单|[订定]餐|点(?:[好餐单]|(?=[吗么嘛不?])))/,
   充电插座: /插座|插排|充电口|(?:电脑|笔记本|手机).{0,4}充电(?!宝)/,
   自助还书箱: /还书(?:[箱机]|柜(?!台))|自助借?还[书机]/,
+  借阅期限: /借[书阅]?期|借(?:阅|图?书)?(?:多久|多长时间|(?:多少|[几一二三四五六七八九十两\d]{1,3})[天日周月])/,
   还书: /还(?:一本|本|图)?书|把(?:借的)?书还|借还[处台]|(?:柜台|前台|窗口|服务台).{0,5}收书/,
   借书: /借书|借阅图书/,
   占位规定: /占(?:住|着|[这那一]个?)?位|离座|保留座位/,
+  退货寄件: /寄(?:出|回)?退[件货]|退货.{0,5}寄|寄回.{0,4}[商卖]家/,
   退回规则: /退回|退件|退还寄件人/,
   寄件服务: /寄件|寄.{0,6}(?:包裹|快递)|到付/,
   微信查件: /微信.{0,8}(?:查件|查询?快递)/,
   截单规则: /截单|停止接单|最晚.{0,4}[下接]单/,
   打包和预留: /打包|提前留(?:一份|[餐饭菜])|预留[饭餐菜]/,
   单品价格: /(?:[一每][杯份]|美式|拿铁).{0,8}(?:价格|几块|多少钱|元)|(?:几块|多少钱)[一每]?[杯份]/,
+  换奶规定: /换(?:成|为)?[^,，。?]{0,4}奶(?!茶)/,
+  在售商品和库存: /有卖|在卖|卖不卖|[现有]货|[缺断]货|库存|售罄|卖完/,
+  饮品菜单: /(?:有(?:没有)?|卖|供应|提供)(\p{Script=Han}{0,6}(?:饮料|果汁|茶|咖啡|拿铁|美式))(?=[吗么没?，,。]|$)/u,
+  外食规定: /外食|(?:自带|带外面买的?).{0,6}(?:食[物品]|吃的|[早午晚]餐|饮料)|带.{1,10}进[去来馆]吃/,
   代领规定: /代[领取拿]|(?:必须|非得|限|一定要)本人|(?:同学|朋友|室友|舍友|别人|他人).{0,10}[领拿取捎]/,
-  保管期限: /保管(?!好)|保留|暂存|滞留|[存放](?:到|至|多久|[几多一二三四五六七八九十两\d]{1,3}[天日]|过夜)/,
+  保管期限: /保管(?!好)|保留|暂存|滞留|(?<!开)[存放](?:到|至|多久|[几多一二三四五六七八九十两\d]{1,3}[天日]|过夜)/,
   自带杯规定: /[带备].{0,3}杯|(?:自己|我)的.{0,2}杯/,
   优惠: /优惠|打折|折扣|便宜|半价|立减|学生价/,
   夜宵供应: /夜宵|宵夜/,
@@ -39,9 +46,10 @@ interface ServiceRequest {
   capability: Capability
   subject: string
   materialId?: string
+  choices?: string[]
 }
 
-export type ServiceContext = ServiceRequest | { capability: 'hours', subject: string, materialId?: undefined, suggestedName?: string }
+export type ServiceContext = ServiceRequest | { capability: 'hours', subject: string, materialId?: undefined, suggestedName?: string, choices?: string[] }
 
 const printing = /打印|复印|文印|彩印|黑白印|印(?:[下点图]|出来)|[打印][一二两三四五六七八九十几\d]*[份张页]|打(?:图|作业|材料)|a[0-6](?!\d)|双面印/i
 const delivery = /配送|外卖|送餐|送饭|送[到至进上来不]|给.{0,6}送|往.{0,8}送|[饭菜餐].{0,6}送|送.{0,8}(?:宿舍|寝室|楼下|楼上|门口|生活区)|送一[趟份]/
@@ -50,6 +58,7 @@ const payment = /支付(?!宝)|付[款钱]|(?:手机|微信|支付宝|扫码|现
 const reservation = /预约|提前约|预?[订定]座|占座/
 export const roomName = /(?:研讨|讨论)[室间]|阅览室|自习室|会议室/
 const changePayment = /^(?:那么?|换成|用)?(?:微信|支付宝|现金|刷卡|校园卡|饭卡|学生卡|手机|扫码)(?:呢|行吗|可以吗|能用吗|行不行)[？?。]*$/
+const studyChoice = /^(?:我?[说指问]的?是|就是)?(?:[看读]书|自习)的(?:[这那]个)?(?:地方|场所|馆)?[呢?。]*$/
 const express = /^快递|驿站|快递[点站]|[取拿领](?:件|[个完]?(?:包裹|快递))/
 const canteen = /食堂|餐厅|档口|饭堂|打饭(?:窗口|的?地方)/
 const referenceWords = /那[里儿边家个]|这[里儿边家个]|他们|他家|刚[才刚]|顺[便带]|一[起块]|也[能可]|顺路|取件时/
@@ -80,7 +89,7 @@ function recognize(q: string, venue?: Service): Capability | undefined {
     return 'reservation'
   for (const key of Object.keys(policies) as (keyof typeof policies)[]) {
     if (policies[key].test(q))
-      return key
+      return key === '线上点单' && delivery.test(q) ? 'delivery' : key
   }
   if (payment.test(q) && !/进(?:图书)?馆|入馆|借书/.test(q))
     return 'payment'
@@ -108,21 +117,29 @@ function serviceNames(row: Service) {
   return [name, ...shortNames, ...aliases]
 }
 
-function candidates(q: string, rows: Service[]) {
+function venueWords(row: Service) {
   // Capability words and words such as 午餐 are not names of service providers.
+  return serviceNames(row).map(capabilityText).filter(name => name.length >= 2 && !/^(?:早餐|午餐|晚餐|吃饭|购物|打印|文印|复印)$/.test(name))
+}
+
+// Keep aliases that double as objects (e.g. 图书 in 归还图书). A name
+// containing an action cannot itself establish a request or support an answer.
+function withoutServiceName(text: string, row: Service) {
+  return venueWords(row).reduce((part, name) =>
+    part.includes(name) && (name === capabilityText(row.content.name) || recognize(name)) ? part.replaceAll(name, ' ') : part, text)
+}
+
+function candidates(q: string, rows: Service[]) {
   const named = rows.map(row => ({
     row,
-    length: Math.max(0, ...serviceNames(row)
-      .map(capabilityText)
-      .filter(name => name.length >= 2 && !/^(?:早餐|午餐|晚餐|吃饭|购物|打印|文印|复印)$/.test(name) && q.includes(name))
-      .map(name => name.length)),
+    length: Math.max(0, ...venueWords(row).filter(name => q.includes(name)).map(name => name.length)),
   }))
   const best = Math.max(0, ...named.map(match => match.length))
   if (best)
     return named.filter(match => match.length === best).map(match => match.row)
   if (express.test(q))
     return rows.filter(row => row.content.category === 'express')
-  if (canteen.test(q) || q.includes('吃饭'))
+  if (canteen.test(q) || (q.includes('吃饭') && !policies.外食规定.test(q)))
     return rows.filter(row => row.content.category === 'dining' && canteen.test(row.content.name))
   return []
 }
@@ -167,9 +184,10 @@ const timedPair = /^([^,]{1,32}),(?:在?校内|学校)?([^和跟与,]{2,16})[和
 
 export function compareServiceHours(q: string, published: CampusMaterial[], reference: (row: CampusMaterial) => SearchResult | undefined): CampusAnswer | undefined {
   const timed = /[一二两三四五六七八九十\d]点|\d:\d{2}/.test(q) && timedPair.exec(q)
-  const pair = timed ? timed.slice(2) : /^(?:请问,?)?([^和跟比与,]+)[和跟比与]([^,]+),?哪[个家](?:先(?:[开关]门?|闭馆|打烊)|[开关]门?得?[早晚])[呢呀啊?。!]*$/.exec(q)?.slice(1)
+  const pair = timed ? timed.slice(2) : /^(?:请问,?)?(?:(?:在学校|在校内)?我?想?先[去买喝]?)?([^和跟比与再,]+)(?:[和跟比与]|再[去买喝]?)([^,]+?),?(?:这?两[家处])?(?:早上|上午|晚上)?哪[个家](?:先(?:[开关]门?|闭馆|打烊)|[开关]门?得?[早晚])[呢呀啊?。!]*$/.exec(q)?.slice(1)
   if (!pair)
     return
+  const opening = /哪[个家]先?开/.test(q)
   const rows = published.filter((row): row is Service => row.kind === 'service' && row.content.category !== 'transport')
   const venue = (subject: string) => {
     const name = timed ? subject.replace(/^[去吃买喝]/, '').replace(/^([早午晚])饭$/, '$1餐').replace(/^[拿领]快递$/, '取快递') : subject
@@ -189,23 +207,25 @@ export function compareServiceHours(q: string, published: CampusMaterial[], refe
     }
     // Never rank approximate times, split periods, dated schedules or overnight ranges.
     const range = !notes && /^(?:开放|营业)时间\s*([01]\d:[0-5]\d|2[0-3]:[0-5]\d)[–-]([01]\d:[0-5]\d|2[0-3]:[0-5]\d)$/.exec(openingText)
-    const close = range && range[1]! < range[2]! ? range[2] : undefined
-    return { source, close, label: row.content.name, text: `${row.content.name}：${openingText}` }
+    const edge = range && range[1]! < range[2]! ? range[opening ? 1 : 2] : undefined
+    return { source, edge, label: row.content.name, text: `${row.content.name}：${openingText}` }
   }
   const left = venue(pair[0]!)
   const right = venue(pair[1]!)
   if (!left || !right || left.source.sourceId === right.source.sourceId)
     return { text: '想先查哪个服务点的时段？', sources: [] }
   let hint = '以上为登记时段，请按当天安排核实。'
-  if (left.close && right.close && left.close !== right.close && /哪[个家]先?(?:关|打烊|闭馆)/.test(q)) {
-    const earlier = left.close < right.close ? left : right
-    hint = `按登记时段，${earlier.label}先关门。`
+  if (left.edge && right.edge && left.edge !== right.edge) {
+    const earlier = left.edge < right.edge ? left : right
+    hint = `按登记时段，${earlier.label}先${opening ? '开' : '关'}门。`
   }
-  return { text: [left.text, right.text, hint].join('\n'), sources: [left.source, right.source] }
+  const sources = [left.source, right.source]
+  return { text: [left.text, right.text, hint].join('\n'), sources, serviceContext: { capability: 'hours', subject: q, choices: sources.map(s => s.sourceId) } }
 }
 
 function relevantEvidence(row: Service, capability: Capability, specific?: RegExp) {
   const match = { ...policies, 柜台: bookDesk, print: /打印|复印|文印|彩印|印制|印刷/, delivery, order: ordering, payment, reservation }[capability]
+  const mentions = (text: string) => match.test(withoutServiceName(capabilityText(text), row))
   const { summary, notes, sections = [] } = row.content
   // A direction to a neighbouring business cannot establish this provider's services.
   const anotherProvider = /(?:隔壁|对面|旁边|附近|校外|其他|别家|另一家)(?:的|有家|有)?[^，。；\n]{0,8}(?:店|铺|商家|餐厅|食堂|窗口|档口|平台|驿站)/
@@ -220,14 +240,14 @@ function relevantEvidence(row: Service, capability: Capability, specific?: RegEx
       }
       if (part)
         passages.push(part)
-      const subject = capability === 'payment' ? sentence.split(/[，,]/).find(clause => match.test(clause)) : sentence
-      part = subject && match.test(subject) && !anotherProvider.test(subject) ? sentence : ''
+      const subject = (capability === 'payment' ? sentence.split(/[，,]/) : [sentence]).find(mentions)
+      part = subject && !anotherProvider.test(subject) ? sentence : ''
     }
     if (part)
       passages.push(part)
   }
   for (const section of sections) {
-    if ((match.test(section.title) || match.test(section.text)) && !anotherProvider.test(`${section.title}${section.text}`))
+    if ((mentions(section.title) || mentions(section.text)) && !anotherProvider.test(`${section.title}${section.text}`))
       passages.push(books ? `「${section.title}」${section.text}` : section.text)
   }
   return [...new Set(passages.map(s => s.trim()).filter(s => s && (!specific || specific.test(s))))]
@@ -250,7 +270,7 @@ function explain(row: Service, q: string, context: ServiceRequest): string {
   }
   if (askContact.test(q) && !policies.电话预订.test(q))
     return row.content.phone ? `${label}的联系电话是 ${row.content.phone}。` : `${label}的资料没有登记联系电话。${next}`
-  if (capability === '实时余位' || capability === '当日菜单')
+  if (capability === '实时余位' || capability === '当日菜单' || capability === '在售商品和库存')
     return `无法从${label}的登记资料确认${capability}。${next}`
   if (bookService(capability)) {
     // Require the time in the same clause, but quote the full passage with its exceptions.
@@ -280,6 +300,12 @@ function explain(row: Service, q: string, context: ServiceRequest): string {
     : capability === 'reservation' ? roomName.exec(subject)?.[0] ?? /借书|座位|入馆/.exec(subject)?.[0] : undefined
   let request = capability === 'payment' ? `${focus ?? '这种方式'}支付` : capability === 'reservation' ? `${focus ?? ''}预约要求` : capability
   let specific = focus === '手机' ? /手机|微信|支付宝|扫码/ : focus && new RegExp(focus)
+  if (capability === '饮品菜单') {
+    const drink = policies.饮品菜单.exec(subject)?.[1]
+    specific = drink && new RegExp(drink)
+  }
+  if (capability === '线上点单')
+    request = '能否线上点单'
   if (capability === '自助还书箱' && /通宵|夜间|闭馆后|全天/.test(subject)) {
     const allNight = /通宵|全天/.test(subject)
     request = allNight ? '通宵自助还书箱' : '闭馆后使用还书箱的安排'
@@ -347,9 +373,11 @@ function explain(row: Service, q: string, context: ServiceRequest): string {
   }
   if (capability === 'delivery' && wantsDorm && evidence.length && !evidence.some(text => /宿[舍楼]|寝室|公寓|生活区|楼[上下]|门口/.test(text)))
     missing.push('能否送到宿舍')
-  const orderEvidence = capability === 'delivery' && ordering.test(subject) ? relevantEvidence(row, 'order') : []
-  if (capability === 'delivery' && ordering.test(subject) && !orderEvidence.length)
-    missing.push('能否提前下单')
+  const online = policies.线上点单.test(subject)
+  const withOrder = capability === 'delivery' && (online || ordering.test(subject))
+  const orderEvidence = withOrder ? relevantEvidence(row, online ? '线上点单' : 'order') : []
+  if (withOrder && !orderEvidence.length)
+    missing.push(online ? '能否线上点单' : '能否提前下单')
   if (askPrice.test(q) && !evidence.some(text => /[费钱元价]|起[订送]/.test(text)))
     missing.push('这项服务的收费或起订条件')
   if (askTiming.test(q) && !evidence.some(text => /截单|\d+[：:点时分]|分钟|时段|工作日|周末/.test(text)))
@@ -382,25 +410,32 @@ export function serviceCapabilityFollowup(q: string, context?: ServiceContext): 
   }
   if (!context.materialId && context.capability === 'delivery' && (parcel.test(q) || food.test(q)))
     return true
-  if (/取件|营业|开门|关门|开饭|供餐|[早午晚][餐饭]|打烊|收档|闭馆|关店|开店/.test(q) && !recognize(q))
+  if (/取件|营业|[开关]门|几[点时](?:才|再)?[开关]|开饭|供餐|[早午晚][餐饭]|打烊|收档|闭馆|关店|开店/.test(q) && !recognize(q))
     return false
   if (context.capability === 'payment' && changePayment.test(q))
     return true
-  const selectsVenue = !context.materialId && (express.test(q) || canteen.test(q))
+  const selectsVenue = !context.materialId && (express.test(q) || canteen.test(q) || (!!context.choices && (studyChoice.test(q) || /[馆店堂站部室]$/.test(q))))
   return verifyAnswer.test(q) || askContact.test(q) || askPrice.test(q) || askTiming.test(q) || !!recognize(q) || selectsVenue
     || /^那?(?:黑白|彩色|双面|单面|楼下|门口|送上楼|寝室门口|自取)(?:呢|行吗|可以吗)?[？?。]*$/.test(q)
 }
 
 export function asksServiceCapability(q: string, hasPrevious: boolean) {
   const text = capabilityText(q)
-  return !!recognize(text) && (hasPrevious || /[馆店铺]|咖啡|奶茶/.test(text) || express.test(text) || canteen.test(text) || referenceWords.test(text))
+  return !!recognize(text) && (hasPrevious || /[馆店铺]|咖啡|奶茶|小卖部/.test(text) || express.test(text) || canteen.test(text) || referenceWords.test(text))
     && /[？?呢吗么嘛不]|能不能|可否|行不行/.test(text)
 }
 
-export function serviceCapabilityAnswer(question: string, published: CampusMaterial[], reference: (row: CampusMaterial) => SearchResult | undefined, previousId?: string, previous?: ServiceRequest): CampusAnswer | undefined {
+export function serviceCapabilityAnswer(question: string, published: CampusMaterial[], reference: (row: CampusMaterial) => SearchResult | undefined, previousId?: string, prior?: ServiceContext): CampusAnswer | undefined {
   const q = capabilityText(question)
+  const previous = prior?.capability === 'hours' ? undefined : prior
   const rows = published.filter((row): row is Service => row.kind === 'service' && row.content.category !== 'transport')
-  const named = candidates(q, rows)
+  const choiceIds = prior?.choices
+  const choices = choiceIds ? rows.filter(row => choiceIds.includes(row.id)) : []
+  const reading = previous?.choices && studyChoice.test(q)
+  const named = reading ? choices.filter(row => row.content.category === 'study') : candidates(q, rows)
+  if (reading && named.length !== 1)
+    return { text: '刚才列出的地点里无法确认你指的是哪一处，请说明地点名称。', sources: [] }
+  const request = named.reduce(withoutServiceName, q).trim()
   if (!named.length && /公交|巴士|[乘坐上]车|车票/.test(q))
     return
   // A generic alias like 驿站 must not turn another operator's name into a match.
@@ -410,7 +445,7 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
   const anchored = named.length > 0 || express.test(q) || canteen.test(q)
   const oldId = previous?.materialId || previousId
   const old = oldId ? rows.find(row => row.id === oldId) : undefined
-  const direct = previous?.capability === 'payment' && changePayment.test(q) ? 'payment' : recognize(q, named[0] ?? old)
+  const direct = previous?.capability === 'payment' && changePayment.test(q) ? 'payment' : recognize(request, named[0] ?? old)
   if (direct === '退回规则' && !parcel.test(q) && !express.test(q) && (old?.content.category !== 'express' || /投稿|校园墙|帖子|活动|反馈|申请/.test(q)))
     return
   if (direct === '打包和预留' && ((!anchored && old?.content.category !== 'dining') || /资料|文件|报告|作业|行李/.test(q)))
@@ -418,7 +453,7 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
   // Only a bare venue switch carries the old request. A new task can also end with 呢.
   const venueOnly = previous && named.some(row => serviceNames(row)
     .some(name => /^(?:那|换成|改问)?呢[?。]*$/.test(q.replace(name, ''))))
-  const followup = serviceCapabilityFollowup(q, previous) || venueOnly
+  const followup = serviceCapabilityFollowup(previous?.choices ? q : request, previous) || venueOnly
   if (!direct && !followup)
     return
   if (direct === 'print' && /教室/.test(q) && !/打印|复印|文印|彩印/.test(q))
@@ -435,20 +470,24 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
   // A general request for a print shop should still go through directory search.
   if (/(?:哪里|哪儿|哪家|哪里有|还有哪|换个地方).{0,10}(?:打印|印|能打)|(?:打印|文印)店/.test(q) && !anchored)
     return
-  if (!anchored && !previous && !referenceWords.test(q) && !old && (direct !== 'delivery' || !/[食餐饭菜]|外卖|宿舍|寝室/.test(q)))
+  if (!anchored && !previous && !referenceWords.test(q) && !old && !choices.length && (direct !== 'delivery' || !/[食餐饭菜]|外卖|宿舍|寝室/.test(q)))
     return
   const capability = direct ?? previous!.capability
-  const sameTopic = previous && previous.capability === capability && capability !== 'payment' && capability !== 'reservation' && capability !== '单品价格' && !named.some(row => row.id !== oldId)
-  const context: ServiceRequest = { capability, subject: sameTopic || !direct ? `${previous!.subject} ${q}`.slice(-200) : q }
+  const sameTopic = previous && previous.capability === capability && !['payment', 'reservation', '单品价格', '饮品菜单'].includes(capability) && !named.some(row => row.id !== oldId)
+  const context: ServiceRequest = { capability, subject: sameTopic || !direct ? `${previous!.subject} ${request}`.slice(-200) : request }
   if (direct === '自习桌椅数量') {
     const sameRoom = !anchored && previous?.materialId && previous.materialId === old?.id
       && (previous.capability === 'reservation' || previous.capability === capability)
       && /^那?(?:里面|那里)?(?:一共|总共)?有?(?:几|多少)[张个]?(?:桌子?|座位|自习位)[呢呀?。!]*$/.test(q)
     context.subject = (sameRoom ? roomName.exec(previous.subject)?.[0] ?? '' : '') + q
   }
-  const venues = anchored ? named : old ? [old] : []
+  if (choiceIds && ((!anchored && choices.length !== choiceIds.length) || (previous && !direct && named.some(row => !choiceIds.includes(row.id)))))
+    return { text: '刚才的地点资料已有变化，请重新确认地点。', sources: [] }
+  const venues = anchored ? named : old ? [old] : choices
   if (venues.length !== 1) {
     const sources = venues.flatMap(row => reference(row) ?? [])
+    if (venues === choices && sources.length === 2)
+      return { text: `你想问${sources[0]!.title}还是${sources[1]!.title}？`, sources, serviceContext: { ...context, choices: choiceIds } }
     let text: string
     if (sources.length)
       text = '你想问哪个服务点？请补充名称或校区。'

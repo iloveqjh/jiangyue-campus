@@ -76,10 +76,12 @@ function numeral(value: string) {
   return tens ? Number(tens[1] || 1) * 10 + Number(tens[2]) : Number(digits)
 }
 
+const clockPattern = /(?<![\d:])(\d{1,2}):(\d{2})(?!\d)|([\d零〇一二两三四五六七八九十]+)点(?:过?(一刻|三刻|半|[\d零〇一二两三四五六七八九十]+分?))?/g
+
 function arrival(question: string, meal?: string) {
   // 周二十点 means Tuesday at ten. Do not consume the weekday as a tens digit.
   const q = question.replace(/(?:周|星期|礼拜)[一二三四五六日天]/g, ',')
-  const clocks = [...q.matchAll(/(?<![\d:])(\d{1,2}):(\d{2})(?!\d)|([\d零〇一二两三四五六七八九十]+)点(一刻|三刻|半|[\d零〇一二两三四五六七八九十]+分?)?/g)]
+  const clocks = [...q.matchAll(clockPattern)]
   const clock = clocks[0]
   if (!clock || (clocks.length > 1 && !(clocks.length === 2 && /从[^，,。]{1,16}到.{1,30}等/.test(q))))
     return
@@ -114,6 +116,23 @@ function serviceMeal(q: string) {
     return `${meals[0]![1] || meals[0]![2]!.replace('中', '')[0]}餐`
   if (!meals.length && /[饭餐]/.test(q))
     return /中午/.test(q) ? '午餐' : /晚上/.test(q) ? '晚餐' : /早上/.test(q) ? '早餐' : undefined
+}
+
+// Do not inherit a provider when the student names another one before or after the clock.
+function afterClock(q: string) {
+  return /^(?:请问,?)?(?:那我?|我)?(?:[今明][天早晚])?(?:早上|上午|中午|下午|晚上)?#(?:左右)?(.+)$/.exec(q.replace(clockPattern, '#'))?.[1]
+}
+
+export function campusPickupTime(q: string) {
+  return /^[去到在]?(?:学校|校内|校园)[取拿领](?:件|快递|包裹),?(?:会不会|会|是不是|还)?(?:正好|刚好)?(?:扑空|开门|营业|来得及)?[吗呢?。!]*$/.test(afterClock(q) ?? '')
+}
+
+// A short arrival question may reuse the meal, never a time or a conclusion.
+export function mealFollowup(q: string, prior = '') {
+  const plain = q.replace(/^(?:[记说]错了[,，]?|改问)是?/, '')
+  if (!/^(?:[冲赶]?过去|去|到那[儿里]?|下课)?[,，]?(?:[就还在]|一定|肯定){0,4}(?:能吃上饭?|吃得上饭?|有饭|供餐|开饭|来得及|买[不得]到吃的)(?:的点)?[了吗么呀啊呢?。!]*$/.test(afterClock(plain) ?? ''))
+    return
+  return /[早晚]|[上中下]午/.test(plain) ? plain : (serviceMeal(prior) ?? '') + plain
 }
 
 // Keep the full original when the student asks about several periods or

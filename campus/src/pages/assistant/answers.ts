@@ -25,7 +25,7 @@ import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, sche
 import { answerCourseResourceQuestion } from './learning-resources'
 import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
 import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
-import { explainServiceHours, listedServiceHours } from './service-hours'
+import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup } from './service-hours'
 
 export interface CampusAnswer {
   text: string
@@ -332,7 +332,7 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
   if (facility !== undefined)
     return facility || `这份资料没有明确说明${/充电宝|移动电源/.test(text) ? '是否提供充电宝' : '你问的设施或服务'}，请向服务点核实。`
   const clock = /[一二两三四五六七八九十\d]点|\d:\d{2}/.test(text)
-  const asksServiceHours = /几点|时间|开门|关门|营业|开放|锁门|什么点|供[应餐]到|[早晚]班|一早/.test(text)
+  const asksServiceHours = /几点|时间|开门|关门|营业|开放|锁门|什么点|供[应餐]到|[早晚]班|一早|(?:早上|晚上|[上中下]午)呢[?。]*$/.test(text)
     || (item.kind === 'service' && !transport && (clock || /还开|几时|何时|啥时|什么时候|打烊|收[摊档]|[开关][馆店]|开不开|闭馆|开着|[早午晚][餐饭][呢啊呀吗没?？]*$|开饭|供餐|有饭|能进|能去|还能买/.test(text)))
   const days = weekendDays(text)
   if (item.kind === 'service' && !transport && (asksServiceHours || days.length)
@@ -352,7 +352,7 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
       : special && !schedule?.includes(special) ? `资料没有单列${special}时段，请核实。\n` : ''
     const conclusion = !transport && explainServiceHours(item.content, text)
     const condition = item.content.notes?.match(/[^。\n]*(?:浮动|暂停|临时|除外|休息|不开放|歇业)[^。\n]*。?/)?.[0]
-      || (/还有|晚到|来得及|没饭|吃上/.test(text) && item.content.notes?.match(/[^。\n]*(?:供应以现场|晚到)[^。\n]*。?/)?.[0])
+      || (/还有|晚到|来得及|没饭|吃上|买[得不]到吃的/.test(text) && item.content.notes?.match(/[^。\n]*(?:供应以现场|晚到)[^。\n]*。?/)?.[0])
     const note = condition || (clock || /现在|还[有开能]|[今明][晚天早]/.test(text) ? '登记时段仅供参考，以现场实际为准。' : '')
     const listed = listedServiceHours(schedule, text) || hours?.map(rule => `${weekdayLabel(rule.weekdays)}：${periodLabel(rule)}`).join('\n')
     const stock = /买得到|买到|有货/.test(text) && item.content.category === 'living' && '库存未核实。'
@@ -443,18 +443,18 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     if (lines.length > 1)
       return { text: '你想先核对哪条线路？请告诉我准备乘坐的线路号。', sources: [] }
     const line = lines[0]
-    if (!line && /[和跟比与].+哪[个家]/.test(q)) {
+    if (!line && /[和跟比与再].+哪[个家]/.test(q)) {
       const comparison = compareServiceHours(q, published, reference)
       if (comparison)
         return comparison
     }
-    const capability = !line && !credential && serviceCapabilityAnswer(q, published, reference, previousSourceId, previousService?.capability === 'hours' ? undefined : previousService)
+    const capability = !line && !credential && serviceCapabilityAnswer(q, published, reference, previousSourceId, previousService)
     if (capability)
       return capability
     const previous = previousSourceId ? byId.get(previousSourceId) : undefined
     const mealChange = /^(?:那|改问)?(?:早上|中午|晚上)[这那一]?顿(?:比(?:早上|中午|晚上)[早晚][,，]?)?(?:开始|结束)?的?(?:时间|时候|几点)?[呢吗呀?。]*$/.test(q)
     const meal = previous?.kind === 'service' && previous.content.category === 'dining'
-      && (mealChange || /^(?:那我?|我)?(?:[今明][早晚天]|[今明]天晚上)?[一二两三四五六七八九十\d]{1,3}点(?:半|\d{1,2}分?)?(?:左右)?(?:过去|去|到那[儿里]?)?还?(?:能吃上饭?|吃得上饭?|有饭|供餐|开饭|来得及)[吗么呀啊呢?。!]*$/u.test(q))
+      && (mealChange ? q : mealFollowup(q, previousQuestion))
     const followup = !line && (meal ? 'hours' : contextualQuestion(q))
     if (followup) {
       const item = previous
@@ -473,7 +473,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
           return { text: detailAnswer(item, 'phone'), sources: [source] }
         const room = previousService?.materialId === item.id && roomName.exec(previousService.subject)?.[0]
         const hint = room && !source.title.includes(room) ? `以下是${source.title}整体时段，无法据此确认${room}是否开放。\n` : ''
-        return { text: hint + sourceAnswer(item, `${q}开放时间`, now), sources: [source] }
+        return { text: hint + sourceAnswer(item, `${meal || q}开放时间`, now), sources: [source] }
       }
       if (!item || !source)
         return { text: '你想查哪个地点的开放时间？请告诉我地点名称，重名时也请注明校区。', sources: [] }
@@ -492,6 +492,12 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
       results = results.filter(result => result.type === 'student-affair' && result.relevance >= 2)
       if (!results.length)
         return { text: '学习资料不能确认本次报名截止时间，请核对学校当期考试报名通知。', sources: [] }
+    }
+    if (!results.length && !line && campusPickupTime(q)) {
+      const stops = published.filter(row => row.kind === 'service' && row.content.category === 'express')
+      results = stops.flatMap(row => reference(row) ?? [])
+      if (results.length > 1)
+        return { text: '你想去哪个驿站取件？', sources: results.slice(0, 4) }
     }
     if (!results.length) {
       const terms = new Set<string>()
