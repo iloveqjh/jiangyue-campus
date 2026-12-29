@@ -201,6 +201,16 @@ test('成员填报和按身份发失物帖已精确定位页面，不能让整�
   }
 })
 
+test('个人课缺“同学讨论”时还能直接从发布页求助，课程关联可以留空', () => {
+  for (const q of ['课表里自己加的个人课没有资料，想问问同学，点哪个入口？', '从课表点进去发现这门课没资料，想问上过的同学，有哪个入口能接着问']) {
+    const a = answer(q, now)
+    assert.equal(a.product?.route, '/pages/timetable/index?source=legacy', q)
+    assert.match(a.text, /有「同学讨论」.*问问同学.*没有.*发布 → 求助.*关联课程.*留空/)
+    assert.match(a.text, /共享公开帖不限同班.*本机试用不会送达同学/)
+    assert.doesNotMatch(a.text, /自动关联|一定能看到/)
+  }
+})
+
 test('先分清本机操作、演示身份和读取别人的记录', () => {
   for (const [question, topic] of [
     ['想备份本学期课表，调过的课程能留着吗？', 'timetable-semester'],

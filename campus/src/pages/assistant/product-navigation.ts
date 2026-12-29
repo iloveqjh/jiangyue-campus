@@ -123,7 +123,10 @@ export const discussionGuide = study && timetable && {
   ...study,
   title: '本机课表 · 课程讨论',
   route: timetable.route,
-  body: study.body.replace('可选「学习资源」，', '').replace('也可进去提问', '时可进去点「问问同学」'),
+  body: study.body
+    .replace('可选「学习资源」，', '')
+    .replace('也可进去提问', '时可进去点「问问同学」')
+    .replace('发帖可按提示关联课程，', '没有这个入口就点「发布 → 求助」，写明课程和问题。找不到对应课时，「关联课程」可留空。'),
 }
 
 export const earlierTimetable = /(?:上个?学期|前一个学期|[旧老原]学期|原[来先]|(?:以前|之前)(?:的?那?个?学期)?)的?课程?表/
