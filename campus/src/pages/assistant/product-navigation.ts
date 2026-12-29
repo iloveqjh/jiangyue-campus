@@ -324,8 +324,10 @@ export function otherTaskApplication(q: string) {
 
 const taskInstructions = {
   apply: ['我想接', '确认接下'],
+  claim: ['我想接', '确认接下'],
   owner: ['邀请接下'],
   contact: ['主动分享'],
+  newPartner: ['后续合作需要'],
   finish: ['核对并确认完成', '担保'],
   reward: ['担保'],
   withdraw: ['撤回申请'],
@@ -370,9 +372,17 @@ function helperExit(q: string) {
 export function taskStep(q: string, continuing = false) {
   if (!continuing && !/任务|跑腿|帮忙|退出协助|申请帮.{0,5}[带取搬送拿]/.test(q))
     return
-  if (external.test(q) || /比赛|社团|班委|奖学金|助学|请假|审批|教务|管理器|选课|报名费|退款|扣款|扣.{0,5}钱|[替帮代]我|名单|[他她]的|对方的|代发|\d{5}/.test(q))
+  if (external.test(q) || /比赛|社团|班委|奖学金|助学|请假|审批|教务|管理器|选课|课后|作业|报名费|退款|扣款|扣.{0,5}钱|[替帮代]我|名单|[他她]的|对方的|代发|\d{5}/.test(q))
     return
-  if (/联系方式|电话|手机号|微信号/.test(q)) {
+  if (/联系方式|联系卡|电话|手机号|微信号/.test(q)) {
+    if (!/查|读|给我|发我|转发|他人|别人|群聊/.test(q)) {
+      if (/换(?:了|个)?人|换.{0,4}(?:协助|接手)|下一个(?:人|接)|新(?:接手|协助|搭档)/.test(q)
+        && /分享过?的|之前|原来|上次|旧/.test(q) && /[传转发]给|自动|跟[过着]|看[到见]/.test(q)) {
+        return 'newPartner'
+      }
+      if (/选[了中]|邀请|确认/.test(q) && /自动|自己就/.test(q) && /联系(?:方式|卡)/.test(q))
+        return 'contact'
+    }
     if (/我(?:自己)?(?:[留填写][下过的好]?)?的?(?:联系方式|电话|手机号|微信号)/.test(q)
       && /申请|对方|他们|大家|报名|接下/.test(q) && /自动|[收看]|可见/.test(q) && !/查|读|给我|发我|转发/.test(q)) {
       return 'contact'
@@ -389,8 +399,12 @@ export function taskStep(q: string, continuing = false) {
     return 'finish'
   if (/我.{0,5}发[的了布起]|楼主/.test(q) && /申请|报名|来接/.test(q) && /[挑选]|怎么定|邀请|下一步|让.{0,6}接/.test(q))
     return 'owner'
+  if (/任务/.test(q) && /我想接(?![着收听到通入待近触送])|提交申请/.test(q)
+    && /锁|独占|归我|算我|抢[到下]|(?:别人|他人|其他同学)(?!的).{0,6}[接报申]/.test(q) && !otherTaskApplication(q)) {
+    return 'claim'
+  }
   if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && !otherTaskApplication(q)
-    && /[按点选][啥什哪]|[在从去]哪[里儿]?(?:报|申请)|申请.{0,8}(?:算|能|可以).{0,6}(?:接[到下单]|开始)/.test(q)) {
+    && /(?:怎么|如何)申请接|申请接任务.{0,6}(?:怎么|如何)|[按点选][啥什哪]|[在从去]哪[里儿]?(?:报|申请)|申请.{0,8}(?:算|能|可以).{0,6}(?:接[到下单]|开始)/.test(q)) {
     return 'apply'
   }
 }
@@ -398,6 +412,10 @@ export function taskStep(q: string, continuing = false) {
 export function taskGuide(step: keyof typeof taskInstructions) {
   const topic = article('community-help', ...taskInstructions[step])
   if (topic) {
+    if (step === 'claim')
+      return { ...topic, title: '校园 · 任务协助', body: `任务还在征集时，其他同学也可以申请。${topic.body}` }
+    if (step === 'newPartner')
+      return { ...topic, title: '校园 · 任务交接', body: topic.body.replace(/^.*后续合作需要/, '原有联系卡不会转给新接手的同学。后续合作需要') }
     if (step === 'ownerExit')
       return { ...topic, title: '校园 · 任务协助', body: '你想结束自己发布的任务，还是换一位同学协助？' }
     if (step === 'exitStage' || ((step === 'decline' || step === 'release' || step === 'closedExit') && !topic.body.includes(taskInstructions[step][0])))

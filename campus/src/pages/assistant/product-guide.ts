@@ -542,7 +542,7 @@ export function productFollowUpKind(question: string, context?: ProductContext):
   if (context?.topicId === 'home-layout' && /^我?(?:换[了成]?另?|用|另)一?[台部个]?新?(?:手机|平板|设备)(?:[以之]?后)?,?[也还能会]*(?:自动|跟着|一起)?(?:同步|变|一样|保留|跟过来)?$/.test(q))
     return 'deviceLayout'
   const scope = context?.topicId === 'my-favorites' ? q.replace(/((?:换[台部个]?|新)(?:手机|设备))(?:重新)?登录/, '$1') : q
-  if (mixed.test(q) || /还有个?问题|还想查|换个|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信(?!号)|公众号|打印店/.test(scope) || keepsAccountOrInboxLocal(q))
+  if (mixed.test(q) || /还有个?问题|还想查|换个(?!人接)|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信(?!号)|公众号|打印店/.test(scope) || keepsAccountOrInboxLocal(q))
     return
   if (context?.topicId === communityTopic && asksToChangeOthersLostPost(q))
     return

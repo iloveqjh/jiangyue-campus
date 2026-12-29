@@ -62,6 +62,31 @@ test('任务里查他人电话、代发和其他报名事项不触发本人分�
   }
 })
 
+test('点我想接后核对选人和联系卡，换人不继承原有联系卡，完成不等于打款', async () => {
+  let previous
+  for (const [q, expected] of [
+    ['任务上我点了「我想接」，就锁给我了？', /其他同学也可以申请.*发布者选一人.*邀请接下.*确认接下/],
+    ['被选中还没点确认，联系方式自动给对方了吗？', /不会自动分享联系方式.*双方确认后可主动分享/],
+    ['换个人接，原来那张联系卡也传给新同学？', /不会转给.*重新确认/],
+    ['那对方点我已完成，会自动收到酬谢吗？', /不代表付款.*不提供支付或担保/],
+  ]) {
+    const result = ask(q, now, previous)
+    assert.match(result.text, expected, q)
+    assert.equal(result.product?.route, '/pages/campus', q)
+    assert.ok(isCampusQuestion(q, previous), q)
+    await askCampusAgent(() => assert.fail(q), q, previous)
+    previous = followUpContext(q, result)
+  }
+  const q = '我申请了个任务，换人之后我之前分享的联系方式会自动转给新同学吗？'
+  assert.match(ask(q, now).text, /不会转给.*重新确认/)
+  assert.match(ask('我想申请接任务，怎么操作', now).text, /提交申请.*确认接下/)
+  const task = followUpContext(q, ask(q, now))
+  for (const out of ['帮我转发联系卡给新人', '把他的联系方式给我', '社团换个人值班，联系卡会跟过去吗？', '我想接着问作业任务，会发给别人吗？', '我想接收课程任务通知，怎么设置？']) {
+    const reply = ask(out, now, task)
+    assert.doesNotMatch(reply.text, /主动分享|邀请接下|自动打款/, out)
+  }
+})
+
 test('发布者逐步选人、核对分享范围和完成回执，酬谢不自动结算', async () => {
   let previous
   for (const [q, expected] of [

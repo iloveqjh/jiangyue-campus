@@ -78,7 +78,8 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
   const namedContact = /的(?:联系方式|联系电话|手机号码?|微信号|电话|学号|住址)/
   const withoutOfficeContact = contactQuery.replace(/(?:学校|部门|处|办公室|中心|服务台|[办馆站店]|医院|学院|食堂|商家|书屋)(?:(?:有|有没有)?(?:能|可以|可)拨?打)?的(?:联系方式|联系电话|手机号码?|微信号|电话)/g, '')
   if (personalContact.test(contactQuery) || namedContact.test(withoutOfficeContact)) {
-    const policy = taskStep(query) === 'contact' ? localProductTopicFor(query) : undefined
+    const step = taskStep(query)
+    const policy = step === 'contact' || step === 'newPartner' ? localProductTopicFor(query) : undefined
     if (policy?.id === 'community-help')
       return productAnswer(policy)
     return { text: '个人联系方式请直接向本人索取。学校部门的公开联系方式可以按部门名称查询。', sources: [] }
