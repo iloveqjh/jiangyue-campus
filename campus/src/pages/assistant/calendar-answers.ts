@@ -2,6 +2,8 @@ import type { AcademicCalendarEvent } from '../../types/calendar'
 import type { CampusAnswer } from './answers'
 import { MAKEUP_SCHEDULES } from '../../data/academic-schedule'
 import { ACADEMIC_CALENDAR_EVENTS } from '../../data/calendar'
+import { normalizeSearchText } from '../../utils/campus-query'
+import { directoryQuery } from './unified-query'
 
 const events = ACADEMIC_CALENDAR_EVENTS.filter(item => !item.isDemo)
 const calendarYears = [...new Set(events.map(event => event.startDate.slice(0, 4)))]
@@ -145,8 +147,12 @@ function dateLabel(key: string) {
   return key.replace(/^(\d{4})-0?(\d+)-0?(\d+)$/, '$1年$2月$3日')
 }
 
+function eventDates(event: AcademicCalendarEvent) {
+  return dateLabel(event.startDate) + (event.endDate ? `至${dateLabel(event.endDate)}` : '')
+}
+
 function facts(event: AcademicCalendarEvent) {
-  const period = dateLabel(event.startDate) + (event.endDate ? `至${dateLabel(event.endDate)}` : '')
+  const period = eventDates(event)
   const note = event.type === 'exam'
     ? `校历未列出单科和个人考试日期、场次。${event.note?.replace(/^用户明确确认[：:]/, '按当前课表规则，') ?? ''}`
     : event.note ?? ''
@@ -167,6 +173,27 @@ function answerOn(day: string | undefined, text: string, ...rows: AcademicCalend
       return { type: 'calendar-event', sourceId: event.id, id: `calendar-event:${event.id}`, title: event.title, snippet: facts(event), metadata, relevance: 3, calendarDate }
     }),
   }
+}
+
+function calendarTitleKey(input: string) {
+  return normalizeSearchText(directoryQuery(input))
+}
+
+const titledEvents = events.map(event => ({ event, key: calendarTitleKey(event.title) }))
+
+export function calendarTitleAnswer(input: string): CampusAnswer | undefined {
+  const key = calendarTitleKey(input)
+  const matches = titledEvents.filter(row => row.key === key).map(row => row.event)
+  if (!matches.length)
+    return
+  const result = answer(matches.length === 1 ? facts(matches[0]!) : '校历有多条同名安排，请按日期选择。', ...matches)
+  for (const [i, source] of result.sources.entries()) {
+    const dates = eventDates(matches[i]!)
+    source.snippet = matches.length === 1 ? dates : ''
+    if (matches.length > 1)
+      source.metadata.unshift(dates)
+  }
+  return result
 }
 
 function daysBetween(from: string, to: string) {

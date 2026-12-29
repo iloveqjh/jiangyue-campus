@@ -546,6 +546,36 @@ test('校园查询列表和问答出处按本机演示标注演示台事务及�
   assert.equal(f.navigation.at(-1).searchParams.get('id'), 'demo_material_competition')
 })
 
+test('查校园逐字输入校历标题后可点原文，同名资料和校历都可选', async (t) => {
+  const f = fixture(t)
+  const title = '2026级新生报到'
+  const id = 'material_initial_registration'
+  const row = { id, kind: 'service', state: 'published', applicableTo: '合成校区', content: { id, category: 'living', name: title, summary: '合成报到窗口', dataStatus: 'verified' } }
+  globalThis.__campusTestMaterialsRepository = createLocalMaterialsRepository([], [row])
+  const page = f.mount(queryPage, await magnifier(f))
+  page.hooks.onShow()
+  await settle()
+  const input = (await page.nodes()).find(item => item.type === 'input')
+  input.props['onUpdate:modelValue']('2026级新生')
+  assert.equal(await sourceLink(page, '校历'), undefined)
+  input.props['onUpdate:modelValue'](title)
+  const candidates = async () => (await page.nodes()).filter(node => node.type === 'button' && label(node).includes(title))
+  assert.equal((await candidates()).length, 2)
+  await enter(page, title, '查询')
+  assert.equal(f.navigation.length, 1, '同名时不替用户跳转')
+  const [service, calendar] = await candidates()
+  assert.match(label(service), /合成报到窗口/)
+  assert.match(label(calendar), /9月11日.*9月12日/)
+  await calendar.props.onClick()
+  assert.equal(f.navigation.at(-1).search, '?eventId=freshman-registration-2026')
+  page.hooks.onHide()
+  page.hooks.onShow()
+  await settle()
+  assert.equal(page.bindings.input, title)
+  await (await candidates())[0].props.onClick()
+  assert.equal(f.navigation.at(-1).searchParams.get('id'), id)
+})
+
 test('完整问句恰好是已过期事务的标题，仍回答当前候车位置并打开 907 原文', async (t) => {
   const f = fixture(t)
   const question = '去高铁站在哪等车'

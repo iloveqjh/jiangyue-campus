@@ -20,7 +20,7 @@ import { periodLabel, weekdayLabel } from '../../utils/services'
 import { affairTimeStatus, formatAffairDate } from '../../utils/student-affairs'
 import { academicGuidance, examAudience } from './academic-guidance'
 import { boardingAnswer, busArrivalText, busScheduleAnswer, matchesTransitLine, numberedLines } from './boarding'
-import { answerCalendarQuestion, asksMakeupSource, peerMakeupScope } from './calendar-answers'
+import { answerCalendarQuestion, asksMakeupSource, calendarTitleAnswer, peerMakeupScope } from './calendar-answers'
 import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
@@ -28,6 +28,7 @@ import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, next
 import { localTimetablePage, taskStep, unclearProductChange } from './product-navigation'
 import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
 import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup, pickupPeriod } from './service-hours'
+import { createExactMaterialLookup, directoryQuery } from './unified-query'
 
 export interface CampusAnswer {
   text: string
@@ -696,7 +697,10 @@ export function createCampusAnswerer(directory: readonly CampusMaterial[], acade
     const missingTarget = unclearProductChange(q)
     if (missingTarget)
       return { text: missingTarget, sources: [] }
-    const calendar = answerCalendarQuestion(q, now, previousSourceId, previousQuestion)
+    const namedEvent = calendarTitleAnswer(question)
+    if (namedEvent && createExactMaterialLookup(published)(question).size)
+      return answer(directoryQuery(question), now)
+    const calendar = namedEvent ?? answerCalendarQuestion(q, now, previousSourceId, previousQuestion)
     if (calendar)
       return calendar
     const learningAnswer = answerCourseResourceQuestion(question, groups, stableResourceLinks, previousSourceId, previousQuestion, previousResourceId)

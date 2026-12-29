@@ -12,6 +12,7 @@ import { useMaterialsStore } from '../../stores/materials'
 import { isCourseResourceQuery } from '../../utils/course-resources'
 import { tickMaterialClock } from '../../utils/material-display'
 import { createCampusSearch, normalizeSearchText, searchResultDestination } from '../../utils/search'
+import { calendarTitleAnswer } from './calendar-answers'
 import { followUpContext } from './conversation'
 import { needsLearningCatalog } from './learning-resources'
 import { productTopicFor } from './product-guide'
@@ -39,7 +40,10 @@ const hasInput = computed(() => Boolean(normalizeSearchText(directoryQuery(input
 const exactLookup = computed(() => createExactMaterialLookup(materials.items))
 const exactIds = computed(() => exactLookup.value(input.value))
 const results = computed(() => hasInput.value ? search.value(directoryQuery(input.value), new Date(now.value)) : [])
+const calendarMatches = computed(() => calendarTitleAnswer(input.value)?.sources ?? [])
 const materialMatches = computed(() => {
+  if (materials.loading || materials.error)
+    return calendarMatches.value
   const matches = results.value.filter(item => item.type !== 'course-resource')
   const exact = matches.filter(item => exactIds.value.has(item.sourceId))
   if (exact.length < exactIds.value.size) {
@@ -48,7 +52,7 @@ const materialMatches = computed(() => {
         exact.push(item)
     }
   }
-  return [...exact, ...matches.filter(item => !exactIds.value.has(item.sourceId))]
+  return [...exact, ...calendarMatches.value, ...matches.filter(item => !exactIds.value.has(item.sourceId))]
 })
 const resourceMatches = computed(() => checking.value === 'course' ? [] : results.value.filter(item => item.type === 'course-resource'))
 const answerer = computed(() => createCampusTurnAnswerer(materials.items, undefined, courseResourceCatalog.groups, liveCourseResourceLinks, courseResourceCatalog.status === 'unavailable'))
@@ -203,7 +207,7 @@ async function submitQuery(value = input.value) {
   if (!materialMatches.value.length || isCourseResourceQuery(query))
     void loadCourseResources()
   resetAnswer()
-  if (confirmed && exactIds.value.size === 1) {
+  if (confirmed && exactIds.value.size === 1 && !calendarMatches.value.length) {
     const match = materialMatches.value.find(item => exactIds.value.has(item.sourceId))
     if (match)
       open(match)
@@ -289,8 +293,8 @@ function openAcademic() {
           重新读取
         </button>
       </CampusState>
-      <view v-else-if="materialMatches.length" class="matches">
-        <text class="section-title">{{ exactIds.size > 1 ? '请选择要查看的资料' : '校园资料' }}</text>
+      <view v-if="materialMatches.length" class="matches">
+        <text class="section-title">{{ exactIds.size + calendarMatches.length > 1 ? '请选择要查看的资料' : '校园资料' }}</text>
         <button v-for="result in materialMatches.slice(0, shown)" :key="result.id" class="source" @click="open(result)">
           <text class="source-title">{{ result.title }} ›</text>
           <text v-if="result.snippet" class="result-summary">{{ result.snippet }}</text>

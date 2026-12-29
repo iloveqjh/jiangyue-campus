@@ -11,6 +11,39 @@ const { MAKEUP_SCHEDULES } = await import('../src/data/academic-schedule.ts')
 const ask = createCampusTurnAnswerer([])
 const clock = new Date('2026-12-27T12:00:00+08:00')
 
+test('公开校历完整标题能回原文，重名只提供日期选项，不把普通关键词当问题', async () => {
+  const { ACADEMIC_CALENDAR_EVENTS } = await import('../src/data/calendar.ts')
+  const rows = ACADEMIC_CALENDAR_EVENTS.filter(row => !row.isDemo)
+  for (const title of new Set(rows.map(row => row.title))) {
+    const expected = rows.filter(row => row.title === title)
+    assert.equal(isCampusQuestion(title), false, title)
+    const result = ask(title, clock)
+    assert.deepEqual(result.sources.map(item => item.sourceId), expected.map(item => item.id), title)
+    if (expected.length > 1) {
+      assert.match(result.text, /选择|哪一天/)
+      assert.equal(new Set(result.sources.map(item => item.metadata.join())).size, expected.length)
+    }
+    for (const source of result.sources) {
+      assert.equal(source.type, 'calendar-event')
+      assert.deepEqual(await recheckAssistantSource(source, () => true), { url: `/pages/calendar/index?eventId=${source.sourceId}` })
+    }
+  }
+  for (const partial of ['新生', '报到', '2027级新生报到', '查开学典礼地点', '寒假图书馆']) {
+    assert.ok(!ask(partial, clock).sources.some(item => item.type === 'calendar-event'), partial)
+  }
+})
+
+test('同名发布资料优先于校历标题，撤下后只保留公开校历，完整问句仍可查日期', () => {
+  const id = 'public-orientation'
+  const title = '2026级新生报到'
+  const row = { id, kind: 'service', state: 'published', applicableTo: '合成校区', content: { id, category: 'living', name: title, summary: '合成报到窗口', dataStatus: 'verified' } }
+  const read = createCampusTurnAnswerer([row])
+  assert.deepEqual(read(title, clock).sources.map(item => item.sourceId), [id])
+  assert.match(read('26级新生报到是9月哪两天', clock).text, /9月11日.*9月12日/)
+  const after = createCampusTurnAnswerer([{ ...row, state: 'withdrawn' }])
+  assert.deepEqual(after('２０２６ 级新生报到？', clock).sources.map(item => item.sourceId), ['freshman-registration-2026'])
+})
+
 test('集中考试周和寒假的校历出处可以直接打开，追问结束日不再误作个人考试', async () => {
   const start = '学校集中考试是哪几天'
   const answer = ask(start, clock)
