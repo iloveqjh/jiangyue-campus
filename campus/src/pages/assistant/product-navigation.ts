@@ -547,7 +547,7 @@ function communityGuide(q: string, brokenLink = false) {
       const publish = article('publishing-messages')
       if (topic && publish) {
         const body = picked === seeking ? topic.body : topic.body.replace(picked ? '自己丢了选「我在寻找」，' : '捡到别人的东西选「我捡到了」，', '')
-        return { ...topic, body, route: publish.route, title: '发布失物帖' }
+        return { ...topic, body, route: publish.route, title: '去发布页选「失物」' }
       }
     }
   }

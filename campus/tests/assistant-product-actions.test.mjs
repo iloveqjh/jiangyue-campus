@@ -281,6 +281,7 @@ test('从发招领和寻物的口语找到发布，明确身份后只提示对�
   ]) {
     const a = answer(q, now)
     assert.equal(a.product?.route, '/pages/publish', q)
+    assert.equal(a.product.title, '去发布页选「失物」', q)
     assert.match(a.text, /发布 → 失物.*特征和大致地点.*保存到本机.*同学看不到.*共享版.*发布到校园/)
     assert.match(a.text, yes)
     assert.doesNotMatch(a.text, no)
