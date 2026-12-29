@@ -218,9 +218,13 @@ export function compareServiceHours(q: string, published: CampusMaterial[], refe
   if (!left || !right || left.source.sourceId === right.source.sourceId)
     return { text: '想先查哪个服务点的时段？', sources: [] }
   let hint = '以上为登记时段，请按当天安排核实。'
-  if (left.edge && right.edge && left.edge !== right.edge) {
-    const earlier = left.edge < right.edge ? left : right
-    hint = `按登记时段，${earlier.label}先${opening ? '开' : '关'}门。`
+  if (left.edge && right.edge) {
+    const action = opening ? '开门' : '关门'
+    const [first, last] = left.edge < right.edge ? [left, right] : [right, left]
+    const order = left.edge === right.edge
+      ? `两处${action}时间相同`
+      : /哪[个家][开关]门?得?晚/.test(q) ? `${last.label}${action}更晚` : `${first.label}先${action}`
+    hint = `按登记时段，${order}。`
   }
   const sources = [left.source, right.source]
   return { text: [left.text, right.text, hint].join('\n'), sources, serviceContext: { capability: 'hours', subject: q, choices: sources.map(s => s.sourceId) } }

@@ -228,3 +228,19 @@ test('两处之间的含糊指代先澄清，按用途选择后仍查原来的�
   }
   assert.deepEqual(read('现在食堂午餐几点开始？', now, context).sources.map(s => s.sourceId), [canteen.id])
 })
+
+test('问哪家开得晚或关得晚，按询问的方向比较，不对例外和同一时刻强排先后', () => {
+  const cafe = sample('campus-coffee', { openingText: '营业时间 08:40–20:30' })
+  const ask = createCampusTurnAnswerer([cafe, library])
+  const last = '咖啡店和图书馆哪个关门晚？'
+  const reply = ask(last, now)
+  assert.equal(isCampusQuestion(last), true)
+  assert.match(reply.text, /学校图书馆关门更晚/)
+  assert.deepEqual(reply.sources.map(s => s.sourceId), [cafe.id, library.id])
+  assert.match(ask('图书馆和咖啡店哪个开得晚？', now).text, /校园咖啡店开门更晚/)
+  assert.match(ask('咖啡店和图书馆哪个关得早？', now).text, /校园咖啡店先关门/)
+  const same = sample('campus-coffee', { openingText: '营业时间 08:40–21:35' })
+  assert.match(createCampusTurnAnswerer([same, library])(last, now).text, /两处关门时间相同/)
+  const special = sample('campus-coffee', { openingText: '营业时间 08:40–21:35', notes: '节假日闭店。' })
+  assert.doesNotMatch(createCampusTurnAnswerer([special, library])(last, now).text, /更晚|先关门|时间相同/)
+})

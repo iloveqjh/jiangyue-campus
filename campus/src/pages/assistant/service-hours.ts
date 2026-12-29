@@ -143,6 +143,12 @@ export function mealFollowup(q: string, prior = '') {
   return /[早晚]|[上中下]午/.test(plain) ? plain : (serviceMeal(prior) ?? '') + plain
 }
 
+function requestedDays(q: string) {
+  const holiday = /节假日|法定假/.test(q)
+  const workday = /工作日|上课(?:日|那天)/.test(q) || (holiday && /平时|平日|平常/.test(q))
+  return { holiday, workday }
+}
+
 // Keep the full original when the student asks about several periods or
 // when any line could contain an exception to the selected meal or shift.
 export function listedServiceHours(schedule: string | undefined, q: string) {
@@ -152,9 +158,9 @@ export function listedServiceHours(schedule: string | undefined, q: string) {
   const meal = serviceMeal(q)
   if (meal && lines.every(line => /^[早午晚]餐/.test(line)))
     return lines.find(line => line.startsWith(meal)) || schedule
-  const days = q.match(/工作日|节假日/g)
-  if (days?.length === 1 && lines.length === 2 && lines.some(line => line.startsWith('工作日')) && lines.some(line => line.startsWith('节假日')))
-    return lines.find(line => line.startsWith(days[0]!))
+  const { holiday, workday } = requestedDays(q)
+  if (holiday !== workday && lines.length === 2 && lines.some(line => line.startsWith('工作日')) && lines.some(line => line.startsWith('节假日')))
+    return lines.find(line => line.startsWith(holiday ? '节假日' : '工作日'))
   const shifts = q.match(/[早晚]班/g)
   if (shifts?.length === 1 && lines.length === 2 && lines[0]!.startsWith('上午') && lines[1]!.startsWith('下午'))
     return lines[shifts[0] === '早班' ? 0 : 1]
@@ -180,20 +186,20 @@ export function explainServiceHours(service: CampusService, q: string) {
     || (s.latestStart ?? s.start) >= (s.earliestEnd ?? s.end) || (s.earliestEnd ?? s.end) > s.end)) {
     return
   }
-  let slots = parsed.filter((s): s is Slot => !!s)
+  const slots = parsed.filter((s): s is Slot => !!s)
   const meal = serviceMeal(q)
   let condition = ''
   if (slots.some(slot => /节假日|工作日/.test(slot.label))) {
     const comparison = compareDays(q, slots)
     if (comparison)
       return comparison
-    const holiday = /节假日|法定假/.test(q)
-    const workday = /工作日|上课(?:日|那天)/.test(q)
-    if (holiday === workday)
-      return
-    const day = holiday ? '节假日' : '工作日'
-    slots = slots.filter(slot => slot.label === day)
-    condition = `若按${day}安排，`
+    const { holiday, workday } = requestedDays(q)
+    const days = [workday && '工作日', holiday && '节假日'].filter(Boolean)
+    const comparisons = days.map((day) => {
+      const result = explainSlots(slots.filter(slot => slot.label === day), q, meal)
+      return result && `若按${day}安排，${result}`
+    })
+    return comparisons.every(Boolean) ? comparisons.join('\n') : undefined
   }
   else if (/节假日|法定假/.test(q)) {
     condition = '未单列假日安排，若按常规时段，'
@@ -201,6 +207,11 @@ export function explainServiceHours(service: CampusService, q: string) {
   else if (/假期|放假|周末|双休日/.test(q)) {
     return
   }
+  const result = explainSlots(slots, q, meal)
+  return result && condition + result
+}
+
+function explainSlots(slots: Slot[], q: string, meal?: string) {
   if (slots.some(slot => /[早午晚]餐/.test(slot.label))) {
     if (!meal)
       return
@@ -236,5 +247,5 @@ export function explainServiceHours(service: CampusService, q: string) {
       return `${intro}比通常开始时间早。`
     return `${intro}还没到${next === slots[0] ? '登记' : '下一段'}时间，距 ${time(next.start)} 还有${duration(next.start - value)}。`
   }
-  return condition + status(at) + (ambiguous && at < 720 ? status(at + 720) : '')
+  return status(at) + (ambiguous && at < 720 ? status(at + 720) : '')
 }

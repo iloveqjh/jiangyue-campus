@@ -168,3 +168,23 @@ test('明确否定的时刻不能当成到达时间，跨日与近似时刻不�
   assert.match(late.text, /22:00.*浮动/)
   assert.doesNotMatch(late.text, /还有\d+分钟/)
 })
+
+test('同一时间对照平时和节假日，分别说明两类登记时段，周末不替代工作日', () => {
+  for (const q of ['晚上八点四十去义和堂，平时跟节假日都赶得上吗', '节假日和工作日晚上8点40去益禾堂还开着吗？', '上课日和节假日20:40益禾堂还开吗']) {
+    const result = ask(q, now)
+    assert.equal(isCampusQuestion(q), true, q)
+    assert.deepEqual(ids(result), [tea.id])
+    assert.match(result.text, /工作日.*20:40.*在登记时段内/, q)
+    assert.match(result.text, /节假日.*20:40.*时段已结束/, q)
+    assert.match(result.text, /工作日 10:45–20:45\n节假日 11:20–19:30/)
+  }
+  const only = ask('节假日晚上8点40去益禾堂开吗', now)
+  assert.match(only.text, /节假日.*20:40.*时段已结束/)
+  assert.doesNotMatch(only.text, /工作日/)
+  const weekly = ask('益禾堂普通周末晚上8点40开门吗', now)
+  assert.doesNotMatch(weekly.text, /20:40.*在登记时段内/)
+  const changed = sample('yihetang', { openingText: '工作日 09:00–17:30\n节假日 10:20–21:45' })
+  const revised = createCampusTurnAnswerer([changed])('平日和节假日晚上八点去益禾堂都还开吗？', now)
+  assert.match(revised.text, /工作日.*20:00.*时段已结束/)
+  assert.match(revised.text, /节假日.*20:00.*在登记时段内/)
+})
