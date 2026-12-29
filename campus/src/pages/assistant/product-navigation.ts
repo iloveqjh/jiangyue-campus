@@ -663,8 +663,10 @@ function communityGuide(q: string) {
   }
 }
 
+const poll = 'common-availability'
+
 export function memberGuide() {
-  const topic = article('common-availability', '成员填报')
+  const topic = article(poll, '成员填报')
   return topic && { ...topic, route: `${topic.route}?mode=poll&role=member`, title: '共同空档 · 成员填报', body: `点「查共同空档 → 邀同学填报」。${topic.body}` }
 }
 
@@ -738,12 +740,12 @@ export function productNavigation(q: string) {
     return article(agenda, '不会自动同步')
   if (/发布页|发活动|活动草稿|写.{0,4}活动/.test(q) && /活动/.test(q) && /没课|有空|空[档闲]/.test(q)
     && /[挑找选约]|时间|时段/.test(q) && !/报名|预约|已发布|日程|私人课表/.test(q)) {
-    return article('common-availability', '找时间和教室', '按课表找', '资料不足', '带回活动草稿')
+    return article(poll, '找时间和教室', '按课表找', '资料不足', '带回活动草稿')
   }
   if (/[和跟与约](?:我的?|几个|一个)?(?:[室舍]友|朋友|同学)|我们(?:俩|几个|两个?人)|大家一起/.test(q)
     && /都有空|都没[有排]?课|空[档闲]|有空一起/.test(q) && /一起|自习|复习|看书|[找约凑]时间|哪天|什么时候/.test(q)
     && !/课表|私人|代填|[帮替]我|同学的|[他她]的|[室舍]友的|开放|开门|预约|报名|投票|邀请|任务/.test(q)) {
-    return article('common-availability', '查共同空档', '仅按排课估算', '邀同学填报')
+    return article(poll, '查共同空档', '仅按排课估算', '邀同学填报')
   }
   if (/共同空档|邀同学填报|空档投票/.test(q) && /邀请|给了?我.{0,3}码/.test(q)
     && /收到|拿到|别人建|发[了给来]|被邀|成员/.test(q) && /选时|填|打开|粘贴|怎么用/.test(q)
@@ -751,22 +753,22 @@ export function productNavigation(q: string) {
     return memberGuide()
   }
   if (/教室/.test(q) && /资料不足/.test(q) && !/活动草稿|邀|填报|投票/.test(q))
-    return article('common-availability', '资料不足', '借用须另行核实')
-  const receipt = /答复码/.test(q) || (/共同空档|邀同学填报/.test(q) && /[发交]回.{0,6}码/.test(q))
+    return article(poll, '资料不足', '借用须另行核实')
+  const receipt = /答复码|撤回码/.test(q) || (/共同空档|邀同学填报/.test(q) && /[发交]回.{0,6}码/.test(q))
   if (receipt && /[收拿]到|[发交收]回|发起人|收取/.test(q) && /[填贴粘]|收取|汇总/.test(q) && !/邀请码|生成|代[交收]|帮我/.test(q)) {
-    const topic = article('common-availability', '当前投票')
+    const topic = article(poll, '当前投票')
     return topic && { ...topic, route: `${topic.route}?mode=poll`, body: `点「查共同空档 → 邀同学填报 → 发起和收票」。${topic.body}` }
   }
   if (/整[份张个]?课表|私人课表/.test(q) && /不想|不[用愿]|无需/.test(q) && /什么时候|协调时间|有空|空[闲档]/.test(q) && !/帮我查|查看|查[他她]|代填/.test(q))
-    return article('common-availability', '查共同空档', '邀同学填报', '成员填报')
+    return article(poll, '查共同空档', '邀同学填报', '成员填报')
   if (/共同空档|填.{0,4}空[档闲]|答复码/.test(q) && noBallot.every(rule => rule.test(q)) && !/报名|问卷/.test(q))
-    return article('common-availability', '未答不能算能到', '时段汇总')
+    return article(poll, '未答不能算能到', '时段汇总')
   if (/共同空档|邀同学填报/.test(q) && sharedInvite.test(q) && !/报名|注册|招新|选课|任务|代发|帮我/.test(q))
-    return article('common-availability', '下一份邀请')
+    return article(poll, '下一份邀请')
   if (/共同空档|按课表找/.test(q) && /班[组级]/.test(q) && /自己加|手填|个人.{0,5}课|选修/.test(q) && /算|代表|避开|包括|考虑|包含/.test(q))
-    return article('common-availability', '仅按排课估算')
+    return article(poll, '仅按排课估算')
   if (/投票/.test(q) && /时[段间]|有空|能来/.test(q) && /大家|大伙|组员|成员|同学/.test(q) && /[填报选]|[发建]起/.test(q) && !/选举|班委|评选|班群|微信/.test(q))
-    return article('common-availability', '查共同空档', '邀同学填报')
+    return article(poll, '查共同空档', '邀同学填报')
   if (/关注|加入近期/.test(q) && /事务|通知/.test(q) && /改|修订|更新|新版/.test(q)
     && navigation.test(q) && /[看找翻查]|新版/.test(q) && !noticeFact.test(q) && !/微信|他人|别人|帮我查|取消关注/.test(q)) {
     const topic = article('student-affairs', '查看修订')

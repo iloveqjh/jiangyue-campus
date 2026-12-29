@@ -470,7 +470,7 @@ const articleSteps = {
   remind: [agendaTopic, /手机(?:日历)?[也能上设置]*提醒(?:我|一下)?$/, '提醒'],
   onePass: [availabilityTopic, [/[份张]|邀请/, /群里|共用/, /填|大家|每人|所有人|一人/], '下一份邀请'],
   noTimes: [availabilityTopic, [/没[有得]?空|都不行|都去不了|全没时间/, /[交填选答]|确认/], '没有空档时'],
-  takeBack: [availabilityTopic, [/答复|看错|填错|发[出过了]|交[了完错]/, /撤回|收回/], '复制撤回码'],
+  takeBack: [availabilityTopic, [/答复|看错|填错|发[出过了]|交[了完错回]/, /撤[回销掉]|收回|撤$/], '复制撤回码'],
   invite: [availabilityTopic, [/^邀请|[一这那同][份个张条]?邀请|邀请码|投票/, sharedInvite], '下一份邀请'],
   unanswered: [availabilityTopic, noBallot, '未答不能算能到'],
   replyCount: [availabilityTopic, [/已答|答复码/, /人数.{0,5}[没未不]有?(?:变|更新|增加)/], '收取答复'],
@@ -541,7 +541,7 @@ const differentSubject = new Map([
   [proposalTopic, /任务|申请|请假|报名|评价|发帖|校园墙|回复|课表|日程|纠错|反馈|[替帮代]我|(?:同学|[室舍]友|别人|他人|[他她])的/],
   ['timetable', /成绩|考试|报名|教务|申请|[室舍]友的|同学的|哪门课|上什么课|几节课|学号/],
   ['timetable-semester', /成绩|考试|报名|教务|申请|草稿|资料|日程|消息|照片|反馈|文件|联系人|设备|同学|[室舍]友/],
-  [availabilityTopic, /帖子?|聊天|消息|评论|报名|选修|选课|网课|注册|助学|招新|班委|选举|评选|任务|[帮替代]我|代发|不[是问].{0,5}(?:投票|共同空档)/],
+  [availabilityTopic, /帖子?|聊天|消息|评论|投稿|问卷|反馈|报名|选修|选课|网课|注册|助学|招新|班委|选举|评选|任务|[帮替代]我|代发|不[是问].{0,5}(?:投票|共同空档)/],
   [communityTopic, /课表|日程|校历|成绩|学号|奖学金|助学|社团|社联|事务|竞赛|比赛|办证|学生证|证件|请假/],
 ])
 
@@ -596,6 +596,8 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     if (!articleStep(step) || articleSteps[step][0] !== context?.topicId)
       continue
     if (step === 'proposalDraft' && /已提交|提交[了过完后]|[又再].{0,5}提交|点了.{0,3}提交/.test(q))
+      continue
+    if (step === 'takeBack' && /[是当]发起人|[收拿]到.*撤回|(?<!给)(?:同学|[室舍]友|别人|他人|[他她])的答复/.test(q))
       continue
     if (step === 'weekly' && /课表|自己[加添填]|手[填动工]|个人课/.test(q))
       continue
@@ -680,9 +682,9 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
       return `私密回复限双方查看。${text}`
     if (kind === 'unanswered')
       return text.replace(/^.*，(?=未答)/, '')
-    if (kind === 'member') {
+    if (kind === 'member' || kind === 'takeBack') {
       const entry = memberGuide()
-      return { text: entry?.body ?? text, route: entry?.route }
+      return { text: kind === 'member' ? entry?.body ?? text : `点「继续上次填报」或打开原邀请。${text}`, route: entry?.route }
     }
     if (kind === 'voteCode')
       return `你拿到的是邀请码还是答复码？${text}`
@@ -741,7 +743,7 @@ export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContex
     answer.product.title = '我的日程 · 查看原事项'
   if (isTaskStep(kind))
     answer.product.title = '校园 · 任务协助'
-  if (answer.product.lastFollowUp === 'member')
+  if (route.endsWith('&role=member'))
     answer.product.title = '共同空档 · 成员填报'
   if (answer.product.lastFollowUp === 'weekly')
     answer.product.title = '课表 · 编辑课程'

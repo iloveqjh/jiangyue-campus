@@ -63,6 +63,22 @@ test('发起人给每人独立邀请，手动收码后再核对两人和多人�
     assert.notEqual(ask(q, now, context).product?.topicId, 'common-availability', q)
 })
 
+test('成员撤回答复要由发起人收取，改问自己发起的投票时重新核对人数', async () => {
+  const invited = await step('我收到共同空档的邀请码，怎么选时间？', `${poll}?mode=poll&role=member`, /成员填报.*答复码交回发起人/)
+  const none = await step('全都去不了还得交吗？', poll, /没有空档.*不用选时段.*答复码.*发起人/, invited)
+  const withdrawn = await step('后来发现周五能参加，已交的答复咋撤？', `${poll}?mode=poll&role=member`, /继续上次填报.*原邀请.*生成撤回答复码.*复制撤回码.*发起人.*收取后才撤回/, none)
+  await step('换我发起只请两位，收到一份怎么没汇总？', poll, /发起人.*收取答复.*未答不能算能到.*三份.*两人.*收齐两份/, withdrawn)
+  for (const q of ['我填错了选课申请怎么撤？', '帮我撤掉刚交的答复', '刚交了投稿怎么撤？', '同学填错了问卷怎么撤？'])
+    assert.doesNotMatch(ask(q, now, none).text, /生成撤回答复码/, q)
+})
+
+test('发起人收取撤回码走收答复，不引导替成员撤票', async () => {
+  const context = await step('怎么查共同空档？', poll, /邀同学填报/)
+  await step('我是发起人，收到撤回码在哪里收取答复？', `${poll}?mode=poll`, /发起和收票.*收答复.*收取答复/, context)
+  for (const q of ['我是发起人，室友的答复我怎么撤？', '怎么把同学的答复撤掉？'])
+    assert.doesNotMatch(ask(q, now, context).product?.route || '', /role=member/, q)
+})
+
 test('先说每周再说日程，单独改下一次，误点完成后恢复原事项', async () => {
   let context = await step('排练每周一次，我的日程能一次建好几次吗？', agenda, /新建事项.*更多选项.*每周重复.*总次数.*保存事项/)
   context = await step('每周都有的，只想下周那次提前半小时行吗', agenda, /当天事项.*更多.*编辑这次.*保存/, context)
