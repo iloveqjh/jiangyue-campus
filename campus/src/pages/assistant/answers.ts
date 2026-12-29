@@ -24,7 +24,8 @@ import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
 import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
-import { serviceCapabilityAnswer } from './service-capability'
+import { compareServiceHours, serviceCapabilityAnswer, servicePurpose } from './service-capability'
+import { explainServiceHours, listedServiceHours } from './service-hours'
 
 export interface CampusAnswer {
   text: string
@@ -282,7 +283,7 @@ function affairFollowUp(question: string) {
 }
 
 function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?: ReturnType<typeof affairField>): string {
-  const text = normalizeSearchText(question)
+  const text = normalizeSearchText(question.normalize('NFKC')).replace(/不再?(?:问|查)(?:位置|地点|地址)了?,?/, '')
   const detail = field === 'deadline' ? undefined : field ?? detailQuestion(text.replace('进图书馆', '进馆'))
   const specPattern = /a[0-6](?!\d)|双面|彩印|彩色|黑白/g
   const specs = [...new Set(text.match(specPattern) ?? [])]
@@ -331,9 +332,13 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
   if (facility !== undefined)
     return facility || `这份资料没有明确说明${/充电宝|移动电源/.test(text) ? '是否提供充电宝' : '你问的设施或服务'}，请向服务点核实。`
   const clock = /[一二两三四五六七八九十\d]点|\d:\d{2}/.test(text)
-  const asksServiceHours = /几点|时间|开门|关门|营业|开放/.test(text)
+  const asksServiceHours = /几点|时间|开门|关门|营业|开放|锁门|什么点|供[应餐]到|[早晚]班|一早/.test(text)
     || (item.kind === 'service' && !transport && (clock || /还开|几时|何时|啥时|什么时候|打烊|收[摊档]|[开关][馆店]|开不开|闭馆|开着|[早午晚][餐饭][呢啊呀吗没?？]*$|开饭|供餐|有饭|能进|能去|还能买/.test(text)))
   const days = weekendDays(text)
+  if (item.kind === 'service' && !transport && (asksServiceHours || days.length)
+    && (item.content.dataStatus === 'demo' || item.content.dataStatus === 'pending')) {
+    return `${item.content.name}的时段${item.content.dataStatus === 'demo' ? '为演示资料' : '仍待核实'}，请向工作人员确认。`
+  }
   if (days.length && (asksServiceHours || /时段|开不开|开吗|开到|供餐|吃.*饭/.test(text)))
     return weekendAnswer(item, days)
   if (detail && !(transport && detail === 'location'))
@@ -345,16 +350,13 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
     const missing = special === '放假' && schedule?.includes('节假日')
       ? '放假时请先确认是否按节假日营业。\n'
       : special && !schedule?.includes(special) ? `资料没有单列${special}时段，请核实。\n` : ''
-    const condition = (item.content.category === 'living' || /还有|晚到|来得及/.test(text)) && item.content.notes?.match(/[^。\n]*(?:供应以现场|浮动)[^。\n]*。?/)?.[0]
-    const note = clock || /现在|还[有开能]|[今明][晚天早]/.test(text) ? `\n${condition || '登记时段仅供参考，以现场实际为准。'}` : ''
-    const meals = text.match(/[早午晚][餐饭]/g)
-    const rows = schedule?.split('\n')
-    // Only split a plain list of meals. Keep exceptions and multi-meal requests together.
-    const period = meals?.length === 1 && rows?.every(line => /^[早午晚]餐/.test(line)) && rows.find(line => line[0] === meals[0]![0])
-    const listed = period || schedule || hours?.map(rule => `${weekdayLabel(rule.weekdays)}：${periodLabel(rule)}`).join('\n')
-    const gap = item.content.category === 'express' && clock && !/早|晚|上午/.test(text) && /上午[^\n]*[–-](\d\d:\d\d)\s+下午\s*(\d\d:\d\d)/.exec(schedule ?? '')
-    const pause = gap && gap[1]! < gap[2]! ? `\n${gap[1]} 至 ${gap[2]} 之间未登记取件时段。` : ''
-    return missing + (listed || '资料暂未给出开放时段。') + pause + note + (/还能买到/.test(text) ? '库存未核实。' : '')
+    const conclusion = !transport && explainServiceHours(item.content, text)
+    const condition = item.content.notes?.match(/[^。\n]*(?:浮动|暂停|临时|除外|休息|不开放|歇业)[^。\n]*。?/)?.[0]
+      || (/还有|晚到|来得及|没饭|吃上/.test(text) && item.content.notes?.match(/[^。\n]*(?:供应以现场|晚到)[^。\n]*。?/)?.[0])
+    const note = condition || (clock || /现在|还[有开能]|[今明][晚天早]/.test(text) ? '登记时段仅供参考，以现场实际为准。' : '')
+    const listed = listedServiceHours(schedule, text) || hours?.map(rule => `${weekdayLabel(rule.weekdays)}：${periodLabel(rule)}`).join('\n')
+    const stock = /买得到|买到|有货/.test(text) && item.content.category === 'living' && '库存未核实。'
+    return missing + [conclusion, listed || '资料暂未给出开放时段。', note, stock].filter(Boolean).join('\n')
   }
   const sectionsRanked = rankSections(text, sections)
   const boarding = transport && boardingDirections(text, sectionsRanked)
@@ -425,14 +427,18 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     if (lines.length > 1)
       return { text: '你想先核对哪条线路？请告诉我准备乘坐的线路号。', sources: [] }
     const line = lines[0]
-    if (!line && /[和跟比与].+哪[个家][先开关]/.test(q))
-      return { text: '想先查哪个服务点的时段？', sources: [] }
+    if (!line && /[和跟比与].+哪[个家]/.test(q)) {
+      const comparison = compareServiceHours(q, published, reference)
+      if (comparison)
+        return comparison
+    }
     const capability = !line && !credential && serviceCapabilityAnswer(q, published, reference, previousSourceId, previousService?.capability === 'hours' ? undefined : previousService)
     if (capability)
       return capability
     const previous = previousSourceId ? byId.get(previousSourceId) : undefined
+    const mealChange = /^(?:那|改问)?(?:早上|中午|晚上)[这那一]?顿(?:比(?:早上|中午|晚上)[早晚][,，]?)?(?:开始|结束)?的?(?:时间|时候|几点)?[呢吗呀?。]*$/.test(q)
     const meal = previous?.kind === 'service' && previous.content.category === 'dining'
-      && /^(?:那我?|我)?(?:[今明][早晚天]|[今明]天晚上)?[一二两三四五六七八九十\d]{1,3}点(?:半|\d{1,2}分?)?(?:左右)?(?:过去|去|到那[儿里]?)?还?(?:能吃上饭?|吃得上饭?|有饭|供餐|开饭|来得及)[吗么呀啊呢?。!]*$/u.test(q)
+      && (mealChange || /^(?:那我?|我)?(?:[今明][早晚天]|[今明]天晚上)?[一二两三四五六七八九十\d]{1,3}点(?:半|\d{1,2}分?)?(?:左右)?(?:过去|去|到那[儿里]?)?还?(?:能吃上饭?|吃得上饭?|有饭|供餐|开饭|来得及)[吗么呀啊呢?。!]*$/u.test(q))
     const followup = !line && (meal ? 'hours' : contextualQuestion(q))
     if (followup) {
       const item = previous
@@ -469,10 +475,9 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     }
     if (!results.length) {
       const terms = new Set<string>()
-      if (/[取拿领](?:件|快递)(?:[这那]个|的)/.test(q))
-        terms.add('驿站')
-      if (/[买卖](?:零食|东西|日用品)的/.test(q))
-        terms.add('小卖部')
+      const purpose = servicePurpose(q)
+      if (purpose)
+        terms.add(purpose)
       // A procedure can be named as “证件补办” or asked as “补办证件”.
       const procedure = /补办(\p{Script=Han}{1,8}?[卡证])/u.exec(q)?.[1]
       if (procedure)
@@ -548,6 +553,8 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     if (!results.length) {
       if (line)
         return { text: '当前公开资料没有能确认这条线路的记录，请核对线路号或向运营方查询。', sources: [] }
+      if (/[那这][儿里边家].{0,12}(?:几点|几时|何时)(?:锁门|关门|打烊|开门)/.test(q))
+        return { text: '你想查哪个服务点？请告诉我地点名称。', sources: [], serviceContext: { capability: 'hours', subject: q } }
       if (credential)
         return { text: '还没有找到能确认这种证件用法的公开说明。请补充服务点或事项名称。', sources: [] }
       if (/哪[儿里家]|地点|地方/.test(q) && /维修|修理|修.{0,3}[车机脑]/.test(q))
@@ -560,7 +567,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
       const suggestion = !unrelatedToLocalGuide(q) && (!asksForCampusFact || clearlyAsksProductUI(question)) && suggestedProductTopicFor(question)
       if (suggestion)
         return productAnswer(suggestion)
-      return { text: '当前公开资料里还没有找到能回答这个问题的记录。可以换一个地点名、课程名或事项名再查。', sources: [] }
+      return { text: missingCampusFact(q) || '当前公开资料里还没有找到能回答这个问题的记录。可以换一个地点名、课程名或事项名再查。', sources: [] }
     }
     const sources = results.filter(r => r.relevance === results[0]!.relevance).slice(0, 4)
     const hoursQuery = /几点|几时|打烊|营业|闭馆|[开关]门|[一二两三四五六七八九十\d]点|[取拿]快递的$/
@@ -580,6 +587,18 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
         || (/呢[?。]*$|[取拿领](?:件|快递)(?:那个|的)/.test(q) && hoursQuery.test(previousQuestion)))
     return { text: item ? sourceAnswer(item, changeVenue ? `${q}开放时间` : question, now) : first.snippet, sources }
   }
+}
+
+// Name the missing fact only after neither a published record nor a guide answered it.
+function missingCampusFact(q: string, campus = '') {
+  const subject = /奖学金|助学金|学生证|校园卡/.exec(q)?.[0]
+  if (subject) {
+    const item = /截止|最迟|最后一天/.test(q) ? '截止日期' : /挂失/.test(q) ? '挂失流程' : /补办|办理|申请/.test(q) ? '办理材料和流程' : ''
+    if (item)
+      return `现有资料还不能确认${campus}${subject}的${item}。请查看学校当期正式通知，或向辅导员核实。`
+  }
+  if (/打印店|打印点|文印店|文印室/.test(q) && /几楼|几层|位置|[在去]哪|哪[儿里栋]/.test(q))
+    return `现有资料还不能确认${campus}打印店的具体位置。请向校内工作人员核实楼栋和楼层。`
 }
 
 export function createCampusAnswerer(directory: readonly CampusMaterial[], academicAccess?: AcademicAccess, groups: readonly CourseResourceGroup[] = COURSE_RESOURCE_GROUPS, stableResourceLinks = false, resourcesUnavailable = false) {
@@ -626,6 +645,6 @@ export function createCampusAnswerer(directory: readonly CampusMaterial[], acade
       if (result.serviceContext || (result.sources.length && result.sources.every(source => source.type !== 'course-resource')))
         return { ...result, campusContext }
     }
-    return { text: `当前已发布的资料里，没有能确认${scope.campus}这件事的记录。可以告诉我具体地点、事项名称，或更正校区。`, sources: [], campusContext }
+    return { text: missingCampusFact(scope.question, scope.campus) || `当前已发布的资料里，没有能确认${scope.campus}这件事的记录。可以告诉我具体地点、事项名称，或更正校区。`, sources: [], campusContext }
   }
 }

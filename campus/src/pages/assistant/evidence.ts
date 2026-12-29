@@ -5,12 +5,18 @@ import { credentialQuestion, mentionsCredential } from '../../../cloudfunctions/
 // A matching title identifies the record. A student's specific question still needs
 // a supporting field or passage inside that record.
 interface WechatChannelQuestion { kind: 'account' | 'delivery', frequency?: RegExp, subject?: RegExp }
-export type DetailQuestion = 'documents' | 'steps' | 'cost' | 'location' | 'proxy' | 'phone' | CredentialQuestion | WechatChannelQuestion | { kind: 'expense', subject: string }
+type CredentialDetail = CredentialQuestion & { carry: boolean }
+export type DetailQuestion = 'documents' | 'steps' | 'cost' | 'location' | 'proxy' | 'phone' | CredentialDetail | WechatChannelQuestion | { kind: 'expense', subject: string }
+
+function carryRequirement(text: string, document: string) {
+  const requirements = text.split(/(?:[须需应要得请]|不必|不用)(?:携带|带上?)/).slice(1)
+  return requirements.some(part => mentionsCredential(part.split(/[，,。；;！？!?\n或但凭用可]/)[0]!, document))
+}
 
 export function detailQuestion(q: string): DetailQuestion | undefined {
   const credential = credentialQuestion(q)
   if (credential)
-    return credential
+    return { ...credential, carry: carryRequirement(q, credential.documents[0]!) }
   if (/微信(?!小程序)/.test(q)) {
     if (/推送|推到|(?:发|送)(?:给|到)|发送|微信.{0,4}通知|通过微信.{0,8}通知/.test(q)) {
       const frequency = [/每周|每星期|每礼拜/, /每天|每日/].find(pattern => pattern.test(q))
@@ -53,13 +59,14 @@ function evidenceTexts(item: CampusMaterial): string[] {
     .filter((value): value is string => Boolean(value?.trim()))
 }
 
-function credentialAnswer(item: CampusMaterial, request: CredentialQuestion): string {
+function credentialAnswer(item: CampusMaterial, request: CredentialDetail): string {
   if (request.documents.length > 1)
     return '你提到了多种凭证，请先选一种，并告诉我想用它办理哪件事。'
   const document = request.documents[0]!
   if ((item.kind === 'affair' && item.content.verificationStatus === 'pending')
     || (item.kind === 'service' && item.content.dataStatus === 'pending')) {
-    return `这份资料仍待核实，无法确认能否凭${document}这样办理，请向受理方确认。`
+    const question = request.carry ? `是否需要携带${document}` : `能否凭${document}这样办理`
+    return `这份资料仍待核实，无法确认${question}，请向受理方确认。`
   }
   const texts = evidenceTexts(item)
   if (item.kind === 'affair')
@@ -67,8 +74,14 @@ function credentialAnswer(item: CampusMaterial, request: CredentialQuestion): st
   return request.operations.map(({ label, pattern }) => {
     const supported = (body: string, title = '') => {
       const clauses = body.replace(/[，,]\s*(?=即可|才可|方可|方能)/g, '').split(/[，,。；;！？!?\n]/u)
-      return clauses.some(clause => mentionsCredential(clause, document) && (pattern.test(clause) || pattern.test(title))
-        && /凭|出示|持|携带|需带|使用|可以|可用|接受|认可|允许|不得|不能|不可|不收|不认|不适用/.test(clause))
+      return clauses.some((clause) => {
+        if (!mentionsCredential(clause, document) || !(pattern.test(clause) || pattern.test(title)))
+          return false
+        // Acceptance alone does not establish a requirement to bring the document.
+        if (request.carry)
+          return carryRequirement(clause, document)
+        return /凭|出示|持|携带|需带|使用|可以|可用|接受|认可|允许|不得|不能|不可|不收|不认|不适用/.test(clause)
+      })
     }
     const matches = new Set(texts.filter(body => supported(body)))
     if (item.kind !== 'affair') {
@@ -79,9 +92,10 @@ function credentialAnswer(item: CampusMaterial, request: CredentialQuestion): st
     }
     if (matches.size === 1)
       return request.operations.length > 1 ? `${label}：${[...matches][0]}` : [...matches][0]!
+    const question = request.carry ? `${label}是否需要携带${document}` : `能否凭${document}${label}`
     return matches.size
       ? `资料中有多条涉及${document}${label}的说明，请打开原文向受理方确认适用条件。`
-      : `这份资料没有写明能否凭${document}${label}，请向受理方核实。`
+      : `这份资料没有写明${question}，请向受理方核实。`
   }).join('\n')
 }
 
@@ -160,6 +174,13 @@ export function asksLiveArrival(q: string): boolean {
 export function contextualQuestion(q: string): 'weekend' | 'arrival' | 'hours' | 'phone' | undefined {
   const plain = q.replace(/^(?:请问|我?想问一?下?|我有点赶|我赶时间)[，,]?/, '').replace(/(?:来着|[不呢吗么呀啊吧？?。！!])+$/, '')
   const bare = plain.replace(/^(?:那家|那边|那里|这里|它|这家|这边|刚才那家|那么?)的?/, '')
+  const later = bare.replace(/^(?:不再?(?:问|查)(?:位置|地点|地址)了?[,，]?)?(?:就说)?(?:它|这家|那里)?(?:表上|按表)?/, '')
+  if (/^(?:[早晚]班(?:几点(?:开[始门]?|结束|到几点)?)?|(?:两班)?中间(?:歇|休息|停|间隔)(?:多久|多长时间|多少分钟)|(?:每天|一天)?(?:按表|一般)?(?:开放|营业|开门|开馆)(?:多久|多长时间|多少|几个)个?(?:钟头|小时)?|(?:节假日|工作日)又?比(?:上课日|工作日|节假日)(?:早|晚)(?:多久|几个小时|多少分钟)才?开[门始]?)$/.test(later))
+    return 'hours'
+  if (/^(?:[今明]天)?(?:早上?|上午|中午|下午|傍晚|晚上?|凌晨)?(?:[一二两三四五六七八九十零〇\d]{1,3}点(?:半|[一三]刻|[一二两三四五六七八九十零〇\d]{1,3}分?)?|\d{1,2}:\d{2})(?:左右)?(?:过去|去|到|进馆)?(?:还?开[门着]?|能进|行|可以|来得及|还营业|还有饭|有饭|没饭了|一定没饭了)?没?$/.test(later))
+    return 'hours'
+  if (/^(?:普通|平常)?(?:周末|(?:周|星期|礼拜)[六日天])也?(?:一定|肯定)?[按套用](?:这个|那个|这|那)(?:点|时间|时段)$/.test(bare))
+    return 'weekend'
   if (/^(?:联系)?电话(?:号码?|是?多少)?$|^(?:怎么联系|联系方式)$/.test(bare))
     return 'phone'
   if (/^(?:节假日|假期|放假(?:那几天|的时候)?|工作日|早上|上午|中午|午休后|下午|晚上|[早午晚][餐饭])$|^(?:节假日|假期|工作日|平时)?(?:早上|上午|中午|下午|晚上|[今明][天晚早]|最[早晚]|现在)?(?:(?:打烊|开门|关门|闭馆)是?)?(?:几点|几时|什么时候|啥时候|开放时间|营业时间|开到几点|几点钟|还?能[进取]|还?开[着门]|开不开)(?:[开关]|开门|关门|开馆|闭馆|打烊|营业|开放|开始|结束|休息)?$/.test(bare))

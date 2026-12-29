@@ -62,6 +62,37 @@ test('JY-01 选校区继承原问题并保留地址、出处和继续追问的�
   assert.deepEqual(ids(ask('拾光服务点西校区在哪？', now)), ['west'])
 })
 
+test('原候选失效后说明应重新查询，同一校区新增同名地点不代替旧选择', () => {
+  const next = createCampusTurnAnswerer([east, { ...west, state: 'withdrawn' }, other])
+  const stale = next('西区那个', now, choices)
+  assert.deepEqual(ids(stale), [])
+  assert.match(stale.text, /上次.*西校区.*重新/)
+  assert.doesNotMatch(stale.text, /青石楼|望月楼|新楼/)
+  assert.deepEqual(ids(next('西校区的拾光服务点在哪？', now)), ['another'])
+})
+
+test('资料没有登记办事时间、证件材料或打印店位置时，说清需要核对的事', () => {
+  for (const [q, evidence] of [
+    ['这学年奖学金申请截止到几月几号？', /奖学金.*截止.*通知/],
+    ['助学金什么时候截止申请', /助学金.*截止.*通知/],
+    ['补办学生证要带哪些材料', /学生证.*材料.*通知/],
+    ['学校有没有校园卡挂失说明', /校园卡.*挂失.*通知/],
+    ['我在恩平校区想打印几页作业，校内打印店具体在几楼？', /恩平校区.*打印.*位置/],
+  ]) {
+    const absent = ask(q, now)
+    assert.deepEqual(ids(absent), [])
+    assert.match(absent.text, evidence, q)
+    assert.doesNotMatch(absent.text, /\d+月|\d+楼/)
+  }
+  const printer = service('copy-shop', '西校区', '位于拾光楼 2 楼。', '打印店')
+  const result = createCampusTurnAnswerer([printer])('西校区的打印店在哪？', now)
+  assert.deepEqual(ids(result), [printer.id])
+  assert.match(result.text, /拾光楼/)
+  const paper = createCampusTurnAnswerer([printer])('西校区打印店可以打印 A3 吗？', now)
+  assert.deepEqual(ids(paper), [printer.id])
+  assert.match(paper.text, /没有写明|无法确认|未注明/)
+})
+
 test('JY-19 旧选择仅取原先有效候选，新问题仍可查询后来发布的地点', () => {
   const updated = createCampusTurnAnswerer([east, west, other])
   assert.deepEqual(ids(updated('西区那个呢？', now, choices)), ['west'])

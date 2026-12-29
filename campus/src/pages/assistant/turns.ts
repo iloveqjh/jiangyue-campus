@@ -11,6 +11,7 @@ import { academicGuidance } from './academic-guidance'
 import { createCampusAnswerer } from './answers'
 import { localCampusChoice } from './campus-scope'
 import { productFollowUpAnswer, productFollowUpKind } from './product-guide'
+import { servicePurpose } from './service-capability'
 
 export interface PreviousQuestion { question: string, sourceIds: string[], resourceId?: string, tripContext?: TripContext, campusContext?: CampusContext, serviceContext?: ServiceContext, productContext?: ProductContext, academicKind?: AcademicKind }
 
@@ -50,10 +51,16 @@ export function createCampusTurnAnswerer(directory: CampusMaterial[], access?: A
       return followUp ? productFollowUpAnswer(followUp, previous.productContext) : answer(question, now)
     }
     if (previous && previous.sourceIds.length > 1) {
-      // A short reply naming a campus selects among the previous candidates only.
-      if (localCampusChoice(question)) {
+      // Clarifications may only select a record from the choices actually shown.
+      const purpose = previous.serviceContext?.capability === 'hours' && servicePurpose(question)
+      if (localCampusChoice(question) || purpose) {
         const candidates = directory.filter(row => previous.sourceIds.includes(row.id))
-        return createCampusAnswerer(candidates, access, groups, stableResourceLinks, resourcesUnavailable)(question, now, undefined, previous.question, undefined, previous.campusContext, previous.serviceContext)
+        const selected = createCampusAnswerer(candidates, access, groups, stableResourceLinks, resourcesUnavailable)(question, now, undefined, previous.question, undefined, previous.campusContext, previous.serviceContext)
+        if (selected.campusContext && !selected.sources.length)
+          return { ...selected, text: `上次列出的选项里，已无法确认${selected.campusContext.campus}的资料。请重新搜索地点名称，查看当前结果。` }
+        if (purpose && !selected.sources.length)
+          return { text: '上次列出的选项里，已无法确认这家服务点。请重新查询地点名称。', sources: [] }
+        return selected
       }
     }
     return answer(question, now, previous?.sourceIds.length === 1 ? previous.sourceIds[0] : undefined, previous?.question, previous?.tripContext, previous?.campusContext, previous?.serviceContext, previous?.resourceId)

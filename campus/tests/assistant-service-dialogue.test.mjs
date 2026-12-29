@@ -302,3 +302,84 @@ test('电话下单需要明确依据，单品价格、当日菜单与实时余�
   assert.match(read(q, now, followUpContext(second, next)).text, /工作日.*需到店自取/)
   assert.match(ask(q, now, followUpContext(second, next)).text, /没有写明.*电话预订/)
 })
+
+test('两处名称都明确时展示各自登记时段，下一轮不擅自选一家', () => {
+  const coffee = services.find(row => row.id.endsWith('campus-coffee'))
+  for (const [q, left, right] of [
+    ['校园咖啡店跟图书馆哪个关得早', coffee, library],
+    ['图书馆和咖啡店哪个先打烊？', library, coffee],
+    ['益禾堂与学校图书馆哪家关门晚', tea, library],
+  ]) {
+    assert.equal(isCampusQuestion(q), true)
+    const result = ask(q, now)
+    assert.deepEqual(ids(result), [left.id, right.id], q)
+    for (const row of [left, right])
+      assert.ok(result.text.includes(row.content.name) && result.text.includes(row.content.openingText))
+    if (left === tea)
+      assert.doesNotMatch(result.text, /先关|更晚|更早|最晚/)
+    else
+      assert.match(result.text, /校园咖啡店先关门/)
+    const next = ask('那几点开门', now, followUpContext(q, result))
+    assert.deepEqual(ids(next), [])
+    assert.match(next.text, /哪个服务点/)
+  }
+  const revised = { ...library, revision: 2, content: { ...library.content, openingText: '开放时间 09:00–18:30' } }
+  const read = createCampusTurnAnswerer([coffee, revised])
+  assert.match(read('学校图书馆跟咖啡店哪个关得早', now).text, /学校图书馆先关门/)
+})
+
+test('比较只用两份唯一且可核对的现行资料，重名、同一地点和未知门店继续澄清', () => {
+  const coffee = services.find(row => row.id.endsWith('campus-coffee'))
+  const q = '咖啡店和图书馆哪个先关门'
+  for (const rows of [
+    [coffee, library, { ...library, id: 'west-library', applicableTo: '西区' }],
+    [coffee, { ...library, state: 'withdrawn' }],
+    [coffee, { ...library, content: { ...library.content, dataStatus: 'pending' } }],
+    [coffee, { ...library, content: { ...library.content, openingText: undefined } }],
+  ]) {
+    const result = createCampusTurnAnswerer(rows)(q, now)
+    assert.deepEqual(ids(result), [])
+    assert.match(result.text, /哪个服务点/)
+    assert.doesNotMatch(result.text, /20:00|22:00/)
+  }
+  for (const other of ['图书馆和学校图书馆哪个先关门', '松石咖啡店跟图书馆哪个关得早'])
+    assert.deepEqual(ids(ask(other, now)), [], other)
+})
+
+test('从预约追问桌数或座位时保留房间范围，换房间或门店会清除之前的范围', () => {
+  let context
+  for (const q of ['我想去图书馆，周末几点开', '工作日呢', '能提前预约研讨室不']) {
+    const answer = ask(q, now, context)
+    assert.deepEqual(ids(answer), [library.id])
+    context = followUpContext(q, answer)
+  }
+  const desks = '有几张桌子'
+  assert.equal(isCampusQuestion(desks, context), true)
+  const response = ask(desks, now, context)
+  assert.deepEqual(ids(response), [library.id])
+  assert.match(response.text, /没有写明.*研讨室.*桌/)
+  const revised = notes => createCampusTurnAnswerer([{ ...library, revision: 2, content: { ...library.content, notes } }])
+  const read = revised('研讨室有8个座位。阅览室有12张桌子。')
+  assert.match(read(desks, now, context).text, /没有写明.*研讨室.*桌/)
+  assert.match(read('有多少个座位？', now, context).text, /研讨室有8个座位/)
+  assert.match(read('阅览室有几张桌子', now, context).text, /阅览室有12张桌子/)
+  const other = ask('咖啡店有几张桌子？', now, followUpContext(desks, response))
+  assert.match(other.text, /咖啡店.*没有写明.*桌/)
+  assert.doesNotMatch(other.text, /研讨室|图书馆/)
+})
+
+test('证件能否用于取件和是否必须携带分别核实，保留原文条件', () => {
+  const q = '去驿站拿包裹要带身份证吗'
+  const unknown = ask(q, now)
+  assert.equal(isCampusQuestion(q), true)
+  assert.deepEqual(ids(unknown), [express.id])
+  assert.match(unknown.text, /没有写明.*拿包裹.*是否.*带身份证/)
+  assert.match(ask('在图书馆借书需要带校园卡吗', now).text, /没有写明.*借书.*是否.*带校园卡/)
+  const read = notes => createCampusTurnAnswerer([{ ...express, revision: 2, content: { ...express.content, notes } }])
+  const rule = '凭身份证可以取件。'
+  assert.equal(read(rule)('驿站可以凭身份证取件吗', now).text, rule)
+  for (const note of [rule, '取件必须带学生证。开柜需带身份证。', '取件需带身份证照片。', '凭身份证取件也需要带学生证。'])
+    assert.match(read(note)(q, now).text, /没有写明.*是否.*带身份证/)
+  for (const note of ['取件需携带身份证，仅限本人。', '取件无需带身份证。'])
+    assert.equal(read(note)(q, now).text, note)
+})
