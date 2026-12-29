@@ -11,6 +11,7 @@ const community = useCommunityStore()
 const state = reactive(createQueryPageState<TrashedPostSummary>())
 const busyId = ref('')
 const notice = ref('')
+const checkedAt = ref(Date.now())
 const accountUnavailable = computed(() => ['absent', 'deleting'].includes(community.accountState))
 let active = false
 let mutation = 0
@@ -93,15 +94,23 @@ function confirm(title: string, content: string, confirmText: string) {
   return new Promise<boolean>(resolve => uni.showModal({ title, content, confirmText, success: result => resolve(result.confirm), fail: () => resolve(false) }))
 }
 function restorable(item: TrashedPostSummary) {
-  return item.canRestore && Date.parse(item.restoreUntil) > Date.now()
+  return item.canRestore && Date.parse(item.restoreUntil) > checkedAt.value
+}
+function blockedMessage(item: TrashedPostSummary) {
+  return item.blockedReason === 'moderated' ? '当前处置状态不允许恢复' : '已过恢复期限，可永久删除'
+}
+function checkRestore(item: TrashedPostSummary) {
+  checkedAt.value = Date.now()
+  if (restorable(item))
+    return true
+  notice.value = blockedMessage(item)
+  return false
 }
 async function perform(item: TrashedPostSummary, action: 'restore' | 'delete') {
   if (!active || busyId.value || community.submitting || community.ownDataBusy || community.accountState !== 'active')
     return
-  if (action === 'restore' && !restorable(item)) {
-    await refresh()
+  if (action === 'restore' && !checkRestore(item))
     return
-  }
   const revision = state.revision
   const identity = community.accountRevision
   const operation = ++mutation
@@ -113,10 +122,14 @@ async function perform(item: TrashedPostSummary, action: 'restore' | 'delete') {
     return
   }
   try {
-    if (action === 'restore')
+    if (action === 'restore') {
+      if (!checkRestore(item))
+        return
       await community.changePostLifecycle({ postId: item.id, action: 'restore', expectedRevision: item.lifecycleRevision, clientRequestId: clientRequestId() })
-    else
+    }
+    else {
       await community.deletePost(item.id)
+    }
     if (!current(revision, identity) || operation !== mutation)
       return
     state.items = state.items.filter(row => row.id !== item.id)
@@ -138,9 +151,13 @@ async function perform(item: TrashedPostSummary, action: 'restore' | 'delete') {
       busyId.value = ''
   }
 }
-function date(value: string) {
+function date(value: string, withTime = false) {
   const d = new Date(value)
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+  const day = `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+  if (!withTime)
+    return day
+  const time = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':')
+  return `${day} ${time}`
 }
 function goAccount() {
   uni.navigateTo({ url: '/pages/profile/data' })
@@ -149,6 +166,23 @@ function hide() {
   active = false
   clear()
 }
+watch(() => state.items, (items, _, onCleanup) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function updateDeadline() {
+    const now = Date.now()
+    checkedAt.value = now
+    let next = Infinity
+    for (const item of items) {
+      const until = Date.parse(item.restoreUntil)
+      if (item.canRestore && until > now && until < next)
+        next = until
+    }
+    if (Number.isFinite(next))
+      timer = setTimeout(updateDeadline, Math.min(next - now, 2_147_483_647))
+  }
+  updateDeadline()
+  onCleanup(() => clearTimeout(timer))
+}, { flush: 'sync' })
 watch(() => community.accountRevision, clear, { flush: 'sync' })
 onShow(() => {
   active = true
@@ -189,7 +223,7 @@ onPullDownRefresh(async () => {
         <view v-for="item in state.items" :key="item.id" class="recycle-item">
           <text class="meta">回收于 {{ date(item.trashedAt) }} · 原发布 {{ date(item.createdAt) }}</text>
           <text class="body">{{ item.content }}</text>
-          <text class="availability">{{ item.blockedReason === 'moderated' ? '当前处置状态不允许恢复' : !restorable(item) ? '已过恢复期限，可永久删除' : `可恢复至 ${date(item.restoreUntil)}` }}</text>
+          <text class="availability">{{ restorable(item) ? `可恢复至 ${date(item.restoreUntil, true)}` : blockedMessage(item) }}</text>
           <view class="actions">
             <button class="ny-link" :disabled="!!busyId || community.submitting || !restorable(item)" @click="perform(item, 'restore')">
               恢复
