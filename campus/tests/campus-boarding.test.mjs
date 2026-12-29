@@ -1506,3 +1506,51 @@ test('返校后追问多人单程费用，保留单价条件和刚才的行程',
   }
   assert.doesNotMatch(ask('我们两个人买面包要几块？', when, before).text, /单程|约 4 元/)
 })
+
+test('先到学校再赶往车站，线路首班不能当作校门到站或按时到达的保证', () => {
+  for (const q of ['907早上7:25就到校门，我八点前能到恩平高铁站吗？', '七点多那趟到学校，八点之前一定能到高铁站吧？']) {
+    const result = ask(q, when)
+    assert.equal(isCampusQuestion(q), true)
+    assertSource(result, realBusId)
+    assert.match(result.text, /不能保证|无法保证/)
+    assert.match(result.text, /高铁站.*首班07:25.*线路.*本站/)
+    assert.doesNotMatch(result.text, /西门车站|22:00|返校/)
+  }
+  const q = '七点到学校，八点前能到合成北高铁站吧？'
+  assert.doesNotMatch(ask(q, when).text, /07:25|恩平高铁站方向/)
+})
+
+test('问截图能否每天照用，不能把当时查询结果变成固定发车提醒', () => {
+  for (const q of ['截图上907预计16:20发车，能按这个点每天出门吗？', '公交截图里的发车时刻是固定班次吗？']) {
+    const result = ask(q, when)
+    assert.equal(isCampusQuestion(q), true)
+    assertSource(result, realBusId)
+    assert.match(result.text, /举例.*当时.*不作为固定班次/)
+    assert.doesNotMatch(result.text, /开放时段|07:25|21:20/)
+  }
+  assert.equal(isCampusQuestion('907路'), false)
+  assert.doesNotMatch(ask('截图上合成988路发车时间固定吗？', when).text, /16:20|907/)
+  const second = route('photo', 613, '紫色小亭')
+  second.content.aliases.push('公交')
+  const both = createCampusTurnAnswerer([...CAMPUS_SERVICE_MATERIALS, second])('公交截图发车时间固定吗？', when)
+  assert.doesNotMatch(both.text, /16:20/)
+})
+
+test('追问线路时段排除否认的到站含义，再追问校门到站时不报线路时刻', () => {
+  const q = '从学校去高铁站坐几站？'
+  const prior = previous(q, ask(q, when))
+  for (const follow of ['那边末班呢，我只查整条线，别当成校门到站', '我查的是线路末班，不是校门到站时间']) {
+    const result = ask(follow, when, prior)
+    assert.equal(isCampusQuestion(follow, prior), true, follow)
+    assertSource(result, realBusId)
+    assert.match(result.text, /高铁站.*末班21:20.*不能当作本站到站时间/)
+    assert.doesNotMatch(result.text, /22:00/)
+    const check = previous(follow, result)
+    for (const stop of ['东门几点到？', '我问的不是线路末班，是校门到站时间']) {
+      const reply = ask(stop, when, check)
+      assertSource(reply, realBusId)
+      assert.match(reply.text, /未单独提供本站的到站时间/)
+      assert.doesNotMatch(reply.text, /\d{2}:\d{2}/)
+    }
+  }
+})

@@ -2,7 +2,7 @@ import type { PreviousQuestion } from './turns'
 import { campusBoundaryReply } from '../../../cloudfunctions/communityApi/lib/campus-request-scope.mjs'
 import { isCourseResourceQuery } from '../../utils/course-resources'
 import { examAudience } from './academic-guidance'
-import { tripFollowup } from './boarding'
+import { asksTransitQuestion, tripFollowup } from './boarding'
 import { isCalendarQuestion } from './calendar-answers'
 import { localCampusChoice } from './campus-scope'
 import { contextualQuestion } from './evidence'
@@ -48,7 +48,7 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
     return true
   if (/站(?:点|牌)?全名.{0,4}[搜查填]啥|车头.{0,6}写啥|(?:直达|直接到).{1,18}[吗么]$|车程[吗么]$/.test(plain))
     return true
-  if (questionWords.test(plain) || alternatives.test(plain) || questionEnding.test(plain) || request.test(plain) || asksServiceCapability(query, !!previous))
+  if (asksTransitQuestion(plain) || questionWords.test(plain) || alternatives.test(plain) || questionEnding.test(plain) || request.test(plain) || asksServiceCapability(query, !!previous))
     return true
   if (/(?:节假日|工作日|周末).{0,12}(?:时间|收工|打烊|营业|开放)[吗么呢]$|(?:[食饭]堂|[早午晚]饭).{0,16}(?:[没有]饭|吃[不得]上)[了吗么呢]*$/.test(plain))
     return true
