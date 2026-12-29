@@ -15,6 +15,26 @@ const { CAMPUS_SERVICE_MATERIALS } = await import('../src/data/campus-services.t
 const { campusAssistantPage, campusQueryPage } = await import('../src/stores/home-preferences.ts')
 const answer = createCampusTurnAnswerer([])
 
+test('问楼栋、楼层时，资料缺失不能用相似的操作手册代答', () => {
+  const when = new Date('2026-12-01T10:00:00+08:00')
+  for (const q of ['新生想去校医室，具体在哪栋几楼呀？', '新生想去操场，具体在哪栋楼？', '外语系办公室在几层？']) {
+    const reply = answer(q, when)
+    assert.equal(reply.product, undefined, q)
+    assert.deepEqual(reply.sources, [], q)
+    assert.match(reply.text, /不能确认.*楼栋.*楼层/, q)
+  }
+  assert.equal(answer('明天要去一教三楼开会，我在江粤校园怎么加日程？', when).product?.topicId, 'personal-agenda')
+})
+
+test('向图书馆问路，资料没有位置时不拿开放时间代答', () => {
+  const ask = createCampusTurnAnswerer(CAMPUS_SERVICE_MATERIALS)
+  const when = new Date('2026-12-01T10:00:00+08:00')
+  const reply = ask('新生想去图书馆，具体怎么走呀？', when)
+  assert.equal(reply.sources[0]?.sourceId, 'material_initial_campus-library')
+  assert.match(reply.text, /没有写明具体位置/)
+  assert.match(ask('图书馆几点开门？', when).text, /\d{1,2}[:：]\d\d/)
+})
+
 test('students can name a control or describe an earlier action to find its destination', () => {
   const when = new Date('2026-12-01T10:00:00+08:00')
   for (const [question, id] of [

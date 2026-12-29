@@ -161,6 +161,7 @@ function weekendAnswer(item: CampusMaterial, days: (6 | 7)[]): string {
   return `${place}：${note}登记说明：\n${openingText}`
 }
 
+const buildingQuestion = /几(?:号楼|[栋幢楼层])|哪一?(?:[栋幢层]|号楼)/
 const transitWords = /公交|巴士|接驳[车线]|新的?线路/
 const openingWords = /开通|新增|增开|首开|首次开行|开线|通车/
 const calendarDay = 86400000
@@ -360,6 +361,8 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
     return weekendAnswer(item, days)
   if (detail && !(transport && detail === 'location'))
     return detailAnswer(item, detail)
+  if (item.kind === 'service' && !transport && /怎么走|如何前往|怎么过去/.test(text) && !/流程|手续|程序|申请|办理/.test(text))
+    return detailAnswer(item, 'location')
   if (item.kind === 'service' && asksServiceHours) {
     const hours = item.content.openingHours
     const special = /节假日|假期|工作日|放假/.exec(text)?.[0]
@@ -639,7 +642,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
         return { text: '未查到校内维修点，请向校方核实。', sources: [] }
       if (resourcesUnavailable && /课程|学习|网课|教材|复习|练习/.test(q) && learning)
         return { text: '学习资源暂时无法读取，可以稍后再查。', sources: [] }
-      const asksForCampusFact = signupEntry.test(q) || noticeFactQuestion(q)
+      const asksForCampusFact = signupEntry.test(q) || noticeFactQuestion(q) || buildingQuestion.test(q)
         || /[去在从]?哪[里儿]?(?:可以|能)?(?:办|补办|领取)|(?:怎么|如何)(?:办理|补办|报名|申请)|[要得须需](?:带|交|提交|上传)(?:什么|哪些|啥)/.test(q)
         || (learning && /有没有|是否有|有.{1,60}(?:吗|么)[？?。]?$/.test(q))
       const suggestion = !unrelatedToLocalGuide(q) && (!asksForCampusFact || clearlyAsksProductUI(question)) && suggestedProductTopicFor(question)
@@ -696,6 +699,8 @@ function missingCampusFact(q: string, campus = '') {
   }
   if (/打印店|打印点|文印店|文印室/.test(q) && /几楼|几层|位置|[在去]哪|哪[儿里栋]/.test(q))
     return `现有资料还不能确认${campus}打印店的具体位置。请向校内工作人员核实楼栋和楼层。`
+  if (buildingQuestion.test(q))
+    return '现有资料还不能确认具体楼栋和楼层，请向校内工作人员核实。'
 }
 
 export function createCampusAnswerer(directory: readonly CampusMaterial[], academicAccess?: AcademicAccess, groups: readonly CourseResourceGroup[] = COURSE_RESOURCE_GROUPS, stableResourceLinks = false, resourcesUnavailable = false) {
