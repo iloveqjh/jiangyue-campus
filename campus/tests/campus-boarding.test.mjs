@@ -278,6 +278,80 @@ test('线路始发、途经站时刻与实时到站分别处理', () => {
   }
 })
 
+test('站牌先读往哪个方向，起点和“那边”都不是目的地的一部分', () => {
+  const question = '907从高铁站往西门车站那边，线路末班是几点？'
+  const toWest = ask(question, when)
+  assert.ok(isCampusQuestion(question))
+  assertSource(toWest, realBusId)
+  assert.match(toWest.text, /往西门车站.*末班22:00.*线路.*不能.*本站到站/)
+  assert.doesNotMatch(toWest.text, /21:20|16:20/)
+  const back = ask('那反方向的末班呢？', when, previous(question, toWest))
+  assert.match(back.text, /往恩平高铁站.*末班21:20/)
+  assert.doesNotMatch(back.text, /22:00/)
+})
+
+test('省略“路”问最晚还有车的时间，区分线路、候车点和实时车况', () => {
+  const q = '907最晚几点还有车？'
+  const hours = ask(q, when)
+  assert.ok(isCampusQuestion(q))
+  assertSource(hours, realBusId)
+  assert.match(hours.text, /往恩平高铁站.*末班21:20/)
+  assert.match(hours.text, /往西门车站.*末班22:00/)
+  assert.match(hours.text, /线路.*不能.*本站到站/)
+  assert.doesNotMatch(hours.text, /开放时段|16:20/)
+  const prior = previous(q, hours)
+  for (const question of ['907最晚几点还有车到东门？', '907最晚几点能在东门上车？']) {
+    const stop = ask(question, when, prior)
+    assertSource(stop, realBusId)
+    assert.match(stop.text, /未单独提供本站.*掌上公交/)
+    assert.doesNotMatch(stop.text, /\d{2}:\d{2}|开放时段/)
+  }
+  const live = ask('现在还要几分钟到站？', when, prior)
+  assert.match(live.text, /没有实时.*掌上公交/)
+  assert.doesNotMatch(live.text, /\d{2}:\d{2}/)
+  const unknown = ask('999最晚几点还有车？', when, prior)
+  assert.deepEqual(unknown.sources, [])
+  assert.match(unknown.text, /线路.*班次/)
+  assert.doesNotMatch(unknown.text, /\d{2}:\d{2}|候车点/)
+  const library = ask('图书馆最晚几点关门？', when, prior)
+  assertSource(library, 'material_initial_campus-library')
+  assert.doesNotMatch(library.text, /末班|到站/)
+})
+
+test('问去车站要几站再追问最晚发车时间，沿用同一方向', () => {
+  const start = '坐907去恩平站要几站？'
+  const prior = previous(start, ask(start, when))
+  const next = ask('那最晚几点还有车？', when, prior)
+  assertSource(next, realBusId)
+  assert.match(next.text, /恩平高铁站.*末班21:20/)
+  assert.doesNotMatch(next.text, /22:00|开放时段/)
+})
+
+test('两端站名同时出现也只报所问方向，变更时刻和相似地名各自核对', () => {
+  const bus = route('termini', 643, '合成蓝桥')
+  const table = { title: '线路时段', text: '开往合成西站，首班06:12、末班20:52；开往合成展览馆，首班07:06、末班22:36。' }
+  bus.content.sections.push(table)
+  const read = () => createCampusTurnAnswerer([bus])
+  const start = '643从合成展览馆出发往合成西站这边，最早几点发车？'
+  const reply = read()(start, when)
+  assertSource(reply, bus.id)
+  assert.match(reply.text, /合成西站.*首班06:12/)
+  assert.doesNotMatch(reply.text, /07:06|22:36/)
+  const follow = '那最晚几点还有车？'
+  table.text = table.text.replace('20:52', '21:03')
+  const next = read()(follow, when, previous(start, reply))
+  assert.match(next.text, /合成西站.*末班21:03/)
+  assert.doesNotMatch(next.text, /20:52|22:36/)
+  const opposite = read()('643从合成西站往合成展览馆方向，末班几点？', when)
+  assert.match(opposite.text, /合成展览馆.*末班22:36/)
+  assert.doesNotMatch(opposite.text, /21:03/)
+  for (const place of ['合成西站那边广场', '新合成西站那边']) {
+    const unknown = read()(`643往${place}，线路末班几点？`, when, previous(start, reply))
+    assert.match(unknown.text, /没有确认.*方向/)
+    assert.doesNotMatch(unknown.text, /\d{2}:\d{2}/)
+  }
+})
+
 test('去程追问车费，再问返程，继续从同一条现行资料核对', () => {
   const first = '去恩平站怎么坐车'
   const context = previous(first, ask(first, when))
