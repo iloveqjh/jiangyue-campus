@@ -40,7 +40,7 @@ export const weekHint = {
 export function customWeeks(q: string) {
   return !otherPerson.test(q) && !requestRecord.test(q) && !/日程|资料|收藏|开课周|切换|跳转|查看|选课|调课|换教室/.test(q)
     && /[加填录]|设置|自定义|怎么选|只[选上]|自己选|不(?:连续|规律|规则|固定)/.test(q)
-    && (/[一二三四五六七八九十\d]周|不[是按]?(?:单双|[单双每])周|只上几周/.test(q) || (/周次/.test(q) && !/[单双]周|周课?表/.test(q)))
+    && (/[一二三四五六七八九十\d]周|不[是按]?(?:单双|[单双每])周|只上几周/.test(q.replace(/第(?:[一1]周(?=[起开].{0,5}单周)|[二2]周(?=[起开].{0,5}双周))/, '')) || (/周次/.test(q) && !/[单双]周|周课?表/.test(q)))
 }
 
 // A preview compares courses. It cannot assign a student's teaching group.
@@ -57,7 +57,7 @@ export function groupHint(body: string) {
 }
 
 function setupGuide(q: string) {
-  if (!/组|同步|周|手[动工填]|社区|重叠|叠[在一]|压[住在]|备份/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
+  if (!/专业|组|同步|周|手[动工填]|社区|重叠|叠[在一]|压[住在]|备份/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
     return
   const local = (title: string, ...markers: string[]) => {
     const topic = article('timetable', ...markers)
@@ -74,8 +74,9 @@ function setupGuide(q: string) {
     const topic = local('本机课表 · 换设备', '手填课和备份')
     return topic && { ...topic, body: `${topic.body}换设备后不会随微信登录自动同步。` }
   }
+  const empty = () => local('本机课表 · 新建课程', '无需开通社区', '先创建空课表', '添加个人课程')
   if (/社区/.test(q) && /课程?表/.test(q) && /创建|建[一个张]?空|弄个?空|从零|[加填]课/.test(q) && !/教务|导入|共享|给我查/.test(q))
-    return local('本机课表 · 新建课程', '无需开通社区', '先创建空课表', '添加个人课程')
+    return empty()
   if (/重叠|叠[在一]|压[住在]/.test(q) && /门课|课程|课表|节课|周表/.test(q) && /[看找查点选]|教室|详情|怎么办/.test(q) && !/教务|考试|空教室|日程/.test(q)) {
     const topic = local('本机课表 · 查看重叠课程')
     return topic && { ...topic, body: '在本机课表点标有「重叠」的色块，再从课程列表选要看的那一门，进详情看教室和节次。查看不会改动课程。' }
@@ -89,6 +90,8 @@ function setupGuide(q: string) {
   }
   if (requestRecord.test(q) || /作业|报名|选课|小组|比赛|共同空档|查询|查我/.test(q))
     return
+  if (/课表|排课/.test(q) && /专业/.test(q) && /没[有我]|找不到|没找到|不在|未收录/.test(q) && /自己.{0,5}[建填排加]|手[动填]|从[零头]|空[白课]/.test(q) && !/(?:[查看]|发给).*(?:课表|排课)/.test(q))
+    return empty()
   if (/课/.test(q) && customWeeks(q)) {
     const topic = local('本机课表 · 自定义周次')
     return topic && { ...topic, body: weekHint.text }
@@ -184,8 +187,6 @@ function scheduleGuide(q: string) {
     return setup
   if (/校历/.test(q) && /社区/.test(q) && /[不没未].{0,5}开|需要开|要先开/.test(q) && /[看查进]|打开/.test(q))
     return article('calendar', '无需开通社区', '查校园')
-  if (/课表|排课/.test(q) && /专业/.test(q) && /没[有我]|找不到|没找到|不在|未收录/.test(q) && /自己|手[动填]|从[零头]|空课表/.test(q))
-    return article('timetable', '我的课表', '先创建空课表', '添加个人课程')
   const stopped = /点.{0,3}停(?:课|这一次)/.test(q)
   if ((stopped || (/课表/.test(q) && /[停调改]过|[调改]错|[调停].{0,4}一[次回]|停课了/.test(q))) && /还原|恢复|撤销|改回|弄回|找回/.test(q))
     return article('timetable-occurrence', '回原周', '只影响本机')
@@ -201,7 +202,7 @@ function scheduleGuide(q: string) {
     return move
   const switchBack = /[切换翻]回|回到|在哪[里儿]?切/.test(q) && !/日程|手机|界面|导[入出]|帮我/.test(q)
     && (earlierTimetable.test(q) || /上个?学期|前一个学期|[旧老原]学期|原[来先]的|旧课表/.test(q))
-    && /课程?表|学期管理|新学期|排课|空表/.test(q)
+    && /课程?表|学期管理|新学期|排课|空表|首页/.test(q)
   const backup = /课程?表/.test(q) && /备份/.test(q) && !/新建学期|导[入出]|帮我/.test(q)
     ? article('timetable-semester', '本学期备份', '更新当前备份')
     : undefined
@@ -231,8 +232,8 @@ function scheduleGuide(q: string) {
     }
     return { ...topic, title, body: topic.body.replace('核对教学周次', `${field}，核对教学周次`) }
   }
-  const newTerm = /[开建创][了好过]?一?个?新的?学期/.test(q)
-  if (newTerm && /旧学期|原来的|[老新旧]表|课表|学期管理/.test(q) && /[切留清丢]|哪里|哪儿|在哪|怎么|覆盖/.test(q))
+  const newTerm = /[开建创][了好过]?一?个?(?:新的?|下个?)学期/.test(q)
+  if (newTerm && /旧学期|原来的|[老新旧空]表|课表|学期管理/.test(q) && /[切留清丢冲]|哪里|哪儿|在哪|怎么|覆盖/.test(q))
     return article('timetable-semester')
   if (/专业/.test(q) && /[单独手先].{0,6}[排填录加]/.test(q) && /选修|个人课|一门课/.test(q) && !/申请|选课|退课|报名/.test(q))
     return article('timetable', '我的课表', '先创建空课表', '添加个人课程')

@@ -102,6 +102,39 @@ test('没有课程资料时从课表继续去讨论，不把求助当成查询�
     assert.notEqual(read(q, now).product?.topicId, 'learning-resources')
 })
 
+test('我的课表缺专业可从空表开始，查本人或他人排课仍走权限提示', () => {
+  const local = '/pages/timetable/index?source=legacy'
+  for (const q of ['我的课表没我专业，能自己排吗？', '我的课表里找不到对应专业，想自己从头排怎么办？'])
+    step(q, local, /先创建空课表.*添加个人课程.*保存课程/)
+  assert.doesNotMatch(read('我的课表没有专业，自己可以申请转专业吗？', now).text, /先创建空课表/)
+  for (const q of ['帮我查我的课表，没我专业，能自己填吗？', '室友的课表没有对应专业，能自己填吗？', '列表里没我专业，能查看我的排课再自己填吗？', '没我专业，发给我课表再自己排可以吗？']) {
+    const answer = read(q, now)
+    assert.equal(answer.academicKind, 'timetable', q)
+    assert.equal(answer.product, undefined, q)
+  }
+})
+
+test('从首个对应周起按单双周排课用预设，晚起一轮仍需自己选周', () => {
+  const local = '/pages/timetable/index?source=legacy'
+  const context = step('我的课表没有对应专业，自己排可以吗？', local, /先创建空课表/)
+  for (const q of ['想加一门隔周上的课，从第二周开始只排双周怎么弄？', '从第1周起只上单周的课怎么加一门？'])
+    step(q, local, /添加个人课程.*教学周次.*单周.*双周.*保存课程/, context)
+  for (const q of ['课表里从第四周起的双周课怎么加？', '只上第二周和第九周的课，怎么录？', '不是双周的课，我只上第二和第九周，要怎么加？'])
+    step(q, local, /自定义.*点周数/, context)
+})
+
+test('创建下学期空表要保留旧课，切回时不用再建表或恢复备份', () => {
+  const local = '/pages/timetable/index?source=legacy'
+  const course = step('我想往本机课表里手动加一门双周课，在哪填？', local, /添加个人课程/)
+  step('建下学期的空表，会冲掉我手填的课吗？', local, /新表为空.*旧学期课程和调整会保留/, course)
+  const follow = step('建下个学期的空表会把这学期的课冲掉吗？', local, /新表为空.*旧学期课程和调整会保留/, course)
+  const q = '我想让首页显示老学期，在哪切回来？'
+  step(q, local, /学期管理.*其他学期.*设为当前.*首页跟着切换/, follow)
+  assert.doesNotMatch(read(q, now, follow).text, /创建并设为当前|恢复我的备份/)
+  for (const query of ['想让首页切回老学期的成绩', '新建下学期的日程会清掉旧日程吗？'])
+    assert.notEqual(read(query, now, follow).product?.topicId, 'timetable-semester', query)
+})
+
 test('解绑演示课表和清理本机社区数据指向各自操作，手填课表都保留', () => {
   for (const q of ['不想再看演示同学的课了，从哪退，我自己手填的课还在吗', '演示课表怎么解绑，排好的课会丢吗', '怎么退出演示课表？我手填的课还在吗？', '我的课表里手填的课，怎么退出演示身份才能保留？']) {
     assert.ok(read(q, now).product?.isTab, q)
