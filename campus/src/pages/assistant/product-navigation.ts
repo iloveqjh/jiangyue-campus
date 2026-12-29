@@ -179,7 +179,28 @@ export function taskGuide(step: keyof typeof taskInstructions) {
   }
 }
 
+// The author menu only offers the outcome for the role chosen at publication.
+// “失物招领” can also name the channel, so it does not settle that role.
+function lostPostGuide(q: string) {
+  if (!/帖|招领|寻物|失物|捡到|拾到/.test(q) || /挂失|学籍|登录|银行|账号|补办|[替帮代]我/.test(q))
+    return
+  const returned = /归还|交还|还给.{0,3}失主|送还/.test(q)
+  const found = /[找领]回|找到了/.test(q)
+  if (!(found || returned) || !/标记|状态|结束|处理[中完]|[告通]知|知道|不用再|关闭/.test(q))
+    return
+  const topic = article('community-help', '标记已找回')
+  if (!topic)
+    return
+  const pickedUp = /捡到|拾到|招领/.test(q.replace(/失物招领/g, '')) || returned
+  const seeking = /寻物|我在寻找/.test(q) || (found && !pickedUp)
+  const body = pickedUp === seeking ? topic.body : topic.body.replace(pickedUp ? '「标记已找回」或' : '或「标记已归还」', '')
+  return { ...topic, title: '校园 · 失物帖状态', body: `${body}共享版状态公开，本机试用同学看不到。` }
+}
+
 function communityGuide(q: string) {
+  const lost = lostPostGuide(q)
+  if (lost)
+    return lost
   if (/失物/.test(q) && /[捡拾][到了]|[丢掉][了的]/.test(q) && /[选挑]|类型/.test(q) && !/开门|招领处|在哪捡/.test(q)) {
     const topic = article('community-help', '发帖点', '保存到本机', '共享版核对')
     const publish = article('publishing-messages')
@@ -214,28 +235,35 @@ function communityGuide(q: string) {
     && !/帖|草稿|收藏|私密|评论|回复|反馈|投稿|课表|日程|资料/.test(q)) {
     return article('publishing-messages', '保存到本机')
   }
-  if (/[找领]回[来去]?了|归还了/.test(q) && /[改换]状态|标记|帖子?状态/.test(q) && !/别人的|挂失|学籍|登录|银行|账号/.test(q)) {
-    const topic = article('community-help', '标记已找回')
-    if (topic && /我/.test(q) && /找回/.test(q) && !/归还|捡到|失主/.test(q))
-      return { ...topic, body: topic.body.replace('或「标记已归还」', '') }
-    return topic
-  }
+  if (/评价/.test(q) && /校园墙|墙上/.test(q) && /[撤删]|取消|移除|不想分享/.test(q) && /我|自己|本人/.test(q) && !otherPerson.test(q))
+    return article('shop-reviews')
   if (/本机社区身份|云端社区已开通/.test(q) && /显示|写着|分辨|算|共享|连上|连接/.test(q) && !/删除|清掉|注销|怎么开通/.test(q)) {
     const topic = article('community-access', '本机社区身份可用', '无需开通')
     return topic && { ...topic, title: '数据与隐私 · 核对社区身份' }
   }
   if (/我的收藏|收藏[里的夹]/.test(q) && /不可访问|没法访问|无法访问|访问不了/.test(q) && !otherPerson.test(q))
     return article('my-favorites', '我的收藏', '不可访问')
+  if (/回收站/.test(q) && /帖/.test(q) && /恢复|还原|[救找取]回|捞回/.test(q)) {
+    const topic = article('publishing-messages', '我的回收站')
+    const profile = article('my-favorites')
+    return topic && profile && { ...topic, title: '我的 · 恢复帖子', route: profile.route }
+  }
+  if (/收藏/.test(q) && /帖/.test(q) && /取消|移除|[拿去移撤]掉|移出/.test(q)
+    && /我的收藏|我收藏|取消收藏|收藏夹/.test(q) && !/微信|[替帮代]我/.test(q)) {
+    return article('my-favorites', '我的收藏', '已收藏」取消', '收藏保存在本机', '共享社区需')
+  }
   if (/我的收藏[夹页]?(?:在哪[里儿]?看?|怎么[进看])[呀啊呢吗?。!]*$/.test(q) && !otherPerson.test(q))
     return article('my-favorites', '我的收藏')
   if (/消息/.test(q) && /红点|未读|角标/.test(q) && /没了|不见|消失/.test(q) && !/微信|推送|[删清]|他人|别人|室友/.test(q))
     return article('my-messages', '已有的未读', '消息仍留')
   if (/站内|我的消息|互动提醒/.test(q) && /通知|提醒|消息|推送/.test(q) && /微信/.test(q) && /一定|保证|肯定|代表|等于|送达|[会能](?:弹|通知|提醒)|微信.{0,5}没/.test(q) && !/设置|订阅|开通|帮我/.test(q))
     return article('my-messages', '站内通知')
-  if (/资料|条目/.test(q) && /有变|变了|过期|不准|写错|有误/.test(q)
-    && /维护者|整理[者资的人]|反馈|反映|纠错|[报改]错/.test(q) && !/我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
-    if (/回[复执]|进度|结果|是否收到|[已刚]提交/.test(q))
+  if (/资料|条目|校园服务/.test(q) && /维护者|整理[者资的人]|反馈|反映|纠错|报[过了]?错|改错/.test(q)
+    && !/意见反馈|申请资料|我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
+    if (/回[复执音]|进度|结果|是否收到|[已刚]提交/.test(q) && !otherPerson.test(q))
       return article('material-feedback', '查回执', '还没回复')
+    if (!/有变|变了|过期|不准|不对|写错|有[误错]/.test(q))
+      return
     // A correction needs an item id. The feedback page alone only lists receipts.
     const services = /公交|站牌|校园服务|校内设施/.test(q)
     const directory = services ? article('places-services', '进入「校园服务」') : article('campus-search', '进入「查校园」')
@@ -244,7 +272,7 @@ function communityGuide(q: string) {
       ...topic,
       route: directory.route,
       title: services ? '校园服务 · 选择要纠错的资料' : '查校园 · 选择要纠错的资料',
-      body: directory.body + topic.body,
+      body: /在校园服务|校园服务[页里上]/.test(q) ? topic.body : directory.body + topic.body,
     }
   }
 }
@@ -289,6 +317,12 @@ export function productNavigation(q: string) {
     return article('common-availability', '仅按排课估算')
   if (/投票/.test(q) && /时[段间]|有空|能来/.test(q) && /大家|大伙|组员|成员|同学/.test(q) && /[填报选]|[发建]起/.test(q) && !/选举|班委|评选|班群|微信/.test(q))
     return article('common-availability', '查共同空档', '邀同学填报')
+  if (/关注|加入近期/.test(q) && /事务|通知/.test(q) && /改|修订|更新|新版/.test(q)
+    && navigation.test(q) && /[看找翻查]|新版/.test(q) && !/微信|几[号点]|哪天|截止到|他人|别人|帮我查|取消关注/.test(q)) {
+    const topic = article('student-affairs', '查看修订')
+    const messages = article('my-messages')
+    return topic && messages && { ...topic, route: messages.route, title: '我的消息 · 事务修订' }
+  }
   if (/事务|通知/.test(q) && /材料/.test(q)) {
     if (/勾|打[上好]?[钩勾]/.test(q) && /提交|收到|申请|交[到给上]/.test(q))
       return article('student-affairs', '勾选')

@@ -13,11 +13,13 @@ const now = new Date('2026-12-27T03:00:00+08:00')
 
 function expectSteps(steps) {
   let previous
-  for (const [question, topicId, phrase] of steps) {
+  for (const [question, topicId, phrase, reminder = ''] of steps) {
     const result = answer(question, now, previous)
     assert.equal(result.product?.topicId, topicId, question)
     assert.match(result.text, phrase, question)
-    assert.ok(guide.topics.find(item => item.id === topicId).body.includes(result.text), question)
+    assert.ok(result.text.endsWith(reminder), question)
+    const quote = result.text.slice(0, result.text.length - reminder.length)
+    assert.ok(quote && guide.topics.find(item => item.id === topicId).body.includes(quote), question)
     assert.deepEqual(result.sources, [])
     previous = followUpContext(question, result)
   }
@@ -79,7 +81,7 @@ test('资料纠错、使用故障和推荐资料即使连续提问也要换入�
     ['一条反馈能放几张截图？', 'product-feedback', /最多三张/],
     ['那怎么撤掉？', 'product-feedback', /移除.*撤回/],
     ['想把公开的讲义投稿到资料库', 'material-proposal', /投稿开放/],
-    ['备注其他人能看见吗？', 'material-proposal', /仅审核/],
+    ['备注其他人能看见吗？', 'material-proposal', /仅审核/, '公开简介另行填写，备注里也请勿填写私人信息。'],
     ['提交后马上收录吗？', 'material-proposal', /待审核/],
   ])
 })

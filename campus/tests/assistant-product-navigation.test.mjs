@@ -95,6 +95,62 @@ test('仅说明班组排课范围与时间投票的入口，不代取私人课�
   checkGuide('想让大伙自己填哪段时间可以来，在哪里发起投票？', 'common-availability', /查共同空档.*邀同学填报.*发起和收票/s)
 })
 
+test('已报的资料错误查回执，已关注通知的修订去消息页', () => {
+  const receipt = checkGuide('我上次报过一个地点资料有错，到哪儿翻维护者的回复？', 'material-feedback', /我的资料纠错.*查回执.*已记录处理结果/)
+  assert.equal(receipt.product.route, '/pages/materials/feedback')
+  assert.doesNotMatch(receipt.text, /私密提交|写反馈/)
+  const update = checkGuide('关注的比赛通知有改动，江粤里怎么找到改了什么？', 'student-affairs', /我的消息.*系统.*已关注事务有更新.*查看修订/)
+  assert.equal(update.product.route, '/pages/messages')
+  checkGuide('之前给维护者报错的资料，处理结果在哪里？', 'material-feedback', /等待维护者处理.*还没回复/)
+  checkGuide('我加入近期的学生事务有更新，去哪看新版？', 'student-affairs', /我的消息.*查看修订/)
+  assert.notEqual(answer('我刚关注的学生事务改了，怎么取消关注？', now).product?.route, '/pages/messages')
+  assert.notEqual(answer('我发了意见反馈，不是资料纠错，维护者回复在哪？', now).product?.topicId, 'material-feedback')
+  for (const q of ['我关注的微信公众号通知改了，怎么查看？', '我关注的比赛通知改过了，报名截止是哪天？', '申请资料有错，在哪请老师改？', '我自己写的论文资料有错，怎么查导师的回复？'])
+    assert.doesNotMatch(answer(q, now).text, /查看修订|我的资料纠错/, q)
+})
+
+test('捡到物品归还和本人寻物找回，给出原帖上实际可选的状态', () => {
+  const returned = checkGuide('我发的招领还显示处理中，已经还给失主了，怎么结束？', 'community-help', /发帖人.*处理中的原帖.*「···」.*标记已归还.*确认/)
+  assert.doesNotMatch(returned.text, /标记已找回|删除/)
+  const found = checkGuide('我那条寻物帖东西找到了，怎么让大家知道不用再找了？', 'community-help', /发帖人.*标记已找回.*确认/)
+  assert.doesNotMatch(found.text, /标记已归还|删除/)
+  checkGuide('捡到的东西已经交还了，原帖怎么改状态？', 'community-help', /标记已归还.*公开.*本机/)
+  checkGuide('我的寻物帖怎么标记已找回？', 'community-help', /标记已找回.*公开.*本机/)
+  for (const q of ['我学生证找回了该怎么撤销挂失？', '别人的招领帖怎么改成已归还？', '室友的招领帖怎么标记已归还？', '失物招领处现在还开吗？'])
+    assert.doesNotMatch(answer(q, now).text, /标记已归还|标记已找回/, q)
+})
+
+test('只取消本人评价的墙上分享，提醒撤回评价会影响两个位置', () => {
+  const result = checkGuide('我自己的店铺评价只想从校园墙撤下，门店那边还想留着，选哪个？', 'shop-reviews', /开放时.*我的评价.*查看门店.*取消墙上分享.*门店讨论保留.*撤回评价.*都停止展示/)
+  assert.equal(result.product.route, '/pages/profile')
+  checkGuide('自己那条评价不想分享到墙上了，如何取消？', 'shop-reviews', /取消墙上分享.*门店讨论保留/)
+  for (const q of ['如何把同学的店铺评价从校园墙上删掉？', '我想撤掉点评网站的店铺评价，怎么留在别的平台？'])
+    assert.notEqual(answer(q, now).product?.topicId, 'shop-reviews', q)
+})
+
+test('恢复回收站中的帖子从我的进入，取消自己的收藏保留原帖', () => {
+  const restored = checkGuide('自己那条校园帖刚移到回收站，想救回来该点哪', 'publishing-messages', /立即恢复.*我的.*更多入口.*我的回收站.*期限内.*恢复.*确认.*永久删除/)
+  assert.equal(restored.product.route, '/pages/profile')
+  assert.doesNotMatch(restored.text, /发布到校园|草稿|已恢复/)
+  for (const q of ['想把一条帖子从我的收藏里拿掉，不影响原帖，咋操作', '我的收藏中有条校园帖，怎么移除？', '别人发的帖子我收藏了，想取消收藏会影响原帖吗？']) {
+    const remove = checkGuide(q, 'my-favorites', /我的收藏.*已收藏.*只移除自己的收藏.*不删原帖/)
+    assert.equal(remove.product.route, '/pages/profile')
+    assert.doesNotMatch(remove.text, /回收站|永久删除/)
+  }
+  for (const q of ['微信里的回收站怎么恢复帖子？', '怎么恢复室友放进回收站的帖子？', '室友的收藏夹怎么移除一条校园帖？'])
+    assert.doesNotMatch(answer(q, now).text, /我的回收站|只移除自己的收藏/, q)
+})
+
+test('校园服务地点首次报错先选资料，查已报记录和报使用故障各走原入口', () => {
+  const report = checkGuide('校园服务里写的地点不对，我不想在下面公开说，怎么私下报错？', 'material-feedback', /资料详情.*信息有误.*私密提交给维护者.*未接通时不能送达/)
+  assert.equal(report.product.route, '/pages/services/index')
+  assert.doesNotMatch(report.text, /查回执|我的资料纠错/)
+  const receipt = checkGuide('给校园服务报过错，怎么查看处理结果？', 'material-feedback', /我的资料纠错.*处理结果/)
+  assert.equal(receipt.product.route, '/pages/materials/feedback')
+  const bug = checkGuide('小程序页面点不动，怎么报故障带截图？', 'product-feedback', /使用故障.*最多三张/)
+  assert.equal(bug.product.route, '/pages/feedback/index')
+})
+
 test('消息、收藏和社区的状态提示不表示平台代办或微信送达', () => {
   checkGuide('就进去看了一眼消息，红点为什么消失了？', 'my-messages', /已有的未读.*已读.*消息仍留/)
   checkGuide('站内有通知了，微信那条就肯定发到手机了吗？', 'my-messages', /站内通知不保证微信推送/)

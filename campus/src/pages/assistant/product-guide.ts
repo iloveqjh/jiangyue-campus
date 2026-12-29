@@ -16,6 +16,7 @@ const occurrenceTopic = 'timetable-occurrence'
 const feedbackTopic = 'product-feedback'
 const correctionTopic = 'material-feedback'
 const proposalTopic = 'material-proposal'
+const outsideProposal = /杂志|报社|公众号|校外|网站|网页|代投|[替帮代](?:别人|他人|同学)|帮我查|(?:同学|[室舍]友|别人|他人|[他她])的?(?:投稿|待审稿|退回稿)/
 const affairTopic = 'student-affairs'
 const localOnly = new Set([feedbackTopic, privateTopic, proposalTopic, 'shop-reviews'])
 const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住).{0,16}(?:截图|反馈)/
@@ -66,11 +67,14 @@ export function unrelatedToLocalGuide(q: string) {
     || (/答复码|邀请码/.test(q) && /选课|注册|招新|教务|选举|腾讯会议/.test(q))
     || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
     || /微信[首主]页/.test(q) || (/失物|[找领]回/.test(q) && /银行|挂失|补办/.test(q) && !/帖|发布/.test(q))
-    || (/资料|材料/.test(q) && /身份证|个人信息|论文|作业/.test(q) && /反馈|纠错|报错/.test(q))
+    || /招领处|失物处/.test(q)
+    || (/回收站/.test(q) && /微信|微博|抖音|相册|电脑|[室舍]友|同学的|他人|别人|[他她]的/.test(q))
+    || /(?:[室舍]友|同学|朋友|别人|他人|[他她])的收藏/.test(q)
+    || (/资料|材料/.test(q) && /身份证|个人信息|论文|作业|申请资料/.test(q) && /反馈|纠错|报错|有[错误]/.test(q))
     || (/申请材料/.test(q) && !/事务|通知|页面|清单/.test(q) && /提交|收到|交给|交到/.test(q))
-    || mixed.test(q) || (/投稿/.test(q) && /杂志|报社|公众号|校外|代投|替别人|帮我查/.test(q))
+    || mixed.test(q) || (/投稿/.test(q) && outsideProposal.test(q))
     || /(?:微信|微博|抖音).{0,6}(?:意见反馈|私密回复|投稿)|(?:朋友|室友|同学|他人|别人).{0,6}收藏的帖|材料.{0,9}(?:盖|通过审核)|(?:查一下|删除).*意见反馈/.test(q)
-    || /(?:帖子?|回复|评论)(?!通知).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学)的(?:寻物|招领)帖|(?:作业|道题|习题|课后题)的?答案/.test(q)
+    || /(?:帖子?|回复|评论)(?!通知).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学|[室舍]友|同桌|朋友|[他她])的(?:寻物|招领|失物帖)|(?:作业|道题|习题|课后题)的?答案/.test(q)
 }
 
 // Only route a request to check the next lesson. An edit or an errand between
@@ -127,7 +131,7 @@ function studentAction(q: string) {
     return
   if (appFeedback.test(q))
     return feedbackTopic
-  if (/投稿/.test(q) && !/别人|他人|查.*通过/.test(q) && /想|如何|怎么|提交|草稿|退回|待审|撤回|第一步/.test(q))
+  if (/投稿/.test(q) && !/查.*通过/.test(q) && /想|如何|怎么|提交|草稿|退回|待审|撤回|第一步|备注|选哪类|类型/.test(q))
     return proposalTopic
   if (/推荐.{0,6}资料库/.test(q) && /讲义|教程|公开课/.test(q))
     return proposalTopic
@@ -228,8 +232,6 @@ function localWorkflow(q: string) {
       || /课程?表.{0,10}[找进看].{0,4}配套(?:学习)?(?:资源|资料)/.test(q)) {
       return 'learning-resources'
     }
-    if (/(?:寻物|招领|失物)帖.*(?:标记|归还|找回|找到了)/.test(q))
-      return { id: communityTopic, body: '发帖人在处理中原帖点「···」，选「标记已找回」或「标记已归还」并确认。共享版状态公开，本机试用同学看不到。' }
     if (/资料.{0,8}(?:写漏|少写|遗漏|有误)/.test(q) && /私下|悄悄|私密|报错|纠错/.test(q))
       return correctionTopic
     if (/(?:纠错|反馈).{0,8}[没未](?:接通|连接)/.test(q) && /送[达过到]|[收接]得?到|能[否不]?发|提交/.test(q))
@@ -290,6 +292,13 @@ export function localProductTopicFor(question: string) {
     return productTopicFor(question)
   if (typeof operation === 'string') {
     const topic = guide.topics.find(item => item.id === operation)
+    // A status named on the first turn uses the same instructions as a follow-up.
+    if (topic?.id === proposalTopic) {
+      const step = productFollowUpKind(q, { topicId: proposalTopic, revision: guide.revision })
+      const body = step && articleStep(step) && followUpHint(topic, step)
+      if (typeof body === 'string')
+        return { ...topic, body }
+    }
     if (topic?.id === 'academic-access' && /演示/.test(q) && leaveDemo.test(q))
       return { ...topic, title: '我的 · 演示课表与身份', route: '/pages/profile', body: guideExcerpt(topic.body, '虚构学生', '解绑演示身份') ?? topic.body }
     if (topic?.id === 'community-access' && /社区数据/.test(q) && clearCommunity.test(q))
@@ -450,7 +459,11 @@ const articleSteps = {
   keepPrivate: [privateTopic, stayPrivate, '打开原帖', '待选同学', '本机试用'],
   visibility: [privateTopic, publicReplyChange, '清空'],
   reported: [privateTopic, [/举报|管理员/, /看|查阅|核查|可见|读到/], '举报'],
-  note: [proposalTopic, /备注.{0,8}(?:看|公开)/, '仅审核'],
+  proposalKind: [proposalTopic, /选哪类|选什么类|投稿类型/, '投稿开放时', '教程选'],
+  proposalDraft: [proposalTopic, [/草稿/, /整理|生成/, /审核|送审|提交|收到|看[见到]/], '只生成草稿', '已收录才进目录'],
+  withdrawProposal: [proposalTopic, [/待审|还没审|还在审核/, /撤|取消/], '撤回投稿'],
+  returnedProposal: [proposalTopic, [/退回/, /重投|再投|修改|原因|[看哪]|照片|附图/], '修改后重投'],
+  note: [proposalTopic, [/备注/, /[看读]|可见|公开/], '仅审核'],
   review: [proposalTopic, /提交.{0,10}(?:目录|收录|公开)/, '待审核'],
   pictures: [feedbackTopic, /几张截?图|截图.*(?:几张|多少张)/, '三张'],
   remove: [feedbackTopic, /^(?:对了,?)?(?:[那这]?个|截图|反馈)?怎么撤[销回掉]?$/, '移除'],
@@ -469,6 +482,7 @@ const differentSubject = new Map([
   [occurrenceTopic, /日程|活动|预约|考试|报名|事项|开会/],
   ['learning-resources', /私密|私信|纠错|投稿|任务|申请/],
   [privateTopic, /私密对话|投稿|评价|纠错|反馈|任务|资料|收藏|举报人|举报者|头像|昵称|课程|日程|课表|成绩/],
+  [proposalTopic, /任务|申请|请假|报名|评价|发帖|校园墙|回复|课表|日程|纠错|反馈|[替帮代]我|(?:同学|[室舍]友|别人|他人|[他她])的/],
   ['timetable-semester', /成绩|考试|报名|教务|申请/],
   [availabilityTopic, /报名|选修|选课|网课|注册|助学|招新|班委|选举|评选|任务/],
   [communityTopic, /课表|日程|校历|成绩|学号|奖学金|助学|社团|社联|事务|竞赛|比赛|办证|学生证|证件|请假/],
@@ -481,6 +495,8 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     return
   if (context && differentSubject.get(context.topicId)?.test(q))
     return
+  if (context?.topicId === proposalTopic && outsideProposal.test(q))
+    return
   const task = context?.topicId === communityTopic && taskStep(q, true)
   if (task)
     return task
@@ -488,6 +504,8 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     return
   for (const step in articleSteps) {
     if (!articleStep(step) || articleSteps[step][0] !== context?.topicId)
+      continue
+    if (step === 'proposalDraft' && /已提交|提交[了过完后]|[又再].{0,5}提交|点了.{0,3}提交/.test(q))
       continue
     const clues = articleSteps[step][1]
     if (clues instanceof RegExp ? clues.test(q) : clues.every(rule => rule.test(q)))
@@ -552,6 +570,14 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
       return text.replace(/^.*，(?=未答)/, '')
     if (kind === 'voteCode')
       return `你拿到的是邀请码还是答复码？${text}`
+    if (kind === 'proposalDraft')
+      return text.replace('只生成草稿', '只生成草稿，还没送审').replace('提交后先待审核', '提交后到「我的投稿」看进度，先待审核')
+    if (kind === 'note')
+      return `${text}公开简介另行填写，备注里也请勿填写私人信息。`
+    if (kind === 'withdrawProposal')
+      return `${text}撤回后这条投稿会结束审核。`
+    if (kind === 'returnedProposal')
+      return `打开「我的 → 我的投稿」。${text}`
     return text
   }
   if (kind === 'addCourse') {

@@ -146,6 +146,36 @@ test('资料反馈未送达、等待回复和查看普通互动使用各自入�
   ])
 })
 
+test('推荐公开课后区分草稿、审核备注、待审撤回和退回重投', async () => {
+  await dialogue([
+    ['有个公开网课想推荐给同学，投稿选哪类？', 'material-proposal', /投稿开放时.*我的投稿.*新投稿.*学习资源/],
+    ['点完那个整理成草稿，审核的人现在就能看见了吗？', 'material-proposal', /只生成草稿.*还没送审.*来源链接.*提交推荐/],
+    ['备注里给审核人写的说明，普通同学也会看到吗？', 'material-proposal', /备注仅审核者可见.*公开简介.*私人信息/],
+    ['已经是待审核了，发现链接放错了，怎么先把这份撤回来？', 'material-proposal', /我的投稿.*待审稿.*撤回投稿.*确认.*结束审核/],
+    ['另一份已经退回，我修改后重投照片也会跟来吗？', 'material-proposal', /退回原因.*修改后重投.*只带回文字.*另存.*照片/],
+  ])
+})
+
+test('单问投稿的待审与退回状态，按实际按钮带路，不代提交或撤回', async () => {
+  for (const [q, match, avoid] of [
+    ['整理成投稿草稿后怎么知道老师收到没？', /还没送审.*我的投稿.*本机演示.*不会送达学校/, /已送达|已经提交/],
+    ['我的投稿显示已退回，怎么再投？', /我的投稿.*退回原因.*只带回文字.*另存.*照片/, /撤回投稿/],
+    ['投稿还在待审核，贴错了链接能撤吗？', /我的投稿.*撤回投稿.*确认.*结束审核/, /已撤回|修改后重投/],
+  ]) {
+    const result = answer(q, now)
+    assert.equal(result.product?.topicId, 'material-proposal', q)
+    assert.match(result.text, match, q)
+    assert.doesNotMatch(result.text, avoid, q)
+    assert.equal(await askCampusAgent(() => assert.fail(q), q), undefined)
+  }
+  const stale = { question: '', sourceIds: [], productContext: { topicId: 'material-proposal', revision: guide.revision - 1 } }
+  assert.match(answer('待审的怎么撤回来？', now, stale).text, /手册已更新/)
+  for (const q of ['我帮别人投稿，怎么提交？', '替他人投稿的备注能公开吗？', '室友投稿的备注给我看一下', '学校网页的投稿备注谁能看？'])
+    assert.notEqual(answer(q, now).product?.topicId, 'material-proposal', q)
+  const submitted = answer('点过整理成投稿草稿，又提交了，审核人看到了吗？', now)
+  assert.doesNotMatch(submitted.text, /还没送审|审核人已看到/)
+})
+
 test('动效关掉后可以再打开，普通资料搜索要换入口', async () => {
   await dialogue([
     ['我点进了助手小窗，想让它保持静止，怎么调？', 'assistant-motion', /助手动作.*使用动效/],
@@ -182,6 +212,14 @@ test('另起话题和他人记录不能沿用步骤，旧版手册不接续', ()
     ['common-availability', '网课选完时间交给谁？'],
     ['common-availability', '今天选修报名统计没更新，还能报名吗？'],
     ['community-help', '提交申请就能领学生证了么？'],
+    ['material-proposal', '任务申请备注普通同学能看吗？'],
+    ['material-proposal', '我的店铺评价待审核，怎么撤回？'],
+    ['material-proposal', '帮我撤回室友的待审稿'],
+    ['material-proposal', '校园墙发帖草稿整理好了，别人能看见吗？'],
+    ['material-proposal', '我的请假申请退回了，重投能带上照片吗？'],
+    ['material-proposal', '公众号备注是谁能看到？'],
+    ['material-proposal', '给我看一下室友投稿的备注'],
+    ['material-proposal', '学校网页的待审核投稿怎么撤回？'],
   ]) {
     assert.equal(productFollowUpKind(q, { topicId: id, revision: guide.revision }), undefined, q)
   }
