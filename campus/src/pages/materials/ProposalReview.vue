@@ -363,15 +363,12 @@ onUnmounted(() => {
         </button>
       </view>
       <view v-if="publishTarget?.id === proposal.id" class="review-publish">
-        <text class="review-label">核对上方来源链接后，可直接发布。</text>
+        <text class="review-label">请核对公开来源，勿复制投稿备注。</text>
         <text class="review-label">公开标题</text>
         <input v-model="publicTitle" aria-label="公开标题" :maxlength="100" :disabled="busy">
         <text class="review-label">公开简介（选填）</text>
         <textarea v-model="publicSummary" aria-label="公开简介" placeholder="简介留空时，会提示同学查看来源。" :maxlength="600" :disabled="busy" />
         <view class="review-controls">
-          <button v-if="proposal.note && !publicSummary.trim()" class="ny-link" :disabled="busy" @click="publicSummary = proposal.note">
-            采用投稿备注为公开简介
-          </button>
           <button class="ny-link" :disabled="busy" @click="cancelPublish">
             取消
           </button>

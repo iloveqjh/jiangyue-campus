@@ -369,7 +369,7 @@ test('审核员重复点击退回，已填原因不会被清空，弱网重试�
   assert.deepEqual(requests[1], requests[0])
 })
 
-test('快捷审核保留手改标题，未采用的私密备注不进入公开简介，连点发布只发一次', async (t) => {
+test('快捷审核保留手改标题，空简介不回填私密备注，连点发布只发一次', async (t) => {
   const { root, page } = await mount(t, Review)
   repository.list = async () => ({ items: [{ ...row, note: '仅供审核的合成备注' }], hasMore: false })
   await page.load()
@@ -389,4 +389,32 @@ test('快捷审核保留手改标题，未采用的私密备注不进入公开�
   assert.equal(input.summary, '')
   response.release()
   await pending
+})
+
+test('快捷审核展示的私密备注不能一键填入公开字段，另写的公开简介仍可发布', async (t) => {
+  const { root, page } = await mount(t, Review)
+  const note = '仅给审核员的合成核对提示'
+  repository.list = async () => ({ items: [{ ...row, note }], hasMore: false })
+  await page.load()
+  await tick()
+  assert.equal(byClass(root, 'review-note').text, note)
+  const open = byClass(root, 'review-controls').children.find(child => child.text.trim() === '核对并发布')
+  open.props.onClick()
+  await tick()
+  const actions = byClass(byClass(root, 'review-publish'), 'review-controls').children
+  const controls = actions.filter(item => item.tag === 'button')
+  assert.deepEqual(controls.map(item => item.text.trim()), ['取消', '确认公开发布'])
+  assert.equal(page.publicTitle, row.title)
+  assert.equal(page.publicSummary, '')
+  const sent = []
+  repository.publishAffair = async (_, input) => {
+    sent.push(input)
+    return 'synthetic-affair'
+  }
+  const expected = '周五报名，详见公开通知'
+  page.publicSummary = expected
+  await controls[1].props.onClick()
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].summary, expected)
+  assert.ok(!JSON.stringify(sent[0]).includes(note))
 })
