@@ -549,6 +549,14 @@ export function productNavigation(q: string) {
   }
   if (external.test(q))
     return
+  // The agenda cannot offer confirmation without the activity id from the post.
+  const activity = /活动帖/.test(q) || (/校园墙/.test(q) && /活动|讲座/.test(q))
+  if (activity && /日程|记下/.test(q) && /[加放记存][入到进上下]/.test(q)
+    && !/移出|改期|另改|取消|报名|发布|手机日历|代我|帮我|已加入/.test(q)) {
+    const topic = article('personal-agenda', '确认加入活动')
+    const wall = article('community-help')
+    return topic && wall && { ...topic, route: wall.route, title: '校园 · 找到活动帖', body: `回到活动帖。${topic.body}` }
+  }
   if ((/日程|待办|事项/.test(q) || /改回.{0,3}[没未]完成/.test(q)) && !/手机日历|任务|作业|活动报名|[帮替代]我|别人的|他人的/.test(q)) {
     if (/取消/.test(q) && !/活动帖|课程|课表|预约|报名/.test(q)) {
       if (/全部|整组|全都|所有|一[起并]/.test(q) && /重复|每周/.test(q))
@@ -559,10 +567,6 @@ export function productNavigation(q: string) {
     if (/[点勾标].{0,5}完成|完成.{0,3}点错/.test(q) && /手滑|误点|不小心|改回|恢复|撤[销回]/.test(q)) {
       const topic = article('personal-agenda', '误点「完成」')
       return topic && { ...topic, title: '我的日程 · 恢复事项' }
-    }
-    if (/活动帖/.test(q) && /[加放记存][入到进上]|保存到/.test(q) && !/移出|改期|另改|取消/.test(q)) {
-      const topic = article('personal-agenda', '确认加入活动')
-      return topic && { ...topic, title: '我的日程 · 核对活动', body: `回到活动帖。${topic.body}` }
     }
   }
   if (/手机日历/.test(q) && /江粤|活动|日程|事项/.test(q) && /改期|取消|另改|日期变|改.{0,6}时间|时间.{0,4}改|跟着变|自己变/.test(q) && !otherPerson.test(q))

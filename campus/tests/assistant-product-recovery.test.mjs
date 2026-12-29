@@ -369,7 +369,8 @@ test('剩余几周换教室要保留其他周次，改口后再切到单次操�
 test('恢复误点完成、编辑一次和从原帖加入活动都不应提示新建重复记录', () => {
   const [restore, once, phone, join, remove] = ask('我的日程里有条还没办完的事，手快点成完成了，怎么改回来', '这条原来每周都有，我只想把这周的改到下午，在哪改', '把这次加进手机日历，后面那几周也都自动写进去吗', '换个事儿，看到校园里的活动帖，怎么把活动记到我的日程', '我再把它移出日程，别人看的活动帖子不会也没了吧')
   for (const reply of [restore, once, phone, join, remove]) {
-    assert.equal(reply.product?.route, '/pages/agenda/index')
+    assert.equal(reply.product?.route, reply === join ? '/pages/campus' : '/pages/agenda/index')
+    assert.equal(reply.product.isTab, reply === join)
     assert.doesNotMatch(reply.text, /新建事项|添加个人课程/)
     assert.doesNotMatch(reply.product.title, /添加个人事项/)
   }

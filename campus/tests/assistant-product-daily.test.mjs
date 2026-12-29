@@ -57,7 +57,7 @@ test('只改本周、只写这次、移出活动三种影响分开解释', () =>
   let context = step('我的日程里手快点成完成了，怎么恢复？', path, /原事项.*恢复/)
   context = step('这条原来每周都有，我只想把这周的改到下午，在哪改', path, /当天事项.*编辑这次.*保存/, context)
   context = step('把这次加进手机日历，后面那几周也都自动写进去吗', path, /重复事项只加这次/, context)
-  context = step('换个事儿，看到校园里的活动帖，怎么把活动记到我的日程', path, /加入我的日程.*确认加入活动/, context)
+  context = step('换个事儿，看到校园里的活动帖，怎么把活动记到我的日程', '/pages/campus', /加入我的日程.*确认加入活动/, context)
   context = step('我再把它移出日程，别人看的活动帖子不会也没了吧', path, /移出日程.*不删原帖/, context)
   for (const q of ['只想把课表里这周的课改到下午', '只改这周五的酒店预订，在哪改？', '要批量移除帖子并取消同学报名'])
     assert.notEqual(read(q, now, context).product?.topicId, 'personal-agenda', q)

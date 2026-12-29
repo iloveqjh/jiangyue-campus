@@ -61,6 +61,23 @@ test('本机停课后空格无法点开，直接回原周查看变更', () => {
   }
 })
 
+test('墙上已有讲座须从活动原帖加入，不能带到空白日程冒充加入成功', () => {
+  for (const q of ['我只想记下校园墙上那个讲座，不是我要办活动，点哪？', '校园墙看到一个讲座，怎么加进日程？', '看到活动帖要怎么记到我的日程']) {
+    const a = answer(q, now)
+    assert.equal(a.product?.route, '/pages/campus', q)
+    assert.equal(a.product.isTab, true)
+    assert.match(a.product.title, /校园.*活动帖/)
+    assert.match(a.text, /活动帖.*未结束.*日期已定.*加入我的日程.*确认加入活动.*不等于报名/)
+    assert.doesNotMatch(a.text, /新建事项|已经加入/)
+    const next = answer('我把这个移出日程，会删掉原帖吗', now, followUpContext(q, a))
+    assert.match(next.text, /不删原帖/)
+    assert.equal(next.product?.route, '/pages/agenda/index')
+  }
+  for (const q of ['我想在校园墙上发布讲座怎么弄', '我想报名校园墙的讲座，在哪里报名', '校园墙讲座加入手机日历后怎么改时间']) {
+    assert.doesNotMatch(answer(q, now).text, /回到活动帖/, q)
+  }
+})
+
 test('先分清本机操作、演示身份和读取别人的记录', () => {
   for (const [question, topic] of [
     ['想备份本学期课表，调过的课程能留着吗？', 'timetable-semester'],
