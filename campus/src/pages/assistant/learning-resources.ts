@@ -1,7 +1,7 @@
 import type { CourseResource, CourseResourceGroup } from '../../types/course-resources'
 import type { CampusAnswer } from './answers'
 import type { PreviousQuestion } from './turns'
-import { courseResourceTopics, isCourseResourceQuery, isPublicCourseResource, normalizeResourceQuestion, studyMinutes } from '../../utils/course-resources'
+import { courseResourceFocus, courseResourceSummary, courseResourceTopics, isCourseResourceQuery, isPublicCourseResource, normalizeResourceQuestion, studyMinutes } from '../../utils/course-resources'
 import { searchCourseResources } from '../../utils/search'
 import { productAnswer } from './product-guide'
 import { discussionGuide } from './product-navigation'
@@ -140,9 +140,10 @@ function resourceAnswer(group: CourseResourceGroup, resource: CourseResource | u
   const authority = /学校|校方/.test(query) && verification.test(query) ? '目录不能确认是否由学校核实。' : ''
   const help = resource.searchKeyword && /搜索词|链接打不开/.test(query) ? '点开下方资源，选「复制搜索词」再到对应平台搜索。' : ''
   // Do not repeat a cross-recommendation of a study style the student rejected.
+  const summary = courseResourceSummary(resource)
   const description = quickReview.test(studyChoices(query).excluded)
-    ? resource.description?.replace(/；[^；]*$/, clause => quickReview.test(clause) ? '。' : clause)
-    : resource.description
+    ? summary?.replace(/；[^；]*$/, clause => quickReview.test(clause) ? '。' : clause)
+    : summary
   return {
     text: [course, resource.title, description, scope, presenter, origin, status + authority, help].filter(Boolean).join('\n'),
     sources: [{ ...source, id: `${source.id}:${resource.id}`, resourceId: resource.id, title: resource.title }],
@@ -284,8 +285,9 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
     if (moreComplete && (length === duration || !/更完整/.test(item.description ?? '')))
       return false
     const label = [item.title, item.appliesTo].filter(Boolean).join(' ')
-    const review = quickReview.test(label)
-    const structured = !review && structuredResource.test(`${label} ${item.description ?? ''}`)
+    const focus = courseResourceFocus(item)
+    const review = focus === 'exam' || quickReview.test(label)
+    const structured = !review && (focus === 'full' || structuredResource.test(`${label} ${item.description ?? ''}`))
     if ((avoidReview && review) || (avoidStructure && structured))
       return false
     if (avoidLightStyle && /轻松/.test(item.description ?? ''))

@@ -261,3 +261,35 @@ test('浏览校园资料搜索课程时先提示正在核对，命中后不再�
   await settle()
   assert.equal(byClass(root, 'state-title').text, '已发布资料中暂无这个答案')
 })
+
+for (const stable of [false, true]) {
+  test(stable ? '按编号打开完整课再展开，摘要不指向隐藏的速成课' : '按关键词打开完整课再清空，摘要不指向隐藏的速成课', async (t) => {
+    const { COURSE_RESOURCE_GROUPS: groups } = await import('../src/data/course-resources.ts')
+    const { createCampusAnswerer } = await import('../src/pages/assistant/answers.ts')
+    const { searchResultDestination } = await import('../src/utils/search.ts')
+    const group = groups.find(row => row.id === 'engineering-drawing')
+    const [full, exam] = group.resources
+    setCatalog(createCourseResourceCatalog(undefined, { ...snapshot(), groups }))
+    const answer = createCampusAnswerer([], undefined, groups, stable)('工图想从头慢慢补，有哪套完整点的课？')
+    const route = new URL(searchResultDestination(answer.sources[0]).url, 'https://synthetic.invalid')
+    const { page, root } = await mount(t, Object.fromEntries(route.searchParams))
+    assert.equal(byClass(root, 'section-count').text, '1 / 2 项')
+    assert.equal(byClass(root, 'resource-title').text, full.title)
+    const description = byClass(root, 'resource-description').text
+    assert.doesNotMatch(description, /下方|内容较完整/)
+    assert.match(description, /搜索词.*速成/)
+    assert.ok(answer.text.includes(description))
+    assert.equal(byClass(root, 'resource-status').text, '待核实')
+    const actions = byClass(root, 'resource-actions').children.filter(row => row.tag === 'view')
+    assert.ok(actions.some(row => byClass(row, 'resource-copy-value').text === full.searchKeyword))
+    const show = stable ? byClass(root, 'resources-page').children.find(row => row.text.trim() === '查看本课程全部资源') : byClass(root, 'clear-search')
+    assert.ok(show)
+    show.props.onClick()
+    await settle()
+    assert.deepEqual(page.setupState.resources, [full, exam])
+    byClass(root, 'search-input').props['onUpdate:modelValue']('速成')
+    await settle()
+    assert.equal(byClass(root, 'section-count').text, '1 / 2 项')
+    assert.equal(byClass(root, 'resource-title').text, exam.title)
+  })
+}

@@ -60,9 +60,9 @@ function normalizeCourseName(name: string): string {
 }
 
 export function isCourseResourceGroupName(group: CourseResourceGroup, input: string): boolean {
-  const term = normalizeCourseName(input)
+  const term = normalizeResourceQuestion(input)
   return !programmingTopics.has(term) && !examTopics.has(term)
-    && [group.canonicalName, ...group.aliases].some(name => normalizeCourseName(name) === term)
+    && [group.canonicalName, ...group.aliases].some(name => normalizeResourceQuestion(name) === term)
 }
 
 export function findCourseResourceGroup(
@@ -117,6 +117,28 @@ export function filterCourseResources(
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 }
 
+// Explicit catalog labels take precedence over wording used to find a video on another platform.
+export function courseResourceFocus(resource: CourseResource) {
+  if (resource.type !== 'video-course')
+    return
+  const label = [resource.title, resource.appliesTo].join(' ')
+  const full = /完整(?:课|讲解|教学)|全程|系统课/.test(label)
+  const exam = /考前|期末|速成|冲刺|突击|复习/.test(label)
+  return full === exam ? undefined : full ? 'full' : 'exam'
+}
+
+export function courseResourceSummary(resource: CourseResource) {
+  const quick = /速成|冲刺|突击/.exec(resource.searchKeyword ?? '')?.[0]
+  if (quick && courseResourceFocus(resource) === 'full')
+    return `搜索词含「${quick}」，是否讲全请先核对平台上的课程章节。`
+  // A direct link, search or type filter may have hidden the neighboring resource.
+  return resource.description?.replace(/(^|[；。])[^；。]*。?$/, (clause, separator) => {
+    if (!/[上下]方.{0,12}(?:课|资源|资料)/.test(clause))
+      return clause
+    return separator ? '。' : ''
+  })
+}
+
 export function searchCourseResources(group: CourseResourceGroup, query: string): CourseResource[] {
   const terms = normalizeCourseName(query).split(' ').filter(Boolean)
   if (!terms.length)
@@ -125,6 +147,7 @@ export function searchCourseResources(group: CourseResourceGroup, query: string)
   const aliases = group.aliases.map(normalizeCourseName)
   const indexed = group.resources.map(resource => ({
     resource,
+    names: [resource.title, resource.publisher, resource.source, resource.platform].map(name => normalizeCourseName(name ?? '')),
     text: [resource.title, resource.description, resource.platform, resource.searchKeyword, resource.source, resource.publisher, resource.appliesTo, resource.reviewer, RESOURCE_TYPE_LABELS[resource.type]]
       .filter(Boolean)
       .join(' ')
@@ -134,7 +157,15 @@ export function searchCourseResources(group: CourseResourceGroup, query: string)
   // Language and exam choices can still narrow the resources within the course.
   const resourceTerms = terms.filter(term => !course.includes(term) && !isCourseResourceGroupName(group, term)
     && (programmingTopics.has(term) || indexed.some(row => row.text.includes(term)) || !aliases.some(alias => alias.includes(term))))
-  return indexed.filter(row => resourceTerms.every(term => row.text.includes(term))).map(row => row.resource)
+  const exact = resourceTerms.filter(term => indexed.some(row => row.names.includes(term)))
+  const full = resourceTerms.some(term => /^(?:完整|系统|全程)(?:课程?|讲解|教学)?$/.test(term))
+  const exam = resourceTerms.some(term => /^(?:考前|期末)?(?:速成|冲刺|突击|复习)课?$|^(?:考前|期末)$/.test(term))
+  return indexed.filter((row) => {
+    if (!exact.every(term => row.names.includes(term)) || !resourceTerms.every(term => row.text.includes(term)))
+      return false
+    const focus = courseResourceFocus(row.resource)
+    return !(full && focus === 'exam') && !(exam && focus === 'full')
+  }).map(row => row.resource)
 }
 
 export function resourceCopyActions(resource: CourseResource): Array<{ label: string, value: string }> {

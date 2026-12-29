@@ -8,7 +8,7 @@ import { SERVICE_CATEGORIES } from '../data/services'
 import { AFFAIR_CATEGORIES, AFFAIR_TIME_STATUS_LABELS } from '../data/student-affairs'
 import { isWorkshopMaterial } from '../repositories/materials/workshop'
 import { normalizeSearchText } from './campus-query'
-import { courseResourceLink, isCourseResourceGroupName, isPublicCourseResource, searchCourseResources as matchingCourseResources } from './course-resources'
+import { courseResourceLink, courseResourceSummary, isCourseResourceGroupName, isPublicCourseResource, searchCourseResources as matchingCourseResources } from './course-resources'
 import { materialPeriodLabel } from './material-display'
 import { isNearbyDemo, materialTitle, NEARBY_CATEGORIES, NEARBY_EVIDENCE } from './nearby'
 import { serviceDateLabel, serviceSummary } from './service-content'
@@ -111,7 +111,7 @@ function searchResourceIndex(index: ReturnType<typeof resourceIndex>, input: str
   if (!query)
     return []
   return index.flatMap(({ group, resources, fields }) => {
-    const relevance = score(query, fields)
+    const relevance = score(query, fields) || (resourceQuery.split(/\s+/).some(term => isCourseResourceGroupName(group, term)) ? 2 : 0)
     if (!relevance)
       return []
     const matches = resourceDirectoryKeywords.includes(query) ? resources : matchingCourseResources({ ...group, resources }, resourceQuery)
@@ -120,12 +120,13 @@ function searchResourceIndex(index: ReturnType<typeof resourceIndex>, input: str
     const narrowed = matches.length > 0 && matches.length < resources.length
     const precise = matches.length === 1 && (narrowed || (!isCourseResourceGroupName(group, resourceQuery) && normalizeSearchText(matches[0]!.title).includes(query)))
     const resource = stableLinks && precise ? matches[0] : undefined
+    const summary = (resource && courseResourceSummary(resource)) || group.description || '公开学习资源导航'
     return [{
       id: `course-resource:${group.id}`,
       type: 'course-resource' as const,
       sourceId: group.id,
       title: resource?.title ?? group.canonicalName,
-      snippet: resource?.description || group.description || '公开学习资源导航',
+      snippet: resource?.status === 'pending' ? `待核实 · ${summary}` : summary,
       metadata: ['辅助学习资源', `${narrowed ? matches.length : resources.length} 项`],
       ...(narrowed && { resourceQuery }),
       ...(stableLinks && { resourceGroupName: group.canonicalName, ...(resource && { resourceId: resource.id }) }),

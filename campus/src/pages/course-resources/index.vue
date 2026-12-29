@@ -9,7 +9,7 @@ import { RESOURCE_STATUS_LABELS, RESOURCE_TYPE_LABELS } from '../../data/course-
 import { courseResourceCatalog, liveCourseResourceLinks } from '../../repositories/course-resources'
 import { materialProposalEntry, materialProposalsEnabled } from '../../repositories/materials/proposal-entry'
 import { createCopyAction } from '../../utils/clipboard'
-import { courseResourceLink, decodeCourseResourceParam, filterCourseResources, resolveCourseResourceLink, resourceCopyActions, searchCourseResources } from '../../utils/course-resources'
+import { courseResourceLink, courseResourceSummary, decodeCourseResourceParam, filterCourseResources, resolveCourseResourceLink, resourceCopyActions, searchCourseResources } from '../../utils/course-resources'
 import CourseDiscussionAction from './CourseDiscussionAction.vue'
 
 function recommendResource() {
@@ -199,7 +199,7 @@ function copyCurrent(resource: string, label: string, value: string) {
             <text class="resource-status" :class="`status-${resource.status}`">{{ RESOURCE_STATUS_LABELS[resource.status] }}</text>
           </view>
           <text class="resource-title">{{ resource.title }}</text>
-          <text v-if="resource.description" class="resource-description">{{ resource.description }}</text>
+          <text v-if="courseResourceSummary(resource)" class="resource-description">{{ courseResourceSummary(resource) }}</text>
           <text v-if="resource.appliesTo" class="resource-description">适用范围 · {{ resource.appliesTo }}</text>
           <view v-if="resource.publisher || resource.source || resource.verifiedAt || resource.reviewer" class="resource-source">
             <text v-if="resource.publisher">作者或发布者 · {{ resource.publisher }}</text>

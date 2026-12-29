@@ -214,3 +214,89 @@ test('a newer required revision supersedes inflight reads and a failure never re
   assert.equal(catalog.catalogRevision, 3)
   assert.deepEqual(catalog.groups, [])
 })
+
+test('课程简称保留完整目录，按用途筛选不把另一条目的搜索词或交叉推荐当作分类', () => {
+  const group = findCourseResourceGroup('工程制图')
+  const [full, exam] = group.resources
+  const select = q => searchCourseResources(group, q).map(item => item.id)
+  assert.deepEqual(select('工图'), [full.id, exam.id])
+  assert.deepEqual(select('工程图学'), [full.id, exam.id])
+  assert.deepEqual(select('工图 速成'), [exam.id])
+  assert.deepEqual(select('完整'), [full.id])
+  assert.deepEqual(select('期末'), [exam.id])
+  assert.deepEqual(select('凌云师兄 速成'), [])
+  assert.deepEqual(select(full.searchKeyword), [full.id])
+  const onlyFull = { ...group, resources: [full] }
+  assert.deepEqual(searchCourseResources(onlyFull, '速成'), [])
+  const search = createCampusSearch([], [onlyFull], true)
+  assert.equal(search('工图')[0]?.sourceId, group.id)
+  assert.equal(search('速成').length, 0)
+})
+
+test('合成同课资源按正式标题、作者和用途显示，不能按另一条的关键词代选，也不改复制词', () => {
+  const full = {
+    id: 'full',
+    title: '测图完整课',
+    type: 'video-course',
+    status: 'pending',
+    source: '合成甲讲师',
+    description: '从头讲解。想突击可看下方速成资源。',
+    searchKeyword: '测图期末速成 合成乙讲师',
+  }
+  const exam = {
+    id: 'exam',
+    title: '测图期末速成',
+    type: 'video-course',
+    status: 'verified',
+    source: '合成乙讲师',
+    description: '不替代完整学习。',
+    searchKeyword: '测图完整课 合成甲讲师',
+  }
+  const group = { id: 'survey', canonicalName: '合成测图', aliases: ['测图'], resources: [exam, full] }
+  const ask = createCampusAnswerer([], undefined, [group], true)
+  const before = structuredClone(group)
+  for (const [q, expected] of [
+    ['完整', [full]],
+    ['速成', [exam]],
+    ['测图完整课', [full]],
+    ['测图期末速成', [exam]],
+    ['合成甲讲师', [full]],
+    ['合成乙讲师', [exam]],
+    ['测图', [exam, full]],
+  ]) {
+    assert.deepEqual(searchCourseResources(group, q), expected, q)
+  }
+  const answer = ask('合成测图想从头补基础，有完整课吗？')
+  assert.equal(answer.sources[0]?.resourceId, full.id)
+  assert.match(answer.text, /搜索词.*速成/)
+  assert.match(answer.text, /待核实/)
+  assert.doesNotMatch(answer.text, /下方速成/)
+  const search = createCampusSearch([], [group], true)
+  assert.equal(search('合成甲讲师')[0]?.resourceId, full.id)
+  assert.match(search('合成甲讲师')[0].snippet, /搜索词.*速成/)
+  assert.equal(search('速成')[0]?.resourceId, exam.id)
+  assert.deepEqual(group, before)
+})
+
+test('单条课程的普通说明和待核实标记保留，不引导去找已撤下的下方资源', () => {
+  const item = { id: 'mech', title: '合成力学系统课', type: 'video-course', status: 'pending', source: '合成讲师', description: '先练受力分析；临近期末可看下方速成课。', searchKeyword: '合成力学系统课' }
+  const group = { id: 'mechanics', canonicalName: '合成力学', aliases: [], resources: [item] }
+  const answer = createCampusAnswerer([], undefined, [group], true)('合成力学想要系统课')
+  assert.match(answer.text, /先练受力分析/)
+  assert.match(answer.text, /待核实/)
+  assert.doesNotMatch(answer.text, /下方|速成|搜索词含/)
+  assert.deepEqual(searchCourseResources(group, '速成'), [])
+})
+
+test('只剩一条完整课时按标题找得到，搜索摘要带待核实状态，不能用搜索词替代速成课', () => {
+  const item = { id: 'studio', title: '合成音频完整课', source: '合成教师', type: 'video-course', status: 'pending', searchKeyword: '音频速成' }
+  const group = { id: 'audio', canonicalName: '合成音频', aliases: [], resources: [item] }
+  const ask = createCampusAnswerer([], undefined, [group], true)
+  const answer = ask('合成音频想从头学，有完整课吗？')
+  assert.equal(answer.sources[0]?.resourceId, item.id)
+  assert.match(answer.text, /搜索词.*速成/)
+  assert.match(answer.sources[0].snippet, /待核实/)
+  assert.deepEqual(ask('合成音频有没有期末速成课？').sources, [])
+  assert.deepEqual(searchCourseResources(group, '速成'), [])
+  assert.deepEqual(searchCourseResources(group, '合成音频 完整'), [item])
+})
