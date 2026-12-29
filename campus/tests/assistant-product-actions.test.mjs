@@ -136,6 +136,27 @@ test('有截止日是限定通知，问哪里看修改和追问首页条数不�
   }
 })
 
+test('首页关注事务显示多少条可以单问，通知日期与其他应用各查各的', () => {
+  for (const q of ['关注了两条学生事务通知，首页能并排出现吗？', '我加入近期的比赛通知，首页能显示几条？', '首页近期事务能放下我关注的所有事项吗']) {
+    const result = answer(q, now)
+    assert.equal(result.product?.topicId, 'student-affairs', q)
+    assert.equal(result.product.route, '/pages/index')
+    assert.equal(result.product.isTab, true)
+    assert.match(result.text, /开启.*近期事务.*有截止日期.*优先显示一条.*待核验/)
+  }
+  const follow = answer('学生事务里的比赛通知，怎么标成最近关注？', now)
+  assert.equal(follow.product?.route, '/pages/student-affairs/index')
+  assert.match(follow.text, /打开.*通知详情.*截止日期.*加入近期.*本机关注.*不等于报名/)
+  assert.match(answer('首页近期事务显示的通知怎么取消关注', now).text, /回详情点「移出近期」/)
+  const first = '学生事务的比赛通知怎么标成最近关注？'
+  const previous = followUpContext(first, answer(first, now))
+  assert.doesNotMatch(answer('首页出现的两条比赛通知，关注的那条报名截止到几点？', now, previous).text, /优先显示一条/)
+  assert.match(answer('首页近期事务要怎么隐藏', now).text, /关闭.*隐藏/)
+  for (const q of ['公众号首页会显示几条我关注的比赛通知', '首页出现的两条学生事务通知，我关注的比赛报名截止到几点？', '首页近期事务显示的通知怎么取消关注', '首页显示几条关注的课程通知']) {
+    assert.doesNotMatch(answer(q, now).text, /优先显示一条/, q)
+  }
+})
+
 test('查看旧回执或撤下墙上评价，不让学生重新提交', () => {
   const share = answer('我自己的店铺评价只想从校园墙撤下，门店那边还想留着，选哪个', now)
   assert.match(share.text, /评价开放时.*我的评价.*查看门店.*取消墙上分享.*门店讨论保留.*撤回评价.*门店和校园墙/)

@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, cancelOnce, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
+import { asksOwnGroup, cancelOnce, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -73,7 +73,7 @@ export function unrelatedToLocalGuide(q: string) {
     || (/答复码|邀请码/.test(q) && /选课|注册|招新|教务|选举|腾讯会议/.test(q))
     || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
     || /(?:课程|[调停选补]课)通知/.test(q)
-    || /微信[首主]页/.test(q) || (/失物|[找领]回/.test(q) && /银行|挂失|补办/.test(q) && !/帖|发布/.test(q))
+    || /(?:微信|公众号)[首主]页/.test(q) || (/失物|[找领]回/.test(q) && /银行|挂失|补办/.test(q) && !/帖|发布/.test(q))
     || /招领处|失物处/.test(q)
     || (/微信|微博|抖音|公众号|小红书/.test(q) && /星标|点.{0,3}星|收藏的帖/.test(q))
     || (/回收站/.test(q) && /微信|微博|抖音|相册|电脑|[室舍]友|同学的|他人|别人|[他她]的/.test(q))
@@ -477,7 +477,7 @@ const articleSteps = {
   unfollow: [affairTopic, /(?:不想|取消|不再)关注(?:这条)?了?$/, '移出近期'],
   follow: [affairTopic, [/截止|按钮|没找到|^(?:怎么|为什么)?不显示/, /加[入到]?近期/], '加入近期'],
   revision: [affairTopic, [/^(?:要是|如果)?(?:[这那]条?|原来的|刚才的)?通知|事务|它|关注的|截止日|加过/, /改了?|修订|有更新/, /哪.{0,4}[看找]|新版|最新版本/], '查看修订'],
-  showFollowed: [affairTopic, [/首页/, /关注|加[入到]?近期/, /显示|并排|出现|几条|两条|都放/], '近期事务'],
+  showFollowed: [affairTopic, followedOnHome, '近期事务'],
   registered: [affairTopic, /^(?:我?(?:点了?)?(?:加入近期|关注)[了后]?,?)?[这样我就算已经是能了]*报上?名(?:(?:就算)?成功)?了?没?$/, '不等于报名'],
   contestPlace: [affairTopic, [/^(?:我?这样|我?(?:点了?)?(?:加入近期|关注))/, /(?:能|有了?|得到|算|获得|拿到)(?:参赛(?:名额|资格)|资格参赛)了?没?$/], '不等于报名'],
   accept: [communityTopic, /对方邀请我.{0,3}(?:接|还要|确认)/, '确认接下'],
@@ -561,7 +561,7 @@ export function productFollowUpKind(question: string, context?: ProductContext):
       continue
     if (step === 'weekly' && /课表|教务|老师的|全班/.test(q))
       continue
-    if (step === 'revision' && noticeFact.test(q))
+    if ((step === 'revision' || step === 'showFollowed') && noticeFact.test(q))
       continue
     if ((step === 'editOnce' || step === 'restoreItem' || step === 'cancelOnce') && /(?:手机|系统)日历|活动帖/.test(q))
       continue

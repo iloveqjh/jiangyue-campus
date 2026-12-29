@@ -27,6 +27,7 @@ export const publicReplyChange = /[改转换切想][为回成到]?公开|(?:想�
 export const cancelOnce = [/取消/, /[这那]一?[次回天]|只.{0,6}(?:一次|今天|明天|[这本下]周)/]
 export const noBallot = [/[未没不]有?[答回填交]/, /默认|算|有空|能来|能到/]
 export const sharedInvite = /用同一[份个张条]?邀请|同一[份个张条]?邀请.{0,6}发|邀请(?!我).{0,12}(?:共用|群里|都用|[一几]份|所有人|每个人|都填)/
+export const followedOnHome = [/首页/, /关注|加[入到]?近期/, /显示|并排|出现|几条|两条|都放|放下|多少条/]
 export const noticeFact = /哪天|几[号点月]|什么时候|何时|截止(?:到|日(?!期?的)|时(?!间?的))|报名(?:费|截止|入口|材料)|哪些材料|什么材料|要[带交]|怎么报名/
 
 const timetable = article('timetable-occurrence')
@@ -549,6 +550,15 @@ export function productNavigation(q: string) {
     return article('my-messages', '我的消息', '点对应通知', '私密回复限双方')
   if (keepsAccountOrInboxLocal(q))
     return
+  if (/近期事务|学生事务|(?:[比竞]赛|活动|办事)通知/.test(q) && !external.test(q) && !noticeFact.test(q) && !otherPerson.test(q)) {
+    if (/取消关注|不再关注|移出近期/.test(q))
+      return article('student-affairs', '移出近期')
+    if (followedOnHome.every(rule => rule.test(q)) && !/隐藏|关闭|关掉|不显示/.test(q)) {
+      const topic = article('student-affairs', '近期事务')
+      const home = article('home-layout')
+      return topic && home && { ...topic, route: home.route, title: '首页 · 近期事务' }
+    }
+  }
   if (/学生事务|(?:[比竞]赛|活动|办事)(?:报名)?通知/.test(q) && !external.test(q.replace('浏览器', ''))) {
     if (/原[文件话]|来源链接|通知链接|pdf/i.test(q) && !/多少|怎么定/.test(q) && !noticeFact.test(q.replace(/(?:报名)?截止(?:时间|日期|日)/g, ''))) {
       const topic = article('student-affairs', '原文打不开')
@@ -558,8 +568,10 @@ export function productNavigation(q: string) {
       if (/[点打]开|核对|查阅|看|入口|原文在哪/.test(q))
         return topic && { ...topic, body: `${source}有原文时点「阅读通知原文」，有链接可「复制来源链接」。都没有时请向发布方核实。` }
     }
-    if (!noticeFact.test(q) && /怎么|如何|哪里|想/.test(q) && /关注|加入近期/.test(q) && !/改|更新|修订|取消|不再|移出|消息|首页/.test(q))
-      return article('student-affairs', '材料找通知', '加入近期')
+    if (!noticeFact.test(q) && /怎么|如何|哪里|想/.test(q) && /关注|加入近期/.test(q) && !/改|更新|修订|取消|不再|移出|消息|首页/.test(q)) {
+      const topic = article('student-affairs', '加入近期')
+      return topic && { ...topic, body: `在「校园服务 → 学生事务」打开对应的通知详情。${topic.body}` }
+    }
   }
   // The resource page copies either a web address or a platform search term.
   if (/(?:学习|课程)资源/.test(q) && /搜索词|链接|网址|网页地址/.test(q) && /复制|[粘贴]|播放|打开|[从往到去]哪/.test(q)
