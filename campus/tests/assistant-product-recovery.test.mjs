@@ -138,3 +138,17 @@ test('外部通知、他人的评价与无关申请不提供本人操作', () =>
     assert.ok(!ask(text)[0].product, text)
   }
 })
+
+test('刚发的帖子进了回收站，优先指向恢复操作，同时保留普通找帖路径', () => {
+  for (const q of ['我发的帖子刚扔回收站了，想恢复怎么弄', '我刚刚发布的校园帖放进回收站了，在哪找回来？']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    const [reply] = ask(q)
+    assert.equal(reply.product?.route, '/pages/profile')
+    assert.match(reply.text, /立即恢复.*我的 → 更多入口 → 我的回收站.*期限内.*恢复.*确认.*永久删除后无法恢复/)
+  }
+  const [posted] = ask('我刚刚发布的校园帖在哪里能看到？')
+  assert.match(posted.text, /我的发布/)
+  assert.doesNotMatch(posted.text, /回收站/)
+  for (const q of ['相册里的回收站怎么恢复我的照片？', '室友的校园帖进回收站了，我怎么替他恢复？'])
+    assert.doesNotMatch(ask(q)[0].text, /我的回收站/)
+})
