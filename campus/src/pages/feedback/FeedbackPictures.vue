@@ -3,7 +3,9 @@ import type { MediaUploadPolicy } from '../../services/media/upload'
 import type { createProductFeedbackRepository } from './repository'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { getCurrentInstance, onUnmounted, ref, shallowRef, watch } from 'vue'
+// #ifndef JY_MP_LOCAL
 import MediaUploadPanel from '../../components/media/MediaUploadPanel.vue'
+// #endif
 import { clientRequestId } from '../../repositories/community/contract'
 import { cloudTransport, communityBackend } from '../../repositories/community/runtime'
 import { mediaPickerNotice, parseCommunityMediaCapabilities, pickCommunityCopies } from '../../services/community-media-ui'
@@ -404,7 +406,9 @@ defineExpose({ submission, committed })
           移除
         </button>
       </view>
+      <!-- #ifndef JY_MP_LOCAL -->
       <MediaUploadPanel v-if="queue" :queue="queue" :pick="pickCloud" :release-unselected="files?.remove" :max-images="policy?.maxImages ?? maxImages" :retained-count="reserved.length" :busy="disabled" />
+      <!-- #endif -->
       <!-- #ifdef MP-WEIXIN -->
       <canvas id="feedback-compression" class="compression" type="2d" />
       <!-- #endif -->

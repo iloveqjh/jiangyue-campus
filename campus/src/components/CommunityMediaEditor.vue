@@ -19,7 +19,9 @@ import { createCloudMediaPorts, withMediaReadTimeout } from '../services/media/c
 import { movePhotoTo, queuedPhotoKey, retainedPhotoKey } from '../services/media/photo-order'
 import { createMediaViewer } from '../services/media/view'
 import { useCommunityStore } from '../stores/community'
+// #ifndef JY_MP_LOCAL
 import MediaUploadPanel from './media/MediaUploadPanel.vue'
+// #endif
 import PostPhotoGrid from './media/PostPhotoGrid.vue'
 
 const props = withDefaults(defineProps<{ retainedIds: string[], scopeKey: string, postId?: string, active?: boolean, busy?: boolean, saveDraftPhotos?: (ids: string[], scope: string) => boolean }>(), { active: true })
@@ -592,6 +594,7 @@ onUnmounted(() => {
           {{ retained.includes(id) ? '移除' : '撤销移除' }}
         </button>
       </view>
+      <!-- #ifndef JY_MP_LOCAL -->
       <MediaUploadPanel
         :queue="draft.queue"
         :pick="pick"
@@ -609,6 +612,7 @@ onUnmounted(() => {
         @keep-ready="removeFailedPictures(true)"
         @text-only="onlyText"
       />
+      <!-- #endif -->
     </template>
     <canvas id="community-photo-compression" type="2d" class="community-photo-compression" />
     <text v-if="notice" class="media-notice">{{ notice }}</text>

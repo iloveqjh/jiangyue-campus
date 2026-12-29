@@ -8,7 +8,9 @@ import CampusHeader from '../../components/CampusHeader.vue'
 import CampusState from '../../components/CampusState.vue'
 import HomePinButton from '../../components/HomePinButton.vue'
 import { createMaterialPlacePhotoRead } from '../../components/material-place-photo-read'
+// #ifndef JY_MP_LOCAL
 import MaterialDiscussion from '../../components/MaterialDiscussion.vue'
+// #endif
 import MaterialPlacePhotoGallery from '../../components/MaterialPlacePhotoGallery.vue'
 import { materialsPreviewEnabled } from '../../repositories/materials'
 import { materialAvailability } from '../../repositories/materials/availability'
@@ -230,7 +232,9 @@ function navigate() {
         </button>
       </view>
       <ShopReviews v-if="materials.workshop && place.reviewPilot === 'local-demo'" :key="id" :shop="id" />
+      <!-- #ifndef JY_MP_LOCAL -->
       <MaterialDiscussion v-else-if="showDiscussion" :key="id" :material-id="id" place-review />
+      <!-- #endif -->
       <view class="footer">
         <button class="ny-button-secondary" open-type="share">
           分享当前周边资料

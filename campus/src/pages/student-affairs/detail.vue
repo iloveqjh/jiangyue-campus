@@ -18,7 +18,9 @@ import {
 } from 'vue'
 import CampusHeader from '../../components/CampusHeader.vue'
 import CampusState from '../../components/CampusState.vue'
+// #ifndef JY_MP_LOCAL
 import MaterialDiscussion from '../../components/MaterialDiscussion.vue'
+// #endif
 import {
   AFFAIR_CATEGORIES,
   AFFAIR_TIME_STATUS_LABELS,
@@ -375,7 +377,9 @@ function openDirectory() {
           </button>
         </template>
       </view>
+      <!-- #ifndef JY_MP_LOCAL -->
       <MaterialDiscussion v-if="materialDiscussionsAvailable" :key="affairId" :material-id="affairId" />
+      <!-- #endif -->
       <view class="directory-action">
         <button class="ny-button-secondary" open-type="share">
           分享当前资料

@@ -20,7 +20,9 @@ import CampusHeader from '../../components/CampusHeader.vue'
 import CampusState from '../../components/CampusState.vue'
 import HomePinButton from '../../components/HomePinButton.vue'
 import { createMaterialPlacePhotoRead } from '../../components/material-place-photo-read'
+// #ifndef JY_MP_LOCAL
 import MaterialDiscussion from '../../components/MaterialDiscussion.vue'
+// #endif
 import MaterialPlacePhotoGallery from '../../components/MaterialPlacePhotoGallery.vue'
 // #ifdef MP-WEIXIN
 import ServicePhotoViewer from '../../components/ServicePhotoViewer.vue'
@@ -334,7 +336,9 @@ function openDirectory() {
         <text v-if="service.source" class="source-body">来源：{{ service.source }}</text>
         <text v-if="material?.applicableTo" class="source-helper">适用范围：{{ material.applicableTo }}</text>
       </view>
+      <!-- #ifndef JY_MP_LOCAL -->
       <MaterialDiscussion v-if="showDiscussion" :key="serviceId" :material-id="serviceId" place-review />
+      <!-- #endif -->
       <view class="directory-action">
         <button class="ny-button-secondary" open-type="share">
           分享当前资料

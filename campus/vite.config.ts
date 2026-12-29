@@ -92,6 +92,23 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     localDevServerSecurity(),
+    // Uni registers hidden components in page JSON. Map the local-only
+    // guards before uni:pre without changing shared compiler flags.
+    {
+      name: 'wechat-local-components',
+      apply: (_, { mode, command }) => process.env.UNI_PLATFORM === 'mp-weixin' && command === 'build' && process.env.NODE_ENV === 'production'
+        && (loadEnv(mode, process.cwd(), 'VITE_COMMUNITY_BACKEND').VITE_COMMUNITY_BACKEND || 'local') === 'local',
+      transform: {
+        order: 'pre',
+        handler(code, id) {
+          if (!/\.vue(?:\?|$)/.test(id) || !code.includes('#ifndef JY_MP_LOCAL'))
+            return
+          return code
+            .replaceAll('// #ifndef JY_MP_LOCAL', '// #ifndef MP-WEIXIN')
+            .replaceAll('<!-- #ifndef JY_MP_LOCAL -->', '<!-- #ifndef MP-WEIXIN -->')
+        },
+      },
+    },
     // Leave async chunks unchanged. Lowering a short block-local name can
     // hide an enclosing binding even when the original imports keep their names.
     {
