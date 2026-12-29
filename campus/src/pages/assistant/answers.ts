@@ -12,6 +12,7 @@ import { campusBoundaryReply } from '../../../cloudfunctions/communityApi/lib/ca
 import { asksAboutReceivedPrivateReply, asksForOthersCourses, asksForOthersPrivateMessages, boardingDirections, credentialQuestion, facilityEvidence, rankSections, requestedAppDeliveryChannel } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
 import { spokenScoreAudience } from '../../../cloudfunctions/communityApi/lib/spoken-score.mjs'
 import { COURSE_RESOURCE_GROUPS } from '../../data/course-resources'
+import { isWorkshopMaterial } from '../../repositories/materials/workshop'
 import { courseResourceTopics } from '../../utils/course-resources'
 import { materialTitle } from '../../utils/nearby'
 import { createCampusSearch, normalizeSearchText } from '../../utils/search'
@@ -398,7 +399,7 @@ function requestedBrand(item: CampusMaterial | undefined, q: string) {
 function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly CourseResourceGroup[], stableResourceLinks: boolean, resourcesUnavailable: boolean) {
   const search = createCampusSearch(published, groups, stableResourceLinks)
   const byId = new Map(published.map(item => [item.id, item]))
-  return (question: string, now = new Date(), previousSourceId?: string, previousQuestion?: string, previousTrip?: TripContext, previousService?: ServiceContext): CampusAnswer => {
+  const answer = (question: string, now = new Date(), previousSourceId?: string, previousQuestion?: string, previousTrip?: TripContext, previousService?: ServiceContext): CampusAnswer => {
     const reference = (item: CampusMaterial) => search(materialTitle(item), now).find(r => r.sourceId === item.id && r.type !== 'course-resource')
     const q = currentServiceQuestion(normalizeSearchText(question.normalize('NFKC')))
     if (previousService?.capability === 'hours' && previousService.suggestedName) {
@@ -645,6 +646,15 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     const serviceContext = !previousSourceId && previousService?.capability === 'hours' && previousService.choices?.includes(first.sourceId) ? previousService : undefined
     return { text: item ? sourceAnswer(item, changeVenue ? `${period}${q}开放时间` : q, now) : first.snippet, sources, serviceContext }
   }
+  // A route or a follow-up (for example “周日呢”) can bypass the normal hours check.
+  return (...args: Parameters<typeof answer>) => {
+    const result = answer(...args)
+    const source = result.sources.length === 1 ? result.sources[0] : undefined
+    const service = source?.type === 'campus-service' && byId.get(source.sourceId)
+    if (service && service.kind === 'service' && service.content.dataStatus === 'demo')
+      return { ...result, text: '这是本机演示资料，无法据此确认实际服务安排。' }
+    return result
+  }
 }
 
 // Name the missing fact only after neither a published record nor a guide answered it.
@@ -660,7 +670,11 @@ function missingCampusFact(q: string, campus = '') {
 }
 
 export function createCampusAnswerer(directory: readonly CampusMaterial[], academicAccess?: AcademicAccess, groups: readonly CourseResourceGroup[] = COURSE_RESOURCE_GROUPS, stableResourceLinks = false, resourcesUnavailable = false) {
-  const published = directory.filter(row => row.state === 'published')
+  // Keep the editable verification flags in storage, never in the local answerer's evidence.
+  const published = directory.filter(row => row.state === 'published').map(row =>
+    row.kind === 'service' && isWorkshopMaterial(row.id)
+      ? { ...row, content: { ...row.content, dataStatus: 'demo' as const } }
+      : row)
   const answer = createDirectoryAnswerer(published, groups, stableResourceLinks, resourcesUnavailable)
   const scopes = createCampusScopes(published)
   return (question: string, now = new Date(), previousSourceId?: string, previousQuestion?: string, previousTrip?: TripContext, previousCampus?: CampusContext, previousService?: ServiceContext, previousResourceId?: string): CampusAnswer => {

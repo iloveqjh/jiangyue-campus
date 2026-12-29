@@ -520,6 +520,32 @@ test('浮窗输入框和上层无点击收起，独立背景可收起，原生�
   assert.equal(f.navigation.length, 0, '助手原地回复')
 })
 
+test('校园查询列表和问答出处按本机演示标注演示台事务及服务', async (t) => {
+  const f = fixture(t)
+  const { createWorkshopRepository, setWorkshopActor } = await import('../src/repositories/materials/workshop.ts')
+  const workshop = createWorkshopRepository(globalThis.__campusTestMaterialsRepository)
+  globalThis.__campusTestMaterialsRepository = workshop
+  setWorkshopActor('maintainer')
+  await workshop.save({
+    kind: 'service',
+    applicableTo: '合成校区',
+    content: { name: '拾光装帧室', category: 'study', summary: '手作体验', source: '合成公告', dataStatus: 'verified', verifiedAt: '2026-10-02' },
+  }, 'synthetic-studio')
+  setWorkshopActor('student-a')
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  for (const [term, title] of [['拾光装帧', '拾光装帧室'], ['校园设计', '校园设计赛报名'], ['设计赛什么时候截止？', '校园设计赛报名']]) {
+    await enter(page, term, '查询')
+    const link = await sourceLink(page, title)
+    assert.ok(link, term)
+    assert.match(label(link), /本机演示资料/)
+    assert.doesNotMatch(label(link), /平台维护资料|作者整理|核对 \d{4}/)
+  }
+  await (await sourceLink(page, '校园设计赛报名')).props.onClick()
+  assert.equal(f.navigation.at(-1).searchParams.get('id'), 'demo_material_competition')
+})
+
 test('完整问句恰好是已过期事务的标题，仍回答当前候车位置并打开 907 原文', async (t) => {
   const f = fixture(t)
   const question = '去高铁站在哪等车'

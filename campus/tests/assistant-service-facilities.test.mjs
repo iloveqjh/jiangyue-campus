@@ -32,6 +32,37 @@ function step(read, q, venue, expected, previous) {
   return followUpContext(q, answer)
 }
 
+test('演示台保存的核验选项只供编辑，问答不能据此确认地点、电话或时段', () => {
+  const name = '松影装帧室'
+  const question = `${name}几点关门？`
+  for (const dataStatus of ['verified', 'collected']) {
+    const demo = service('demo_material_print', 'study', `演示 · ${name}`, [name], '营业时间 07:00–19:00', { dataStatus, phone: '合成热线丙', location: '合成楼七层' })
+    const read = createCampusTurnAnswerer([demo, shop])
+    const reply = read(question, now)
+    assert.deepEqual(ids(reply), [demo.id])
+    assert.match(reply.text, /演示/)
+    const context = followUpContext(question, reply)
+    for (const q of ['那周日呢', '有电话吗', `${name}的位置`, `${name}能打印吗`]) {
+      const next = read(q, now, context)
+      assert.deepEqual(ids(next), [demo.id], q)
+      assert.doesNotMatch(next.text, /07:00|19:00|合成热线丙|合成楼七层/, q)
+    }
+    assert.doesNotMatch(read(`${name}和小卖部哪家先关门？`, now).text, /19:00|先关门/)
+    assert.equal(demo.content.dataStatus, dataStatus)
+  }
+})
+
+test('同名服务的正式时段与演示出处按选中记录区分，不随目录顺序改变', () => {
+  const name = '松影装帧室'
+  const official = service('studio', 'study', name, [], '营业时间 10:00–21:00')
+  const demo = service('demo_material_studio', 'study', `演示 · ${name}`, [name], '营业时间 07:00–19:00')
+  for (const rows of [[official, demo], [demo, official]]) {
+    const read = createCampusTurnAnswerer(rows)
+    const previous = step(read, `${demo.content.name}几点关门？`, demo, /演示/)
+    step(read, `${name}几点关门？`, official, /21:00/, previous)
+  }
+})
+
 test('指定承运方的寄件能力不能用取件、其他承运方或普通寄件说明代答', () => {
   const q = '学校驿站可以寄青鸟快递回家吗'
   const previous = step(ask, q, station, /没有写明.*青鸟.*寄件/)

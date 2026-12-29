@@ -6,6 +6,7 @@ import { ACADEMIC_CALENDAR_EVENTS } from '../data/calendar'
 import { COURSE_RESOURCE_GROUPS } from '../data/course-resources'
 import { SERVICE_CATEGORIES } from '../data/services'
 import { AFFAIR_CATEGORIES, AFFAIR_TIME_STATUS_LABELS } from '../data/student-affairs'
+import { isWorkshopMaterial } from '../repositories/materials/workshop'
 import { normalizeSearchText } from './campus-query'
 import { courseResourceLink, isCourseResourceGroupName, isPublicCourseResource, searchCourseResources as matchingCourseResources } from './course-resources'
 import { materialPeriodLabel } from './material-display'
@@ -58,6 +59,18 @@ function hasQuestionInformation(item: CampusMaterial, kind: QuestionKind): boole
 
 function searchFields(title: string, aliases: string[], text: string[]) {
   return { title: normalizeSearchText(title), aliases: aliases.map(normalizeSearchText), text: text.filter(Boolean).map(normalizeSearchText) }
+}
+
+function materialSource(item: CampusMaterial) {
+  const status = item.kind === 'affair' ? item.content.verificationStatus : item.kind === 'service' ? item.content.dataStatus : undefined
+  // Workshop services retain the editor's collected/verified flag for later edits.
+  if (status === 'demo' || (item.kind === 'nearby' ? isNearbyDemo(item) : isWorkshopMaterial(item.id)))
+    return { badge: '本机演示资料' }
+  if (status === 'pending')
+    return { badge: '待核实' }
+  const badge = item.kind === 'nearby' ? NEARBY_EVIDENCE[item.content.evidence] : status === 'collected' ? '作者整理' : '平台维护资料'
+  const dateLabel = item.kind === 'service' ? serviceDateLabel(item.content) : item.content.verifiedAt ? `核对 ${item.content.verifiedAt}` : ''
+  return { badge, dateLabel }
 }
 
 function noticeTiming(affair: StudentAffair, status: StudentAffairTimeStatus) {
@@ -151,9 +164,7 @@ export function createCampusSearch(materials: readonly CampusMaterial[], resourc
       details.push(place.suitableFor, place.reason, place.departurePoint, place.location || '', place.outbound || '', place.returnTrip || '', place.travelTime || '', place.budget || '', place.limitations || '', place.sourceUrl || '', '江粤周边', NEARBY_CATEGORIES.find(category => category.value === place.category)?.label || '')
     }
     const type = item.kind === 'service' ? 'campus-service' as const : item.kind === 'affair' ? 'student-affair' as const : 'nearby-place' as const
-    const demo = item.kind === 'nearby' ? isNearbyDemo(item) : item.kind === 'service' && item.content.dataStatus === 'demo'
-    const badge = demo ? '本机演示资料' : item.kind === 'nearby' ? NEARBY_EVIDENCE[item.content.evidence] : item.kind === 'service' && item.content.dataStatus === 'collected' ? '作者整理' : '平台维护资料'
-    const dateLabel = !demo && (item.kind === 'service' ? serviceDateLabel(item.content) : content.verifiedAt ? `核对 ${content.verifiedAt}` : '')
+    const { badge, dateLabel } = materialSource(item)
     const snippet = item.kind === 'service' ? serviceSummary(item.content) : content.summary
     const distinction = item.kind === 'affair'
       ? [item.content.academicYear, item.content.term, item.content.publisher]

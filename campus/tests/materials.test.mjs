@@ -42,6 +42,21 @@ function material(id, state = 'published') {
   }
 }
 
+test('查询资料的核验状态与日期一致，不能用已有核对日期覆盖演示或待核实', () => {
+  const base = material('sample')
+  for (const [status, badge] of [['demo', '本机演示资料'], ['pending', '待核实'], ['verified', '平台维护资料']]) {
+    const rows = [
+      { ...base, content: { ...base.content, dataStatus: status } },
+      { ...base, id: 'notice', kind: 'affair', content: { id: 'notice', title: '测试报名', category: 'competition', summary: '报名须知', verificationStatus: status, verifiedAt: base.content.verifiedAt, deadline: '2030-06-01' } },
+    ]
+    const results = searchCampus(rows, '测试')
+    assert.deepEqual(results.map(item => item.badge), [badge, badge])
+    for (const { metadata } of results)
+      assert.equal(metadata.some(text => text.includes(base.content.verifiedAt)), status === 'verified')
+    assert.ok(results.find(row => row.sourceId === 'notice').metadata[0].includes('截止'))
+  }
+})
+
 test('local duplicate fixture IDs use the first base record for both directory and old detail link', async () => {
   const id = 'material_initial_shared-seed'
   const base = material(id)
