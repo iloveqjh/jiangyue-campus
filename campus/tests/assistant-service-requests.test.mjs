@@ -260,3 +260,46 @@ test('菜品窗口不能拿食堂楼层、供餐时间或其他窗口的说法�
   assert.doesNotMatch(ask('食堂哪个窗口有刷卡机可以刷卡？', now).text, /这道餐品/)
   assert.doesNotMatch(ask('图书馆哪个窗口卖饮料？', now).text, /这道餐品/)
 })
+
+test('借阅到期和假期顺延不能从开放时间或普通借期推断', () => {
+  const q = '图书馆的书我能借到哪天，暑假会顺延吗？'
+  const ask = createCampusTurnAnswerer([library])
+  const answer = check(ask, q, library, /没有写明.*借阅期限.*顺延/)
+  assert.doesNotMatch(answer.text, /21:35|开放时间/)
+  const ordinary = sample('campus-library', { notes: '普通图书借期为二十天。' })
+  const known = sample('campus-library', { notes: '暑假借期顺延至返校日。' })
+  assert.match(createCampusTurnAnswerer([ordinary])(q, now).text, /没有写明.*顺延/)
+  assert.match(createCampusTurnAnswerer([known])(q, now).text, /顺延至返校日/)
+  assert.doesNotMatch(createCampusTurnAnswerer([known])(q.replace('暑假', '寒假'), now).text, /暑假|返校日/)
+})
+
+test('询问快递跨假期存放和收费，未提供收费规则时不把取件时间当依据', () => {
+  const q = '快递站包裹可以放过暑假再拿吗，收费多少？'
+  const ask = createCampusTurnAnswerer([pickup])
+  const answer = check(ask, q, pickup, /没有写明.*保管期限.*费/)
+  assert.doesNotMatch(answer.text, /取件时段|09:30/)
+  const known = sample('jd-express', { notes: '包裹保管三天。' })
+  const partial = createCampusTurnAnswerer([known])(q, now)
+  assert.match(partial.text, /保管三天.*没有写明.*费/)
+})
+
+test('活动场地容量和借用条件不沿用位置或阅览室座位数', () => {
+  const q = '想借图书馆里能坐二十人的房间，哪里能看到借用要求？'
+  const room = sample('campus-library', { notes: '阅览室有五十个座位。' })
+  const response = check(createCampusTurnAnswerer([room]), q, room, /没有写明.*场地容量.*借用/)
+  assert.doesNotMatch(response.text, /具体位置|五十|开放时间/)
+  const known = sample('campus-library', { notes: '场地借用需登记，限十五人。' })
+  assert.match(createCampusTurnAnswerer([known])(q, now).text, /场地借用需登记，限十五人/)
+  const partial = sample('campus-library', { notes: '场地借用需本人登记。' })
+  assert.match(createCampusTurnAnswerer([partial])(q, now).text, /本人登记.*没有写明.*容量/)
+})
+
+test('宿舍报修缺少记录时提示核实工单入口和进度，普通反馈不作为报修回执', () => {
+  const ask = createCampusTurnAnswerer([library, pickup])
+  const q = '宿舍电灯坏了，在哪里报修，能看接单进度吗？'
+  const result = ask(q, now)
+  assert.equal(isCampusQuestion(q), true)
+  assert.deepEqual(result.sources, [])
+  assert.match(result.text, /不能确认.*宿舍报修.*入口.*进度.*宿管/)
+  assert.doesNotMatch(ask('我电脑坏了，想找个维修点', now).text, /宿舍报修/)
+})

@@ -660,6 +660,8 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
 
 // Name the missing fact only after neither a published record nor a guide answered it.
 function missingCampusFact(q: string, campus = '') {
+  if (/宿舍|寝室/.test(q) && /报修|维修工单/.test(q))
+    return `现有资料还不能确认${campus}宿舍报修入口和工单进度，请向宿管或学校后勤核实。`
   const subject = /奖学金|助学金|学生证|校园卡/.exec(q)?.[0]
   if (subject) {
     const item = /截止|最迟|最后一天/.test(q) ? '截止日期' : /挂失/.test(q) ? '挂失流程' : /补办|办理|申请/.test(q) ? '办理材料和流程' : ''

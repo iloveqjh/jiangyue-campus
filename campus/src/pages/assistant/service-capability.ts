@@ -18,7 +18,7 @@ const policies = {
   充电插座: /插座|插排|充电口|(?:电脑|笔记本|手机).{0,4}充电(?!宝)/,
   自助还书箱: /还书(?:[箱机]|柜(?!台))|自助借?还[书机]/,
   续借规定: /续借/,
-  借阅期限: /借[书阅]?期|借(?:阅|图?书)?(?:多久|多长时间|(?:多少|[几一二三四五六七八九十两\d]{1,3})[天日周月])/,
+  借阅期限: /借[书阅]?期|借(?:阅|图?书)?(?:到哪天|到几号|多久|多长时间|(?:多少|[几一二三四五六七八九十两\d]{1,3})[天日周月])/,
   还书: /还(?:一本|本|图)?书|把(?:借的)?书还|借还[处台]|(?:柜台|前台|窗口|服务台).{0,5}收书/,
   借书: /借书|借阅图书/,
   占位规定: /占(?:住|着|[这那一]个?)?位|离座|保留座位/,
@@ -35,13 +35,14 @@ const policies = {
   饮品菜单: /(?:有(?:没有)?|卖|供应|提供)(\p{Script=Han}{0,6}(?:饮料|果汁|茶|咖啡|拿铁|美式))(?=[吗么没?，,。]|$)/u,
   外食规定: /外食|(?:自带|带外面买的?).{0,6}(?:食[物品]|吃的|[早午晚]餐|饮料)|带.{1,10}进[去来馆]吃/,
   代领规定: /代[领取拿]|(?:必须|非得|限|一定要)本人|(?:同学|朋友|室友|舍友|别人|他人).{0,10}[领拿取捎]/,
-  保管期限: /保管(?!好)|保留|暂存|滞留|(?<!开)[存放](?:到|至|多久|[几多一二三四五六七八九十两\d]{1,3}[天日]|过夜)/,
+  保管期限: /保管(?!好)|保留|暂存|滞留|(?<!开)[存放](?:到|至|多久|[几多一二三四五六七八九十两\d]{1,3}[天日]|过夜|过[寒暑长]假)/,
   自带杯规定: /[带备].{0,3}杯|(?:自己|我)的.{0,2}杯/,
   优惠: /优惠|打折|折扣|便宜|半价|立减|学生价/,
   夜宵供应: /夜宵|宵夜/,
   取件码要求: /取件码/,
   自习桌椅数量: /(?:几|多少|\d+).{0,5}(?:桌|座位|自习位)|(?:桌|座位|自习位).{0,4}(?:几|多少|数量|\d+)/,
   研讨空间使用条件: /(?:研讨|讨论)[室间].{0,16}(?:[使能可]用|直接用|开放|限[制于]|预约|需要)/,
+  场地借用: /(?:场地|房间|活动室).{0,8}借用|借用?.{0,12}(?:场地|房间|活动室)/,
   讨论空间: /(?:研讨|讨论)的?(?:[室间]|房间|空间|地方|教室)|(?:房间|教室|空间).{0,8}(?:研讨|讨论)/,
 }
 
@@ -357,9 +358,10 @@ function explain(row: Service, q: string, context: ServiceRequest): string {
     request = '自带杯优惠'
     specific = policies.优惠
   }
-  if (capability === '保管期限' && askPrice.test(subject)) {
-    request = '保管费用'
-    specific = /费|元/
+  if (capability === '借阅期限' && /假期|[寒暑长]假|顺延/.test(subject)) {
+    request = '假期借阅期限和顺延规则'
+    const season = /[寒暑]假/.exec(subject)?.[0]
+    specific = season ? new RegExp(season) : /假期|[寒暑长]假|顺延/
   }
   if (capability === '代领规定' && /材料|带什么|证件|学生证/.test(subject)) {
     request = '代领要求和所需材料'
@@ -371,6 +373,12 @@ function explain(row: Service, q: string, context: ServiceRequest): string {
       specific = new RegExp(item)
   }
   const evidence = relevantEvidence(row, capability, specific || undefined)
+  let missingDetail = ''
+  const capacity = /容量|容纳|[几少一二三四五六七八九十百两\d]人/
+  if (capability === '场地借用' && capacity.test(subject) && !evidence.some(s => capacity.test(s)))
+    missingDetail = evidence.length ? '场地容量' : '场地容量和借用要求'
+  if (capability === '保管期限' && askPrice.test(subject) && !evidence.some(s => /费|元/.test(s)))
+    missingDetail = evidence.length ? '保管费用' : '保管期限和费用'
   if (capability === '打包和预留' || capability === '截单规则') {
     const checks = capability === '截单规则'
       ? [['外卖', /外卖|配送/], ['到店', /到店|自取/]] as const
@@ -383,9 +391,9 @@ function explain(row: Service, q: string, context: ServiceRequest): string {
     }
   }
   if (capability in policies || capability === 'payment' || capability === 'reservation') {
-    if (evidence.length)
-      return `${label}的资料写道：“${evidence.join('”\n“')}”`
-    return `${label}的现有资料没有写明${/周末|周[六日天]/.exec(subject)?.[0] ?? ''}${request}。${next}`
+    const excerpt = evidence.length ? `资料写道：“${evidence.join('”\n“')}”` : ''
+    const gap = missingDetail || (!excerpt && request)
+    return `${label}的${excerpt}${gap ? `现有资料没有写明${/周末|周[六日天]/.exec(subject)?.[0] ?? ''}${gap}。${next}` : ''}`
   }
   const specs = [...new Set(subject.match(printSpecs) ?? [])]
   const wantsDorm = /宿舍|寝室|公寓|宿楼|楼[上下]|门口/.test(subject)
