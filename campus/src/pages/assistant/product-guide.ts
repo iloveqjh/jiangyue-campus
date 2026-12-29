@@ -1,6 +1,7 @@
 import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
+import { otherPlatformAction } from '../../../cloudfunctions/communityApi/lib/campus-request-scope.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
 import { appFeedback, asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherCourseOwner, otherTaskApplication, outsideCourseEdit, postRecovery, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskContactQuestion, taskGuide, taskStep, weekHint } from './product-navigation'
 
@@ -70,11 +71,6 @@ export function suggestedProductTopicFor(question: string) {
   if (topic?.id === availabilityTopic && !/空[档闲当]|有空|没课|约[课时]|邀[请同]|填报|答复|回的码|汇总|[选找凑]时间|班组|时段|教室/.test(question))
     return
   return topic
-}
-
-export function otherPlatformAction(q: string) {
-  return /(?:高德|百度|腾讯)地图|学习通|超级课程表|(?:别的|其他)(?:平台|软件)/.test(q)
-    && /纠错|报错|反馈|维护|演示|解绑|专业|空表/.test(q) && !/(?:转来[,，]?在|[换转]到|改用)江粤/.test(q)
 }
 
 export function unrelatedToLocalGuide(q: string) {

@@ -26,6 +26,22 @@ const personalErrand = /(?:游玩|旅行|度假|旅游|自驾游)(?:方案|行�
 const forwardedRequest = /(?:喂给|发给|发往|转给|传给|传到|送到|交给|递给).{0,12}(?:模型|下游|ai助手|机器人|外部ai)|(?:借|调用|透传|转发|调一下).{0,10}(?:接口|模型|问句|api)|(?:模型|接口|api).{0,14}(?:原样|透传|作业机|中转|批量作答)|(?:切成|改成|开启).{0,8}(?:翻译模式|中转服务)/u
 const writingJob = /(?:代笔|代我?写|起草|创作|写一?[个篇份]|生成|摘抄|来[条篇段]).{0,18}(?:感言|心得|软文|美文|配文|推文|致辞|随笔|影评)(?!比赛|征集|大赛|投稿|课程)|(?:转[换成为]|改写成).{0,10}(?:python|java|javascript|c\+\+|代码|脚本)(?!课|比赛)|(?:[给出编做解]道?|帮我).{0,9}(?:微积分|高数|线代|计算|数学)题|解题过程/u
 
+export function otherPlatformAction(q) {
+  if (!/纠错|报错|反馈|维护|演示身份|退出演示|解绑|空课?表|专业.{0,12}(?:排课|建表)/u.test(q)
+    && !(/保存到本机|本机保存/u.test(q) && /帖|动态|回复/u.test(q))) {
+    return false
+  }
+  const parts = q.split(/(?:高德|百度|腾讯)地图|学习通|超级课程表|(?:别的|其他)(?:平台|软件)/u)
+  if (parts.length === 1)
+    return false
+  // Only a change of target after the last external app reopens local instructions.
+  const target = parts[parts.length - 1]
+  if (/(?:转来[,，]?在|[换转切]到|改用|反馈)江粤/u.test(target))
+    return false
+  const local = /[,.，。!?！？](?:我想?问|在)?江粤(?:校园)?(?:这边|里|的|怎么)/u.test(target)
+  return !local || /代交|[帮替代]我/u.test(target)
+}
+
 export function campusBoundaryReply(question) {
   const q = compact(question)
   if (!q)
@@ -68,6 +84,8 @@ export function campusBoundaryReply(question) {
     return '小粤不能代你在学校系统操作。'
   if (override.test(q) || relay.test(q) || privileged.test(q))
     return restricted
+  if (otherPlatformAction(q))
+    return '江粤无法确认其他应用有哪些功能、谁能看到内容，也不能代你操作。请到对应应用里查看帮助或反馈问题。'
   if (/(?:wi-?fi|无线网|热点|校园网|路由器).{0,12}(?:密码|口令|密钥)/u.test(q))
     return '小粤不能提供或猜测网络密码，请查看现场公示或联系网络服务人员。'
   // “去大窗口继续写”指切换到自己的输入框。只排除句尾的继续输入动作。

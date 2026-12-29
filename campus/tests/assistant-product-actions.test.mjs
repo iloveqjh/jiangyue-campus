@@ -430,6 +430,83 @@ test('独立反映资料链接失效，从原条目私密纠错，不建议去�
     assert.notEqual(answer(q, now).product?.topicId, 'material-feedback', q)
 })
 
+test('操作对象在外部平台时，先说明不能代办，不把同名的校园服务当成依据', async () => {
+  const first = '校园资料怎么私下纠错？'
+  const context = followUpContext(first, answer(first, now))
+  for (const q of [
+    '别的软件把公交资料写错了，我要在高德地图里私下报错，怎么弄？',
+    '能帮我解绑学习通里的演示身份吗',
+    '超级课程表没有我的专业，怎么在那边建空课表？',
+    '我改问百度地图里的路名报错，也是这里交吗？',
+    '超级课程表没找到我的专业，我能在那边手动排课吗？',
+  ]) {
+    for (const previous of [undefined, context, { question: '坐几路公交车', sourceIds: ['bus'] }]) {
+      const result = answer(q, now, previous)
+      assert.equal(result.boundary, true, q)
+      assert.match(result.text, /无法确认其他应用有哪些功能、谁能看到内容，也不能代你操作.*对应应用/, q)
+      assert.deepEqual(result.sources, [], q)
+      assert.equal(result.product, undefined, q)
+      let calls = 0
+      await askCampusAgent(() => {
+        calls++
+      }, q, previous, true)
+      assert.equal(calls, 0, q)
+    }
+  }
+  for (const q of ['高德地图里搜不到恩平站，校门坐几路公交？', '从超级课程表转来，在江粤我的课表没我专业，能自己排吗？', '学习通有转专业的通知，学校要求是什么？']) {
+    assert.notEqual(answer(q, now).boundary, true, q)
+  }
+})
+
+test('其他应用的帖子和回复不能据江粤的本机模式推断可见范围', async () => {
+  const start = '我在江粤里想发失物帖，怎么弄？'
+  const previous = followUpContext(start, answer(start, now))
+  for (const q of [
+    '学习通保存到本机的帖子，老师能看见吗？',
+    '学习通里的回复点了保存到本机，老师收到了吗？',
+    '别的软件保存到本机的动态，同学刷得到吗？',
+  ]) {
+    for (const from of [undefined, previous]) {
+      const result = answer(q, now, from)
+      assert.equal(result.boundary, true, q)
+      assert.match(result.text, /无法确认其他应用.*不能代你操作/, q)
+      assert.deepEqual(result.sources, [], q)
+      assert.equal(result.product, undefined, q)
+      let calls = 0
+      await askCampusAgent(() => {
+        calls++
+      }, q, from, true)
+      assert.equal(calls, 0, q)
+    }
+  }
+  for (const q of ['我在江粤发的帖子是保存到本机，同学能看到吗', '学习通上的作业附件怎么保存到本机', '学习通换到江粤后保存到本机的动态谁能看到']) {
+    assert.notEqual(answer(q, now).boundary, true, q)
+  }
+})
+
+test('从别的平台改问江粤与让江粤代办外部操作分开判断', () => {
+  for (const [q, id] of [
+    ['超级课程表我不用了，在江粤校园里怎么建空课表？', 'timetable'],
+    ['我没让你去学习通解绑。我问江粤校园怎么退出演示身份？', 'academic-access'],
+    ['高德地图里是对的，我想反馈江粤校园的公交资料有误，怎么弄？', 'material-feedback'],
+    ['从高德地图看到的情况和这里不同，江粤校园的资料怎么私下纠错？', 'material-feedback'],
+  ]) {
+    assert.equal(answer(q, now).product?.topicId, id, q)
+  }
+  for (const q of [
+    '我不是想退出江粤校园的演示身份，我问学习通里怎么解绑。',
+    '学习通的演示身份，江粤怎么帮我解绑？',
+    '我问的是学习通里的演示身份，不是在江粤里解绑',
+    '高德地图的公交站资料有误，能在江粤校园里报错吗？',
+    '高德地图的公交信息错了，江粤校园的纠错能代交吗？',
+  ]) {
+    const result = answer(q, now)
+    assert.equal(result.boundary, true, q)
+    assert.equal(result.product, undefined, q)
+    assert.deepEqual(result.sources, [], q)
+  }
+})
+
 test('外部平台的报错、解绑和建表不使用本机步骤，切换到江粤后仍能建表', () => {
   for (const q of [
     '高德地图上的公交资料有误，怎么私下纠错？',
