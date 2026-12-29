@@ -662,7 +662,7 @@ export function createCampusAnswerer(directory: readonly CampusMaterial[], acade
     const missingTarget = unclearProductChange(q)
     if (missingTarget)
       return { text: missingTarget, sources: [] }
-    const calendar = answerCalendarQuestion(q, now, previousSourceId)
+    const calendar = answerCalendarQuestion(q, now, previousSourceId, previousQuestion)
     if (calendar)
       return calendar
     const learningAnswer = answerCourseResourceQuestion(question, groups, stableResourceLinks, previousSourceId, previousQuestion, previousResourceId)

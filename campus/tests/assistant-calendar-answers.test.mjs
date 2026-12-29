@@ -372,3 +372,95 @@ test('问校历具体时刻不猜课铃，点日期看课保留操作指引', ()
   const last = ask('那十月最后一个周六按哪天上课', clock, followUpContext(next, ask(next, clock)))
   assert.match(last.text, /10月31日.*09-30/)
 })
+
+test('教学周总数取自开课校历，保留考试周和自然年的界限', () => {
+  for (const q of ['26年秋季学期算多少个教学周', '第一学期一共有几个教学周啊', '校历上的教学周数是多少']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    const result = ask(q, clock)
+    assert.match(result.text, /19\s*周.*18.*19.*集中考试/, q)
+    assert.equal(result.sources[0]?.sourceId, 'term-start-2026-fall')
+  }
+  for (const q of ['27年秋季学期多少个教学周', '2027年春季学期有几个教学周', '新建学期教学周数填多少', '本机课表在哪设置教学周数', '这个学期实习有几个教学周', '这学期还剩几个教学周']) {
+    assert.deepEqual(ask(q, clock).sources, [], q)
+  }
+})
+
+test('核对集中考试周停课的出处，不能把课表补充规则说成校历原文', () => {
+  for (const q of ['教学日历原文写了考试周停正常课吗', '26年秋季集中考试停普通课是课表规则还是学校原文？']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    const result = ask(q, clock)
+    assert.match(result.text, /集中考试.*正常课程停课.*课表.*补充规则.*不属于校历原文/, q)
+    assert.equal(result.sources[0]?.sourceId, 'final-exams-2026-fall')
+  }
+  assert.deepEqual(ask('考试周我室友的考场在哪', clock).sources, [])
+})
+
+test('追问结束日和恢复上课分别指向放假通知的两项，不能套用到其他假期', () => {
+  const first = '中秋国庆假期从几号开始'
+  const holiday = followUpContext(first, ask(first, clock))
+  for (const end of ['到几号结束', '那到哪一天', '放到什么时候']) {
+    assert.equal(isCampusQuestion(end, holiday), true, end)
+    const second = ask(end, clock, holiday)
+    assert.match(second.text, /10月7日/, end)
+    assert.equal(second.sources[0]?.calendarDate, '2026-10-07')
+    const context = followUpContext(end, second)
+    for (const q of ['那恢复上课是哪天', '恢复正常教学是几号']) {
+      assert.equal(isCampusQuestion(q, context), true, q)
+      const back = ask(q, clock, context)
+      assert.match(back.text, /10月8日.*恢复/, q)
+      assert.equal(back.sources[0]?.sourceId, 'return-to-class-2026')
+    }
+  }
+  assert.equal(ask('新生报到几号开始', clock).sources[0].calendarDate, undefined)
+  const winter = '寒假到几号结束'
+  const back = ask('那恢复上课是哪一天', clock, followUpContext(winter, ask(winter, clock)))
+  assert.match(back.text, /不能确认.*上课日期/)
+  assert.doesNotMatch(back.text, /10月8日/)
+  for (const q of ['那图书馆到几号结束闭馆', '那我室友哪天恢复上课', '我想问27年国庆的恢复上课日期'])
+    assert.deepEqual(ask(q, clock, holiday).sources, [], q)
+})
+
+test('月份和日号分开也能查调休，改口沿用实际补课月，明示月日优先', () => {
+  const first = '26年十月周六要补课，十七号补的是哪一天？'
+  const result = ask(first, clock)
+  assert.match(result.text, /10月17日.*09-28.*星期一/)
+  const prior = followUpContext(first, result)
+  for (const q of ['我刚看错了，我要找31号那次', '记错了，是二十四号那天', '我问9月20号那次']) {
+    const expected = q.includes('31') ? /10月31日.*09-30/ : q.includes('9月') ? /9月20日.*09-25/ : /10月24日.*09-29/
+    assert.equal(isCampusQuestion(q, prior), true, q)
+    assert.match(ask(q, clock, prior).text, expected, q)
+  }
+  const september = '九月那次周日补课，20号补哪天的课'
+  const next = followUpContext(september, ask(september, clock, prior))
+  assert.deepEqual(next.sourceIds, ['makeup-2026-09-20'])
+  assert.match(ask('看错了，我想查24号', clock, next).text, /9月24日.*未列/)
+  assert.match(ask('看错了，我想查31号', clock, next).text, /日期.*无效/)
+  assert.match(ask('那24号呢', clock, prior).text, /10月24日.*09-29/)
+})
+
+test('多个月份、矛盾的星期和无关事务不继承调休日期', () => {
+  const q = '10月17号周六按哪天的课表'
+  const context = followUpContext(q, ask(q, clock))
+  for (const other of ['十月周六补课，17号还是24号', '九月或十月的补课，24号补哪天', '十月周日补课，24号按哪天', '27年10月那几次补课，17号补哪天', '我刚看错了，我要找31号那次签到', '那24号的图书馆呢', '那31号的签到呢', '补习班考试周停正常课吗', '我室友31号那天的课表呢'])
+    assert.deepEqual(ask(other, clock, context).sources, [], other)
+  const correction = '我刚看错了，我要找31号那次'
+  assert.deepEqual(ask(correction, clock).sources, [])
+  const winter = '寒假放到几号'
+  assert.deepEqual(ask(correction, clock, followUpContext(winter, ask(winter, clock))).sources, [])
+})
+
+test('改口只给日号时沿用所问的一侧，连续纠正原课日期也不跳到补课月', () => {
+  const original = '9月29号的课调整到哪天补'
+  const start = followUpContext(original, ask(original, clock))
+  assert.deepEqual(start.sourceIds, ['makeup-2026-10-24'])
+  const correction = '我想问30号那次'
+  const fixed = ask(correction, clock, start)
+  assert.match(fixed.text, /10月31日.*09-30/)
+  assert.match(ask('那28号呢', clock, followUpContext(correction, fixed)).text, /10月17日.*09-28/)
+  assert.match(ask('那24号呢', clock, start).text, /9月24日.*未列/)
+  assert.match(ask('我想查10月17号那次', clock, start).text, /10月17日.*09-28/)
+  const actual = '10月24号补哪天的课'
+  assert.match(ask(correction, clock, followUpContext(actual, ask(actual, clock))).text, /10月30日.*未列/)
+  const september = '9月25日的课提前到哪天上'
+  assert.match(ask('我问29号那次', clock, followUpContext(september, ask(september, clock))).text, /10月24日.*09-29/)
+})
