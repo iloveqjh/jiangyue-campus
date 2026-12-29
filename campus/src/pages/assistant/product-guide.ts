@@ -486,6 +486,7 @@ const articleSteps = {
   unavailablePost: ['my-favorites', /(?:内容|帖子?|收藏).{0,5}(?:不可访问|访问不了|无法访问)/, '不可访问'],
   favoriteDevice: ['my-favorites', [/(?:换|新).{0,3}(?:手机|设备)/, /收藏|星星|星标/], '收藏保存在本机', '共享社区需'],
   unstar: ['my-favorites', /取消.*(?:帖|发帖人).{0,10}(?:删|没了|还在)/, '不删原帖'],
+  localReply: [privateTopic, [/本机试用|只有.{0,4}保存|只能.{0,4}保存/, /收[不没得]?到|送达|看[得不]?[见到]/], '本机试用'],
   keepPrivate: [privateTopic, stayPrivate, '打开原帖', '待选同学', '本机试用'],
   visibility: [privateTopic, publicReplyChange, '清空'],
   reported: [privateTopic, [/举报|管理员/, /看|查阅|核查|可见|读到/], '举报'],

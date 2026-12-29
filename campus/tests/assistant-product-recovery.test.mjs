@@ -68,6 +68,14 @@ test('看见共同时间不代表所有人都答了', () => {
   assert.doesNotMatch(ask('我们组还有人没填问卷，活动报名算全员吗')[0].text, /时段汇总/)
 })
 
+test('多人认领时只跟一个人核对，保留选人失败和本机保存的后果', () => {
+  const [single, waiting, saved] = ask('校园墙捡到水杯发了帖，有两个人认领，我只想问其中一位细节，不想让其他人看见', '弹出待选同学，能先发送吗？', '这里显示本机试用，只能点保存，那边能收到不？')
+  assert.match(single.text, /对方留言.*仅我和.*名字.*私密发送/)
+  assert.match(waiting.text, /不能发送.*不会自动转公开/)
+  assert.match(saved.text, /本机试用.*不会送达/)
+  assert.doesNotMatch(ask('微信里两个人认领，想只问其中一个，别让其他人看到')[0].text, /私密发送/)
+})
+
 test('问清理本机社区数据时给出删除范围和风险，卡片指向核对页面', () => {
   for (const question of ['我想清掉本机社区数据，会删掉个人课表吗？', '怎么清理这台手机上的社区数据？']) {
     const [result] = ask(question)

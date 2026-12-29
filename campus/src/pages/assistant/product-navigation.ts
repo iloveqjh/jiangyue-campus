@@ -411,6 +411,10 @@ function communityGuide(q: string) {
     return taskGuide(task)
   if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && /[按点选][啥什哪]|[在从去]哪[里儿]?报|申请[完后了].{0,8}(?:算|能|可以).{0,6}接[到下]/.test(q) && !/比赛|班委|社团|奖学金/.test(q))
     return article('community-help', '我想接', '确认接下')
+  if (/帖|留言|校园墙/.test(q) && /认领|失物|捡到|留言/.test(q) && /只想?.{0,5}[问回给].{0,5}(?:一[个人位]|这位|那位)/.test(q)
+    && !/微信|群聊|私信|代发|帮我发/.test(q)) {
+    return article('private-reply', '打开原帖', '待选同学', '本机试用')
+  }
   if (/私密(?:对话|回复|草稿)/.test(q) && !/微信|群聊|转发|举报人|举报者/.test(q)) {
     if (stayPrivate.test(q))
       return article('private-reply', '打开原帖', '待选同学', '本机试用')
