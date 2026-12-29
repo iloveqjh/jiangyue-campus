@@ -655,6 +655,25 @@ test('查校园口语改第二次课，改口停课后可连续核对范围再�
   }
 })
 
+test('同学约自习能找到班组估算和填报入口，不能查看室友的私人安排', async (t) => {
+  const f = fixture(t)
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  for (const q of ['我和室友哪天都有空一起复习', '周末想跟舍友一起自习，怎么看两人都没课的时间？', '我们几个什么时候都有空一起看书']) {
+    await enter(page, q, '查询')
+    assert.equal(page.bindings.showAnswer, true, q)
+    const answer = page.bindings.answer
+    assert.equal(answer.product?.topicId, 'common-availability', q)
+    assert.match(answer.text, /查共同空档.*仅按排课估算.*不会读取同学的私人课表.*邀同学填报/s)
+    assert.doesNotMatch(answer.text, /都能来|教室空闲|\d{1,2}:\d{2}/)
+  }
+  for (const q of ['帮我查室友什么时候有空', '我和室友准备一起复习，你能查到她的课表吗？', '约室友一起复习，图书馆哪天开门？']) {
+    await enter(page, q, '查询')
+    assert.notEqual(page.bindings.answer.product?.topicId, 'common-availability', q)
+  }
+})
+
 test('校园查询从手册返回能追问改课范围，清空或换成资料名即结束手册话题', async (t) => {
   const f = fixture(t)
   const page = f.mount(queryPage, await magnifier(f))

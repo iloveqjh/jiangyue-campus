@@ -556,6 +556,11 @@ export function productNavigation(q: string) {
     && /[挑找选约]|时间|时段/.test(q) && !/报名|预约|已发布|日程|私人课表/.test(q)) {
     return article('common-availability', '找时间和教室', '按课表找', '资料不足', '带回活动草稿')
   }
+  if (/[和跟与约](?:我的?|几个|一个)?(?:[室舍]友|朋友|同学)|我们(?:俩|几个|两个?人)|大家一起/.test(q)
+    && /都有空|都没[有排]?课|空[档闲]|有空一起/.test(q) && /一起|自习|复习|看书|[找约凑]时间|哪天|什么时候/.test(q)
+    && !/课表|私人|代填|[帮替]我|同学的|[他她]的|[室舍]友的|开放|开门|预约|报名|投票|邀请|任务/.test(q)) {
+    return article('common-availability', '查共同空档', '仅按排课估算', '邀同学填报')
+  }
   const receipt = /答复码/.test(q) || (/共同空档|邀同学填报/.test(q) && /[发交]回.{0,6}码/.test(q))
   if (receipt && /[收拿]到|[发交收]回|发起人|收取/.test(q) && /[填贴粘]|收取|汇总/.test(q) && !/邀请码|生成|代[交收]|帮我/.test(q)) {
     const topic = article('common-availability', '当前投票')
