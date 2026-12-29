@@ -151,9 +151,12 @@ function candidates(q: string, rows: Service[]) {
   return []
 }
 
-export function servicePurpose(q: string) {
+export function servicePurpose(q: string, choices = false) {
   if (/不[是问去用].{0,4}[取拿领买卖]/.test(q))
     return
+  const pick = choices && /(?:^|[。,])(?:换成|改问)?([取拿领](?:件|快递|包裹)|[买卖]\p{Script=Han}{0,3}[水液露膏皂巾纸笔]的)[这那][家个](?:呢?[?。]*$|[,。].{0,3}(?:点|几时|最[早晚迟]|\d:))/u.exec(q)
+  if (pick)
+    return /^[买卖]/.test(pick[1]!) ? '小卖部' : '驿站'
   const pickup = /[取拿领](?:件|快递|包裹)(?:[这那]个|的)/.test(q)
   const shopping = /[买卖](?:零食|东西|日用品)(?:的|[这那][个家])/.test(q)
   if (pickup !== shopping)
@@ -437,7 +440,7 @@ export function serviceCapabilityFollowup(q: string, context?: ServiceContext): 
   if (deskFollowup(q, context))
     return true
   if (context.capability === 'hours')
-    return (!!context.suggestedName && confirmService.test(q)) || /[馆店堂站部室]$|咖啡|奶茶|快递|取件|零食/.test(q)
+    return (!!context.suggestedName && confirmService.test(q)) || (!!context.choices && !!servicePurpose(q, true)) || /[馆店堂站部室]$|咖啡|奶茶|快递|取件|零食/.test(q)
   if (bookService(context.capability) && !recognize(q)) {
     if (hallHours.test(q) || /班车|车次/.test(q))
       return false

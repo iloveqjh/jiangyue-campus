@@ -173,3 +173,57 @@ test('遇到放节假日、普通周六、晚到供餐的口语问句也进入�
   step(read, '奶茶店每周六都按节假日时间收工吗', cafe, /没有单列.*周六/)
   step(read, '如果七点才回校，食堂晚上一定没饭了？', meal, /19:00.*已过[\s\S]*晚到仍有可能/)
 })
+
+test('按商品用途澄清小卖部，再改问取件和保管费，不能用开门时段保证有货或免费', () => {
+  const store = revise(shop, { openingText: '约07:10开始营业\n晚上约21:30–22:00关门' })
+  const read = createCampusTurnAnswerer([store, station])
+  const start = '学校青竹几点关门？'
+  const choices = followUpContext(start, read(start, now))
+  const visit = '买洗衣液的那个，晚上九点四十还来得及吗？'
+  const previous = step(read, visit, store, /21:40.*浮动.*无法确定/, choices)
+  assert.match(read(visit, now, choices).text, /库存未核实/)
+  const changed = step(read, '换成取件那家，最晚呢？', station, /18:50/, previous)
+  const cost = '留在那里两天收保管费吗？'
+  step(read, cost, station, /没有写明.*保管.*费用/, changed)
+  assert.doesNotMatch(read(cost, now, changed).text, /18:50|21:30|免费/)
+})
+
+test('改问领件只重查上轮候选，新增的同类站点不能替代已撤回的来源', () => {
+  const q = '学校青竹几点关门？'
+  const previous = step(ask, '小卖部', shop, /22:15/, followUpContext(q, ask(q, now)))
+  const change = '改问领件那家，下午最晚到几点？'
+  const other = service('other', 'express', '白云快递驿站', ['驿站', '取快递'], '08:00–23:00')
+  const revised = revise(station, { openingText: '08:00–19:15' })
+  step(createCampusTurnAnswerer([shop, revised, other]), change, station, /19:15/, previous)
+  const afterRemoval = createCampusTurnAnswerer([shop, other])
+  for (const followup of [change, '换成取快递那家，下午最晚呢？']) {
+    const gone = afterRemoval(followup, now, previous)
+    assert.deepEqual(ids(gone), [], followup)
+    assert.doesNotMatch(gone.text, /18:50|19:15|23:00/)
+  }
+  step(afterRemoval, '换成白云快递驿站，几点关门？', other, /23:00/, previous)
+})
+
+test('购票、叫车、否定和指明其他店都不能据此选中小卖部或驿站', () => {
+  const q = '学校青竹几点关门？'
+  const previous = followUpContext(q, ask(q, now))
+  const tea = service('tea', 'dining', '白云奶茶店', ['奶茶店', '奶茶'], '10:15–20:00')
+  const read = createCampusTurnAnswerer([shop, station, tea])
+  for (const question of [
+    '买车票的那个，几点关？',
+    '叫车的那个，几点停？',
+    '买饭卡的那个，几点关？',
+    '买保险的那个，几点关？',
+    '不是取件那家，几点关？',
+    '不是买纸巾的那个，几点关？',
+    '取件那家，能寄存行李吗？',
+    '买牙膏的那家，能寄存行李吗？',
+  ])
+    assert.deepEqual(ids(read(question, now, previous)), [], question)
+  step(read, '买纸巾的那个，几点关？', shop, /22:15/, previous)
+  step(read, '买牙膏的那个', shop, /22:15/, previous)
+  step(read, '取件那家呢？', station, /18:50/, previous)
+  step(read, '买完东西了，换成取件那家，最晚呢？', station, /18:50/, previous)
+  assert.deepEqual(ids(read('买纸巾的那个，几点关？', now)), [])
+  step(read, '换成白云奶茶店，几点关门？', tea, /20:00/, previous)
+})

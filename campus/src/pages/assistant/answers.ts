@@ -536,8 +536,8 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
         return { text: '学习资料不能确认本次报名截止时间，请核对学校当期考试报名通知。', sources: [] }
     }
     let period = ''
+    const prior = previousService?.capability === 'hours' ? previousService : undefined
     if (!results.length && !line && campusPickupTime(q)) {
-      const prior = previousService?.capability === 'hours' ? previousService : undefined
       const stops = published.filter(row => row.kind === 'service' && row.content.category === 'express' && (!prior?.choices || prior.choices.includes(row.id)))
       results = stops.flatMap(row => reference(row) ?? [])
       if (prior?.choices && !results.length)
@@ -549,7 +549,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     }
     if (!results.length) {
       const terms = new Set<string>()
-      const purpose = servicePurpose(q)
+      const purpose = servicePurpose(q, !!prior?.choices)
       if (purpose)
         terms.add(purpose)
       // A procedure can be named as “证件补办” or asked as “补办证件”.
@@ -598,6 +598,8 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
       const seen = new Map<string, SearchResult>()
       for (const term of terms) {
         for (const result of matchingResults(term)) {
+          if (prior?.choices && purpose && !prior.choices.includes(result.sourceId))
+            continue
           const previous = seen.get(result.id)
           const samePrecision = Boolean(previous?.resourceId) === Boolean(result.resourceId)
           if ((result.type !== 'course-resource' || learning) && result.relevance >= 2 && (!previous || (!previous.resourceId && result.resourceId) || (samePrecision && previous.relevance < result.relevance)))
