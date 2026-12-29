@@ -33,11 +33,16 @@ test('产品使用故障不推荐校园资料纠错，查本人资料纠错仍�
 })
 
 test('首页工具已满、隐藏区块和还原布局都要保存', () => {
-  for (const question of ['首页快捷入口满了怎么换？', '常用工具想把学习资源挪到最前面', '首页的校园动态能藏起来吗？', '怎么把首页变回原来的样子？']) {
+  for (const [question, action] of [
+    ['首页快捷入口满了怎么换？', /已有七个.*替换.*保存首页/],
+    ['常用工具想把学习资源挪到最前面', /选中要移动.*目标位置.*替换.*保存首页/],
+    ['首页的校园动态能藏起来吗？', /首页区块.*校园动态.*开关.*隐藏.*保存首页/],
+    ['怎么把首页变回原来的样子？', /替换.*保存首页.*恢复默认布局.*再保存/],
+  ]) {
     const result = answer(question)
     assert.equal(result.product?.topicId, 'home-layout', question)
     assert.equal(result.product.isTab, true)
-    assert.match(result.text, /替换.*保存首页/)
+    assert.match(result.text, action, question)
   }
   assert.notEqual(answer('手机首页的天气小窗怎么关？').product?.topicId, 'home-layout')
 })

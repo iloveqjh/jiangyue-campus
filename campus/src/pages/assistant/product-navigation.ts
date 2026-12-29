@@ -55,8 +55,10 @@ export const discussionGuide = study && timetable && {
 }
 
 function scheduleGuide(q: string) {
-  if (/课表/.test(q) && /[停调改]过|[调停].{0,4}一[次回]/.test(q) && /还原|恢复|撤销|改回/.test(q))
+  if (/课表/.test(q) && /[停调改]过|[调停].{0,4}一[次回]|点成停课|停课了/.test(q) && /还原|恢复|撤销|改回|弄回/.test(q))
     return article('timetable-occurrence', '回原周', '只影响本机')
+  if (/本[机地]课表/.test(q) && /每周|每个?星期/.test(q) && /[换改].{0,6}(?:教室|节次|时间)/.test(q) && navigation.test(q))
+    return article('timetable-occurrence', '我的课表', '编辑课程')
   const newTerm = /[开建创][了好过]?一?个?新的?学期/.test(q)
   if (newTerm && /旧学期|原来的|[老新旧]表|课表|学期管理/.test(q) && /[切留清丢]|哪里|哪儿|在哪|怎么|覆盖/.test(q))
     return article('timetable-semester')
@@ -67,7 +69,7 @@ function scheduleGuide(q: string) {
 // Echo only an explicit weekday and an unambiguous time. A choice of dates,
 // a time range, or an unspecified morning/evening needs the student's input.
 function timedAgenda(q: string) {
-  if (!/日程|新建事项|待办/.test(q) || !/每周|每星期|每礼拜/.test(q) || !/[选填关]|设置?|钟点|全天/.test(q))
+  if (!/日程|新建事项|待办|小程序.{0,5}记/.test(q) || !/每周|每星期|每礼拜/.test(q) || !/[选填关]|设置?|钟点|全天/.test(q))
     return
   const selection = /((?:周|星期|礼拜)[一二三四五六日天1-7])的?(上午|下午|早上?|晚上?)?(\d{1,2}|十[一二]?|[一二两三四五六七八九])(?:点(半|[0-5]?\d分?)?|:([0-5]\d))(?![\d一二三四五六七八九十刻])/u.exec(q)
   if (!selection || /或|还是|不确定|改[到成]|不是/.test(q) || q.match(/[一二两三四五六七八九十\d](?:点|:\d\d)/g)?.length !== 1)
@@ -80,7 +82,13 @@ function timedAgenda(q: string) {
   const hh = String(period && /晚|下午/.test(period) ? value + 12 : value).padStart(2, '0')
   const mm = (digital ?? (minutes === '半' ? '30' : minutes?.replace('分', '') ?? '00')).padStart(2, '0')
   const topic = article('personal-agenda', '新建事项', '关掉「全天」', '每周重复', '保存事项')
-  return topic && { ...topic, body: topic.body.replace('选钟点', `选 ${hh}:${mm}`).replace('填名称和日期', `填名称，日期选第一次活动的${day}`) }
+  if (!topic)
+    return
+  // Mirror the agenda picker without importing its subpackage into the assistant.
+  const count = /(?:一?共|连记|连续)([一二两三四五六七八九十]|\d{1,2})[次周]/.exec(q)?.[1]
+  const total = count ? Number(count) || hours.indexOf(count.replace('两', '二')) : 0
+  const body = topic.body.replace('选钟点', `选 ${hh}:${mm}`).replace('填名称和日期', `填名称，日期选第一次活动的${day}`)
+  return { ...topic, body: total >= 2 && total <= 52 ? body.replace('选总次数', `选「共 ${total} 次」`) : body }
 }
 
 function homeGuide(q: string) {
@@ -90,9 +98,13 @@ function homeGuide(q: string) {
     return article('personal-agenda', '最近要做')
   if (/江粤|首页|每日签到|校园火花/.test(q) && /点亮|已签到/.test(q) && /点名|到过|出勤|考勤/.test(q) && !/代签|补签|签到码/.test(q))
     return article('daily-checkin')
+  if (/漏签|没签到/.test(q) && /本周|这周|这个?(?:礼拜|星期)/.test(q) && navigation.test(q)
+    && !otherPerson.test(q) && !/课|考勤|点名|补签|代签/.test(q)) {
+    return article('daily-checkin')
+  }
   if (!/首页|常用工具/.test(q))
     return
-  if (/区块|整块|整个板块/.test(q) && /[上下]移|[往向][上下]|调[整换]|换位置|排序/.test(q))
+  if (/区块|整块|整个板块|近期事务|校园动态/.test(q) && /[上下]移|[往向][上下]|调[整换]|换位置|排序|调顺序|隐藏|藏起来|关掉/.test(q))
     return article('home-layout', '编辑首页', '首页区块', '保存首页')
   if (/工具/.test(q) && /更多/.test(q) && /删光|移除|[藏隐]|去掉/.test(q))
     return article('home-layout', '更多」始终保留', '常用工具」区块', '保存首页')
@@ -115,7 +127,7 @@ function assistantGuide(q: string) {
     }
   }
   if ((/查校园|校园搜索/.test(q) && /同名|好几条|名字.{0,5}(?:像|一样|差不多)|多个结果/.test(q))
-    || (/自己[看翻找查]|不想.{0,6}聊天/.test(q) && /资料原文/.test(q) && /[不没].{0,8}(?:聊天|问小粤|对话)/.test(q))) {
+    || (/自己[看翻找查]|不想.{0,6}聊天/.test(q) && /资料原文|校园资料|按名.{0,6}资料/.test(q) && /[不没].{0,8}(?:聊天|问小粤|对话)/.test(q))) {
     return article('campus-search')
   }
   if (/校外去处|江粤周边|周边目录/.test(q) && /校园服务|查校园|目录/.test(q) && /[翻查搜找]不到|没[有看找搜]到|换去|换到/.test(q) && !/怎么走|坐什么|坐几路|哪里坐/.test(q))
@@ -260,6 +272,8 @@ export function productNavigation(q: string) {
   }
   if (external.test(q))
     return
+  if (/手机日历/.test(q) && /江粤|活动|日程|事项/.test(q) && /改期|取消|另改|日期变/.test(q) && !otherPerson.test(q))
+    return article('personal-agenda', '不会自动同步')
   if (/发布页|发活动|活动草稿|写.{0,4}活动/.test(q) && /活动/.test(q) && /没课|有空|空[档闲]/.test(q)
     && /[挑找选约]|时间|时段/.test(q) && !/报名|预约|已发布|日程|私人课表/.test(q)) {
     return article('common-availability', '找时间和教室', '按课表找', '资料不足', '带回活动草稿')

@@ -61,7 +61,7 @@ export function suggestedProductTopicFor(question: string) {
 }
 
 export function unrelatedToLocalGuide(q: string) {
-  return /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
+  return /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|漏签|没签到|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
     || (/投票/.test(q) && /选举|竞选|班委|评选|选秀|微信群|腾讯文档/.test(q))
     || (/答复码|邀请码/.test(q) && /选课|注册|招新|教务|选举|腾讯会议/.test(q))
     || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
@@ -94,14 +94,24 @@ export function nextLessonLookup(q: string) {
   return 'unclear'
 }
 
+const clearCommunity = /清[空理掉]|删[掉除]/
+const leaveDemo = /解绑|哪[里儿]?退|退[出掉]/
+
 // An account or demo label can look like a request for a record. Only match
 // how the demo works or how to manage a local semester, never a lookup.
 export function localAccountOperation(q: string) {
-  if (mixed.test(q) || /同桌|[室舍]友|朋友|同学(?![甲乙])|别人|他人|[他她]的|调取|几分|多少|学校规定|校园网|教务系统|自动|同步|导[入出]|[查:：=]|\d{4}/.test(q))
+  const demo = q.replace(/演示同学[甲乙]?的?课[程表]?/g, '演示课表')
+  if (mixed.test(q) || /同桌|[室舍]友|朋友|同学(?![甲乙])|别人|他人|[他她]的|调取|几分|多少|学校规定|校园网|教务系统|自动|同步|导[入出]|[查:：=]|\d{4}/.test(demo))
     return
+  if (demo !== q && /成绩|电话|学号|联系方式/.test(q))
+    return
+  if (/本[地机]|这台(?:设备|手机)/.test(q) && /社区数据/.test(q) && clearCommunity.test(q)
+    && !/微信|云端|替|代删|帮我删|账号|注销/.test(q)) {
+    return 'community-access'
+  }
   if (/演示(?:[账帐]号)?登录/.test(q) && /填|用|真实|虚构/.test(q))
     return 'campus-account'
-  if ((/演示(?:身份|课表|成绩)/.test(q) && /解绑|退[出掉]|保留|手填|虚构|真实|[是算]我|本人/.test(q))
+  if ((/演示(?:身份|课表|成绩)/.test(demo) && (leaveDemo.test(q) || /保留|手填|虚构|真实|[是算]我|本人/.test(q)))
     || /同学[甲乙].*(?:排课|成绩).{0,4}[是算]我/.test(q)) {
     return 'academic-access'
   }
@@ -278,8 +288,14 @@ export function localProductTopicFor(question: string) {
   const operation = localWorkflow(q)
   if (!operation)
     return productTopicFor(question)
-  if (typeof operation === 'string')
-    return guide.topics.find(item => item.id === operation)
+  if (typeof operation === 'string') {
+    const topic = guide.topics.find(item => item.id === operation)
+    if (topic?.id === 'academic-access' && /演示/.test(q) && leaveDemo.test(q))
+      return { ...topic, title: '我的 · 演示课表与身份', route: '/pages/profile', body: guideExcerpt(topic.body, '虚构学生', '解绑演示身份') ?? topic.body }
+    if (topic?.id === 'community-access' && /社区数据/.test(q) && clearCommunity.test(q))
+      return { ...topic, body: guideExcerpt(topic.body, '删除本人本机社区数据', '删除不可撤销') ?? topic.body }
+    return topic
+  }
   const topic = guide.topics.find(item => item.id === operation.id)
   return topic && { ...topic, body: operation.body }
 }
@@ -391,17 +407,21 @@ function asksAboutPreviousSemester(q: string) {
 // Multiple clues must all be present. Remaining fields select guide sentences.
 const articleSteps = {
   discussionScope: ['learning-resources', [/本机试用/, /发[完出帖]|发布|讨论/, /同学|班|全校|别人/, /看[得不]?[见到]|可见|送达/], '共享公开帖'],
-  preview: ['home-layout', /预览(?:一下)?(?:首页|效果)?$|看(?:看|下)?效果$/, '预览首页'],
+  preview: ['home-layout', /预览(?:一下)?(?:首页|效果)?(?:$|.*(?:算|保存|生效|改好))|看(?:看|下)?效果$/, '预览首页'],
   hide: ['home-layout', /(?:工具栏|常用工具).{0,8}(?:隐藏|关掉|不显示)/, '始终显示'],
   section: ['home-layout', [/区块|整块|近期事务|校园动态/, /隐藏|关掉|不显示|藏起来/], '首页区块', '保存首页'],
-  resetLayout: ['home-layout', [/还原|恢复/, /排列|布局|排序|原样/, /保存|生效|确定|首页/], '恢复默认布局'],
-  deviceLayout: ['home-layout', [/(?:另|其他|别的|换).{0,4}(?:设备|手机)|另一台/, /排列|布局|排序|排好|位置|摆好/, /同步|自动|会|跟着/], '保存首页'],
+  resetLayout: ['home-layout', [/还原|恢复/, /排列|布局|排序|原样/, /保存|生效|确定|首页|最初|默认/], '恢复默认布局'],
+  deviceLayout: ['home-layout', [/(?:另|其他|别的|换).{0,4}(?:设备|手机|平板)|另一台|用平板/, /排列|布局|排序|排好|位置|摆好|保存好/, /同步|自动|会|跟着/], '保存首页'],
   resume: ['assistant-motion', /(?:再|重新|继续|恢复|换回).{0,5}(?:动起来|动效|动画)(?:该?怎么办|怎么[开调弄]|行不行)?$/, '在右上角', '同一个开关'],
   termFields: ['timetable-semester', [/开课日期|开课那天|教学周数|开课周一/, /填|选|输入|设置/], '开课周一'],
   termHome: ['timetable-semester', /^(?:这样|[切换]回去|[切换]完|设为当前)?首页(?:的?课程?)?也?会?(?:跟着|自动|一起)?(?:变[化动]?|切换|改变)了?$/, '首页跟着切换'],
-  scope: [occurrenceTopic, /^(?:这样|改完)?会?把?(?:学校|教务|同班|其他同学|别人).{0,8}[改变][动了]?$/, '只影响本机'],
+  oneLesson: [occurrenceTopic, [/只[换调改]|临时换/, /[这下本]周/, /[一这那][回次节堂]/], '我的课表', '只改这一次'],
+  scope: [occurrenceTopic, /^(?:这样|改完|我?点了?确认,?)?会?把?(?:学校|教务|同班|其他同学|班里其他人|别人).{0,8}[改变][动了]?$/, '只影响本机'],
   weekly: [occurrenceTopic, /(?:每周|每个?星期|以后都).{0,5}(?:换教室|改时间|改课|调课)/, '编辑课程'],
   time: [agendaTopic, /全天.{0,3}怎么[关办改]|几点.{0,6}一整天/, '全天'],
+  editOnce: [agendaTopic, [/每周|重复|这条|事项/, /只.{0,6}(?:这周|本周|这次|这一次)/, /[调改]到|[改换]时间|编辑/], '编辑这次'],
+  exportOnce: [agendaTopic, [/手机日历/, /重复|每周|[几本后]周|这次|其[他余]周/, /[写加]|同步/], '重复事项只加这次', '不会自动同步'],
+  removeActivity: [agendaTopic, /移出(?:我的?)?日程/, '不删原帖'],
   remind: [agendaTopic, /手机(?:日历)?[也能上设置]*提醒(?:我|一下)?$/, '提醒'],
   invite: [availabilityTopic, [/^邀请|[一这那同][份个张]?邀请|邀请码|投票/, /邀请(?!我).{0,12}(?:共用|群里|都用|[一几]份|所有人|每个人|都填)|用同一[份个张]?邀请/], '下一份邀请'],
   unanswered: [availabilityTopic, noBallot, '未答不能算能到'],
@@ -445,6 +465,8 @@ function articleStep(kind: string): kind is keyof typeof articleSteps {
 // application to a student service.
 const differentSubject = new Map([
   ['home-layout', /课程|课表|日程|推送|论文|文档/],
+  [agendaTopic, /课表|调课|教室|考试|预约|预订|报名|退订/],
+  [occurrenceTopic, /日程|活动|预约|考试|报名|事项|开会/],
   ['learning-resources', /私密|私信|纠错|投稿|任务|申请/],
   [privateTopic, /私密对话|投稿|评价|纠错|反馈|任务|资料|收藏|举报人|举报者|头像|昵称|课程|日程|课表|成绩/],
   ['timetable-semester', /成绩|考试|报名|教务|申请/],

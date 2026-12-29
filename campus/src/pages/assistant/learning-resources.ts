@@ -134,8 +134,8 @@ function resourceAnswer(group: CourseResourceGroup, resource: CourseResource | u
 
 export function answerCourseResourceQuestion(question: string, groups: readonly CourseResourceGroup[], stableLinks: boolean, previousId?: string, previousQuestion = '', previousResourceId?: string): CampusAnswer | undefined {
   const query = normalizeResourceQuestion(question)
-  if (discussionGuide && /课表|课程详情/.test(query) && /没找到|没有|缺少/.test(query)
-    && /教材|资料|资源|讲义|课件/.test(query) && /问问?同[学班]|讨论/.test(query)) {
+  if (discussionGuide && /课表|课程详情/.test(query) && /没找到|没有|缺少|没(?:资料|资源|课件|教材|讲义)/.test(query)
+    && /教材|资料|资源|讲义|课件/.test(query) && /问问?(?:上过(?:这门?课)?的?)?同[学班]|讨论/.test(query)) {
     return productAnswer(discussionGuide)
   }
   if (/图书馆|食堂|饭堂|驿站|公交|报名|准考证|有课(?!件|程)|第几节|几点上|上课地点|换教室|调课|停课|换个问题|学习资源入口|课程讨论|常用工具/.test(query))
