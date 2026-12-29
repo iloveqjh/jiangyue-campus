@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
+import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -44,6 +44,8 @@ export function productTopicFor(question: string) {
   if (asksAboutReceivedPrivateReply(question) && !asksForOthersPrivateMessages(question))
     return guide.topics.find(topic => topic.id === messageTopic)
   const topic = findProductGuideTopic(question, guide)
+  if (topic?.id === communityTopic && otherTaskApplication(question))
+    return
   // A topic-only reply cannot carry the member or publishing destination.
   if (topic?.id === availabilityTopic || topic?.id === communityTopic) {
     const local = productNavigation(question.normalize('NFKC').replace(/\s+/g, ''))
@@ -72,7 +74,7 @@ export function unrelatedToLocalGuide(q: string) {
     || (/投票/.test(q) && /选举|竞选|班委|评选|选秀|微信群|腾讯文档/.test(q))
     || (/答复码|邀请码/.test(q) && /选课|注册|招新|教务|选举|腾讯会议/.test(q))
     || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
-    || /(?:课程|[调停选补]课)通知/.test(q)
+    || /(?:课程|[调停选补]课)通知/.test(q) || otherTaskApplication(q)
     || /(?:微信|公众号)[首主]页/.test(q) || (/失物|[找领]回/.test(q) && /银行|挂失|补办/.test(q) && !/帖|发布/.test(q))
     || /招领处|失物处/.test(q)
     || (/微信|微博|抖音|公众号|小红书/.test(q) && /星标|点.{0,3}星|收藏的帖/.test(q))

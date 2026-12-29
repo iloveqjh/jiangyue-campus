@@ -183,6 +183,22 @@ test('代改失物帖只说明发帖人权限，不引导操作他人原帖', as
   assert.doesNotMatch(answer('我室友的饭卡找回了，怎么撤销挂失？', now).text, /发帖人/)
 })
 
+test('申请互助任务先讲怎么提交和双方确认，保留撤回及被邀请后的不同操作', () => {
+  for (const question of ['我在校园墙看到一个互助任务，在哪申请？', '在互助任务里点完提交申请就算我接到了吗？', '我提交了任务申请，算接单了吗', '校园任务帖从哪儿报名']) {
+    const response = answer(question, now)
+    assert.equal(response.product?.route, '/pages/campus', question)
+    assert.match(response.text, /任务帖.*我想接.*提交申请.*邀请接下.*确认接下.*才进入进行中/, question)
+    assert.doesNotMatch(response.text, /失物|招领|线索/, question)
+  }
+  const q = '我提交了任务申请，算接单了吗'
+  const context = followUpContext(q, answer(q, now))
+  assert.match(answer('还在等选人，怎么退出申请？', now, context).text, /撤回申请/)
+  assert.match(answer('刚收到邀请，不想接了', now, context).text, /现在接不了/)
+  for (const unrelated of ['学习通的课程任务在哪里申请', '学习通上的课程任务，提交申请就算接下了吗', '社团任务在哪报名', '申请奖学金任务完成就可以接单吗']) {
+    assert.doesNotMatch(answer(unrelated, now).text, /邀请接下|我想接/, unrelated)
+  }
+})
+
 test('查看旧回执或撤下墙上评价，不让学生重新提交', () => {
   const share = answer('我自己的店铺评价只想从校园墙撤下，门店那边还想留着，选哪个', now)
   assert.match(share.text, /评价开放时.*我的评价.*查看门店.*取消墙上分享.*门店讨论保留.*撤回评价.*门店和校园墙/)

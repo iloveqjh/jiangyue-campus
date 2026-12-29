@@ -317,7 +317,13 @@ function assistantGuide(q: string) {
     return article('nearby-places')
 }
 
+export function otherTaskApplication(q: string) {
+  return /任务/.test(q) && /申请|报名|接单|接下/.test(q)
+    && (external.test(q) || /课程任务|课后作业|调查问卷|奖学金|助学金|比赛|社团|班委/.test(q))
+}
+
 const taskInstructions = {
+  apply: ['我想接', '确认接下'],
   owner: ['邀请接下'],
   contact: ['主动分享'],
   finish: ['核对并确认完成', '担保'],
@@ -383,6 +389,10 @@ export function taskStep(q: string, continuing = false) {
     return 'finish'
   if (/我.{0,5}发[的了布起]|楼主/.test(q) && /申请|报名|来接/.test(q) && /[挑选]|怎么定|邀请|下一步|让.{0,6}接/.test(q))
     return 'owner'
+  if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && !otherTaskApplication(q)
+    && /[按点选][啥什哪]|[在从去]哪[里儿]?(?:报|申请)|申请.{0,8}(?:算|能|可以).{0,6}(?:接[到下单]|开始)/.test(q)) {
+    return 'apply'
+  }
 }
 
 export function taskGuide(step: keyof typeof taskInstructions) {
@@ -459,8 +469,6 @@ function communityGuide(q: string) {
   const task = taskStep(q)
   if (task)
     return taskGuide(task)
-  if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && /[按点选][啥什哪]|[在从去]哪[里儿]?报|申请(?:也?提?交)?[完后了].{0,8}(?:算|能|可以).{0,6}接[到下]/.test(q) && !/比赛|班委|社团|奖学金/.test(q))
-    return article('community-help', '我想接', '确认接下')
   if (/帖|留言|校园墙/.test(q) && /认领|失物|捡到|留言/.test(q) && /只想?.{0,5}[问回给].{0,5}(?:一[个人位]|这位|那位)/.test(q)
     && !/微信|群聊|私信|代发|帮我发/.test(q)) {
     return article('private-reply', '打开原帖', '待选同学', '本机试用')
