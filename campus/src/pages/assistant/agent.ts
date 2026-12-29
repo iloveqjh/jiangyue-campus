@@ -7,6 +7,7 @@ import { asksForOthersCourses, credentialQuestion, keepsAccountOrInboxLocal, req
 import { spokenScoreAudience } from '../../../cloudfunctions/communityApi/lib/spoken-score.mjs'
 import { createCampusSearch } from '../../utils/search'
 import { affairTimeStatus } from '../../utils/student-affairs'
+import { examAudience } from './academic-guidance'
 import { asksNewTransit, ownLesson, peerLesson } from './answers'
 import { numberedLines } from './boarding'
 import { asksLiveArrival } from './evidence'
@@ -27,12 +28,19 @@ interface ProductReply {
 
 export type AgentReply = MaterialReply | ProductReply
 
-export function localOnlyQuestion(question: string): boolean {
+export function privateCampusQuestion(question: string): boolean {
   if (campusBoundaryReply(question))
     return true
   const q = question.normalize('NFKC').replace(/[\s-]/g, '')
   return /成绩|分数|绩点|课表|排课|学籍|学号|考试安排|考场|座位号|准考证|身份证|手机|电话|联系|微信|邮箱|住址|1[3-9]\d{9}|\d{17}[\dx]|[\w.+]+@[\w.]+\.[a-z]{2,}/i.test(q)
-    || keepsAccountOrInboxLocal(question) || asksForOthersCourses(question) || peerLesson.test(q) || ownLesson.test(q) || !!nextLessonLookup(q) || !!spokenScoreAudience(q) || asksLiveArrival(q) || asksNewTransit(q) || numberedLines(q).length > 0 || !!credentialQuestion(q) || !!requestedAppDeliveryChannel(q)
+    || keepsAccountOrInboxLocal(question) || asksForOthersCourses(question) || peerLesson.test(q) || ownLesson.test(q) || !!nextLessonLookup(q) || !!spokenScoreAudience(q) || !!examAudience(q) || !!credentialQuestion(q) || !!requestedAppDeliveryChannel(q)
+}
+
+export function localOnlyQuestion(question: string): boolean {
+  if (privateCampusQuestion(question))
+    return true
+  const q = question.normalize('NFKC').replace(/[\s-]/g, '')
+  return asksLiveArrival(q) || asksNewTransit(q) || numberedLines(q).length > 0
 }
 
 export async function askCampusAgent(transport: CloudTransport, question: string, previous?: PreviousQuestion, hasSchoolSource = false): Promise<AgentReply | undefined> {

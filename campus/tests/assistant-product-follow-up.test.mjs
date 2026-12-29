@@ -466,3 +466,51 @@ test('产品追问不能沿用到新问题、隐私范围或已更新的手册',
   stale.productContext.revision--
   assert.match(answer('统计没更新怎么办？', now, stale).text, /手册已更新/)
 })
+
+test('课程预填遇到考试或上课地点提问时暂停，点继续才补原课程，不把考场夹进草稿', async (t) => {
+  const { page, calls, controls, routes, send, selectAgent } = setupStudentAssistant(t)
+  page.assistantVisible = true
+  const resume = async () => (await controls()).find(v => v.type === 'button' && v.children.trim?.() === '继续补填课程')
+  await selectAgent()
+  await send('把合成陶艺加进本机课表，周四第3到4节，周次待定')
+  assert.match(page.answer.text, /合成陶艺.*\n.*教学周/)
+  for (const question of ['我的英语考试地点改成合成楼A205', '英语期末我在哪间教室考', '我下节英语去哪个教室']) {
+    await send(question)
+    assert.equal(calls.length, 1, question)
+    assert.match(page.answer.text, /考场|下一节课/, question)
+    assert.ok(await resume())
+  }
+  page.input = '第2到3周，教室合成楼B302'
+  await (await resume()).props.onClick()
+  assert.equal(calls.length, 1)
+  assert.equal(page.input, '第2到3周，教室合成楼B302')
+  assert.match(page.answer.text, /合成陶艺.*\n.*教学周/)
+  await send(page.input)
+  assert.equal(calls.length, 2)
+  assert.equal(calls.at(-1).action, 'planCampusTask')
+  assert.equal(calls.at(-1).input.question, '第2到3周，教室合成楼B302')
+  assert.equal(calls.at(-1).input.previous.draft.name, '合成陶艺')
+  assert.doesNotMatch(JSON.stringify(calls), /考试|英语|A205/)
+  assert.match(page.answer.text, /已准备课程/)
+  assert.deepEqual(routes, [])
+  await send('我的英语考试地点改成合成楼A205')
+  assert.ok(await resume())
+  page.account.generation++
+  assert.equal(await resume(), undefined)
+  assert.equal(calls.length, 2)
+})
+
+test('明确将课程加入我的课表仍可预填，随后单独补课室，不自动保存', async (t) => {
+  const { page, calls, send, selectAgent, routes } = setupStudentAssistant(t)
+  page.assistantVisible = true
+  await selectAgent()
+  await send('把合成陶艺加到我的课表，周四第3到4节')
+  assert.equal(calls.length, 1)
+  assert.match(page.answer.text, /教学周/)
+  await send('第2到3周')
+  await send('教室改到合成楼B302')
+  assert.deepEqual(calls.map(call => call.action), ['planCampusTask', 'planCampusTask', 'planCampusTask'])
+  assert.deepEqual(calls.at(-1).input.previous.draft.weeks, [2, 3])
+  assert.equal(calls.at(-1).input.question, '教室改到合成楼B302')
+  assert.deepEqual(routes, [])
+})

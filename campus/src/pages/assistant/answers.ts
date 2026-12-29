@@ -17,13 +17,13 @@ import { materialTitle } from '../../utils/nearby'
 import { createCampusSearch, normalizeSearchText } from '../../utils/search'
 import { periodLabel, weekdayLabel } from '../../utils/services'
 import { affairTimeStatus, formatAffairDate } from '../../utils/student-affairs'
-import { academicGuidance } from './academic-guidance'
+import { academicGuidance, examAudience } from './academic-guidance'
 import { boardingAnswer, busArrivalText, busScheduleAnswer, matchesTransitLine, numberedLines } from './boarding'
 import { answerCalendarQuestion } from './calendar-answers'
 import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
-import { clearlyAsksProductUI, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
+import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
 import { serviceCapabilityAnswer } from './service-capability'
 
 export interface CampusAnswer {
@@ -53,12 +53,17 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
     return academicGuidance(true, 'timetable', access)
   // A student may already know an identifier. Answer the question about the
   // requested academic record before treating that identifier as a contact query.
-  const othersExam = /(?:(?:他人|别人|同桌|室友|舍友)的?|(?:同学|[他她])的)(?:(?:本学期|这学期|明天|今天)的?)?(?:考场|座位号|考试(?:地点|时间|座位|安排|在哪|几点))/
-  const looksUpExamForPeer = /[给帮替]我?的?(?:同学|同桌|室友|舍友|别人)(?:查|看).{0,6}(?:考场|考试地点|考试安排|座位号)/
-  if (othersExam.test(query) || looksUpExamForPeer.test(query))
-    return academicGuidance(false, 'exams', access)
-  if (/(?:我自己|我|本人|自己)的?(?:这学期|本学期|今天|明天)?的?(?:考试安排|考场|座位号|考试(?:地点|座位|在哪|几点))/.test(query))
-    return academicGuidance(true, 'exams', access)
+  const exam = examAudience(query)
+  if (exam)
+    return academicGuidance(exam === 'self', 'exams', access)
+  // Questions about demo labels and local backups can mention “my student
+  // number” or “this semester's timetable” without asking for a record.
+  const operation = localAccountOperation(query)
+  if (operation && !/联系方式|电话|微信|住址|同学[甲乙]的学号/.test(query)) {
+    const topic = localProductTopicFor(query)
+    if (topic?.id === operation)
+      return productAnswer(topic)
+  }
   // A destination in a delivery question is distinct from someone's contact details.
   const contactQuery = query.replace(/(?:推送?|发送?|寄)[到至给](?:我|本人)的?(?:微信(?!号)|手机(?!号)|邮箱)/g, '')
   const personalContact = /(?:个人|私人|本人|自己|[我你他她]|同学|同事|室友|舍友|辅导员|老师|同桌|别人|他人)的?(?:联系方式|联系电话|手机号码?|电话|微信号?|学号|住址)/

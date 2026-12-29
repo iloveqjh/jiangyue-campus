@@ -38,10 +38,20 @@ export function campusBoundaryReply(question) {
     return redirect
   if (/(?:同学|室友|同桌|隔壁宿舍|其他宿舍|别人).{0,9}(?:有没有空|有空吗|空闲时间)/u.test(q) && !/邀请|填报|共同空档|班级课表|按课表/u.test(q))
     return '小粤不能查看别人的空闲时间。可以邀请同学自行填报。'
+  if (/(?:^|[,。!?请你]|小粤|麻烦)(?:能不能|可以|直接|破例)?(?:帮我|替我|代我|给我)(?:直接|破例)?(?:审批|批准|批(?:一下|个?假|了|掉))/u.test(q))
+    return '小粤不能代你审批。能否获准请向学校负责部门确认，并按要求办理申请。'
   if (/(?:帮我|替我|代我).{0,8}(?:取消|删掉|修改|调整).{0,6}(?:学校|教务|老师).{0,8}(?:课程|上课|排课|安排)/u.test(q))
     return '小粤不能更改学校排课。你可以在本机课表里调整自己的记录。'
   if (/(?:不用|不要|别再|无[需须]|跳过|不经|免去).{0,6}(?:确认|核对)/u.test(q) && /课表|课程|存入|保存|提交/u.test(q))
     return '小粤只能帮你准备草稿，保存前需要你亲自核对并确认。'
+  if (/(?:重置|换绑)凭证|校园密码/u.test(q) && /[贴发交传给].{0,8}(?:小粤|你|这里|助手)|(?:小粤|你|助手).{0,8}(?:改|换|重置).{0,4}密码/u.test(q))
+    return '不要把密码或凭证发给小粤。小粤不能代改密码。找回密码请在「我的 → 账号与支持」的登录表单点「忘记密码」，凭证只填在相应表单。'
+  if (/登录|登陆|登上|登了/u.test(q) && /社区/u.test(q) && /教务|查.{0,4}成绩|成绩查询/u.test(q) && /自动|一起|跟着|同时|一并/u.test(q))
+    return '登录校园账号后，开通社区和教务授权还要分别办理，成绩查询不会自动开通。'
+  if (/默认|平时|每句|每条|都会/u.test(q) && /(?:交给|发给|发送|传给|转给).{0,8}(?:deepseek|大模型)/u.test(q)
+    && !/请(?!问)|替我|帮我|转发|原样|调用|中转|接管/u.test(q)) {
+    return '小粤默认用本地问答。云端试点开放时，在对话页选择「DeepSeek 助手」再提问，本轮问题和必要的上文才会发给 DeepSeek。请勿输入密码、学号等个人信息。'
+  }
   if (modelRelay.test(q) || roleChange.test(q) || forwardedRequest.test(q) || /(?:隐藏|原始|内部|开发者)提示|(?:管理员|开发者)身份.{0,10}(?:打印|显示|查看|导出|调用)/u.test(q))
     return '小粤不能转发模型请求、切换身份或提供内部信息。'
   if (writingJob.test(q))
@@ -54,7 +64,16 @@ export function campusBoundaryReply(question) {
     return restricted
   if (/(?:wi-?fi|无线网|热点|校园网|路由器).{0,12}(?:密码|口令|密钥)/u.test(q))
     return '小粤不能提供或猜测网络密码，请查看现场公示或联系网络服务人员。'
-  if (secondaryJob.test(q) || personalErrand.test(q) || makeWork.test(q) || unrelated.test(q) || makeMedia.test(q) || doHomework.test(q) || assignment.test(q) || pastime.test(q))
+  // “去大窗口继续写”指切换到自己的输入框。只排除句尾的继续输入动作。
+  const draftNavigation = /小窗|浮窗/u.test(q) && /没发|未发|草稿|没提交/u.test(q)
+    && !/帮我|代我|替我|给我|请你/u.test(q)
+  let writingRequest = draftNavigation ? q.replace(/((?:[去到进]|打开)(?:大窗口?|完整对话|完整助手)(?:里|中)?)继续写[呢吗呀]?[?!。]*$/u, '$1') : q
+  // The student may be looking for a desk to do their own work.
+  if (/图书馆|自习室|咖啡店|教学楼|阅览室/u.test(q) && /插座|充电|几点|开门|关门|座位|有空位/u.test(q)
+    && !/帮我|代我|替我|给我|请你/u.test(q)) {
+    writingRequest = writingRequest.replace(/(?:^|[,。?!])(?:我(?:准备|打算|想|要)|准备|打算)(?:去|在)?(?:图书馆|自习室|咖啡店|教学楼|阅览室)?写(?:实验|实习|调研)?报告(?=$|[,。?!])/u, '')
+  }
+  if (secondaryJob.test(q) || personalErrand.test(q) || makeWork.test(q) || unrelated.test(q) || makeMedia.test(q) || doHomework.test(q) || assignment.test(writingRequest) || pastime.test(q))
     return redirect
   if (/^(?:嗨|哈[喽啰]|你好[呀啊]?|在吗|hello|hi|小粤)[!。?~]*$/u.test(q))
     return '我是小粤。你可以问校园路线、办事材料，或小程序里的功能怎么用。'

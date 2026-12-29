@@ -66,10 +66,14 @@ export function unrelatedToLocalGuide(q: string) {
 // classes is a separate question, even when it mentions the same time.
 export function nextLessonLookup(q: string) {
   const request = /下(?:[一1]?[节堂]课?|次上课)(?:[的是要该去到在]|教室|时间|上课地点|上课|上){0,4}(?:哪(?:[里儿间个门]|一间|一门)?|几点|几时|什么时候|什么课|什么地方)(?:[上看课]|上课|教室|开始|查看)?[呢呀啊嘛?。！!]*$/u
-  const match = request.exec(q.normalize('NFKC').replace(/\s+/g, ''))
+  const text = q.normalize('NFKC').replace(/\s+/g, '')
+  // A subject can sit between “下节” and the room question. Require a
+  // classroom or an explicit lesson verb so errands and edits stay separate.
+  const room = /(?:[下这上][一1]?|第[一二三四五六七八九十\d]{1,2})[节堂](?![^,。!?]*(?:考试|补考|安排|自习|改到|调到))[^,。!?]{0,12}?(?:哪[一个间]{0,2}教室(?:上课?)?|哪[儿里]?上课?|教室在哪[儿里]?)[呢呀啊嘛?。!]*$/u
+  const match = request.exec(text) ?? room.exec(text)
   if (!match)
     return
-  const subject = match.input.slice(0, match.index)
+  const subject = match.input.slice(0, match.index).replace(/^(?:[室舍]友|同学|朋友)说/, '')
   if (/同桌|同学|室友|舍友|他人|别人|朋友|[他她]/.test(subject))
     return 'other'
   if (/教务|学校|校方|排课/.test(subject))
@@ -145,8 +149,10 @@ function studentAction(q: string) {
 }
 
 function localWorkflow(q: string) {
-  if (nextLessonLookup(q) === 'local')
-    return { id: 'timetable', body: '首页「下一节课」或「下次上课」可看日期、时间和教室。打开课表，选教学周和日期，点课程核对。没建表先选专业或创建空课表。' }
+  if (nextLessonLookup(q) === 'local') {
+    const next = /下(?:[一1]?[节堂]|次上课)/.test(q) ? '首页「下一节课」或「下次上课」可看日期、时间和教室。' : ''
+    return { id: 'timetable', body: `${next}打开课表，选教学周和日期，点课程核对教室。临时调课请核对老师的最新通知。` }
+  }
   // The assistant, a community post and a support request each have their own draft.
   const action = studentAction(q)
   if (action)

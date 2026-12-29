@@ -25,7 +25,7 @@ import { affairFieldFollowUp } from './answers'
 import CampusNoticePanel from './CampusNoticePanel.vue'
 import { readingRequest, readWithModel } from './cloud-reading'
 import { followUpContext, recheckAssistantSource, shortSourceTitle, useAssistantConversation } from './conversation'
-import { clearlyAsksProductUI, productFollowUpKind, productTopicFor } from './product-guide'
+import { clearlyAsksProductUI, nextLessonLookup, productFollowUpKind, productTopicFor } from './product-guide'
 import { assistantTaskText, missingCourseFields, requestAssistantTask, resolveAssistantTaskChoice } from './task-tools'
 import { beginAssistantTask, cancelAssistantTask, takeAssistantTaskReceipt } from './tool-state'
 
@@ -81,6 +81,7 @@ const agentPending = ref(false)
 const agentNote = ref('')
 const taskPlan = ref<AssistantTaskPlan>()
 const taskReceipt = ref<AssistantTaskReceipt>()
+const pausedCourse = ref<Extract<AssistantTaskPlan, { mode: 'course' }>>()
 const taskPending = ref(false)
 const taskError = ref('')
 const taskFallback = ref<AssistantTaskPlan['mode']>()
@@ -94,7 +95,8 @@ const answer = computed<CampusAnswer>(() => conversation.current?.taskText
   : agentAnswer.value ?? localAnswer.value)
 const currentPageGuide = computed(() => !agentPending.value && answer.value.product?.route === '/pages/assistant/index')
 const continuingGuide = computed(() => !!previousQuestion.value?.productContext && !!productFollowUpKind(submitted.value, previousQuestion.value.productContext))
-const queryingGuide = computed(() => Boolean(localAnswer.value.product) && (continuingGuide.value || !!productTopicFor(submitted.value) || (materials.loaded && !materials.error)))
+const lessonLookup = computed(() => nextLessonLookup(submitted.value))
+const queryingGuide = computed(() => Boolean(localAnswer.value.product) && (continuingGuide.value || !!lessonLookup.value || !!productTopicFor(submitted.value) || (materials.loaded && !materials.error)))
 const localSourceAnswer = computed(() => localAnswer.value.sources.some(source => source.type === 'course-resource' || source.type === 'calendar-event'))
 const independentAnswer = computed(() => !!conversation.current?.taskText || !!localAnswer.value.boundary || !!localAnswer.value.academicKind || localSourceAnswer.value || continuingGuide.value || queryingGuide.value || !!agentAnswer.value?.product
   || (useAgent.value && clearlyAsksProductUI(submitted.value) && (agentPending.value || (agentAnswer.value && !agentAnswer.value.sources.length))))
@@ -221,6 +223,7 @@ function resetTask() {
   taskHandoff = undefined
   leftForTask = false
   taskPlan.value = undefined
+  pausedCourse.value = undefined
   taskReceipt.value = undefined
   taskError.value = ''
   taskFallback.value = undefined
@@ -230,7 +233,7 @@ watch(() => account.generation, () => {
   useAgent.value = false
   occurrenceNavigationPending = false
   noticeInput.value = undefined
-  if (!taskPlan.value && !taskPending.value && !taskChoice.value)
+  if (!taskPlan.value && !pausedCourse.value && !taskPending.value && !taskChoice.value)
     return
   clearReading()
   resetTask()
@@ -300,8 +303,9 @@ async function ask(question: string, continueConversation = true) {
   }
   noticeInput.value = undefined
   const priorTask = continueConversation && taskReceipt.value?.mode !== 'course' ? taskPlan.value : undefined
+  const unfinished = priorTask?.mode === 'course' ? priorTask : pausedCourse.value
   const priorChoice = taskChoice.value
-  const cancel = (priorTask || priorChoice) && cancelTaskRequest(q)
+  const cancel = (priorTask || priorChoice || unfinished) && cancelTaskRequest(q)
   const choosingTask = agentEnabled && useAgent.value && continueConversation && priorChoice
     ? resolveAssistantTaskChoice(priorChoice, q)
     : undefined
@@ -321,7 +325,18 @@ async function ask(question: string, continueConversation = true) {
     if (localAnswer.value.boundary)
       return
     if (cancel) {
-      taskError.value = priorTask?.mode === 'course' ? '已取消这次加课，课程没有保存。' : '已取消这次操作。'
+      taskError.value = unfinished ? '已取消这次加课，课程没有保存。' : '已取消这次操作。'
+      return
+    }
+    // A room mentioned in an exam question is not a course draft update.
+    // Keep the draft separate until the student explicitly resumes it.
+    // “加到我的课表” can name the destination of a permitted course entry.
+    const kind = localAnswer.value.academicKind
+    const addOwnCourse = taskScope?.mode === 'course' && kind === 'timetable' && localAnswer.value.openAcademic
+    if ((kind && !addOwnCourse) || lessonLookup.value) {
+      pausedCourse.value = unfinished
+      if (useAgent.value)
+        agentNote.value = '此问题仅在本机处理。'
       return
     }
     if (choosingTask?.mode === 'clarify' || taskScope?.mode === 'clarify') {
@@ -365,11 +380,6 @@ async function ask(question: string, continueConversation = true) {
         if (taskError.value)
           taskFallback.value = taskMode
       }
-      return
-    }
-    if (localAnswer.value.academicKind) {
-      if (useAgent.value)
-        agentNote.value = '此问题使用本机学业服务状态。'
       return
     }
     if (continuingGuide.value) {
@@ -533,6 +543,18 @@ function openProduct(link: ProductLink) {
 function openAcademic() {
   navigate(answer.value.academicDestination?.route || '/pages/academic/index')
 }
+function resumeCourse() {
+  const plan = pausedCourse.value
+  if (!plan || opening.value)
+    return
+  pausedCourse.value = undefined
+  const draft = input.value
+  const turn = conversation.start('继续补填课程', undefined, 'full', visibleSources.value)
+  input.value = draft
+  taskPlan.value = plan
+  conversation.rememberTask(turn, assistantTaskText(plan))
+  answerTurn.value = turn
+}
 function openTask() {
   const plan = taskPlan.value
   if (!plan || taskReceipt.value || opening.value || taskNeedsFields.value || taskError.value)
@@ -653,6 +675,9 @@ function openTaskFallback() {
               </view>
               <button v-if="answer.openAcademic" class="appearance" @click="openAcademic">
                 {{ answer.academicDestination?.label || '查看学业服务状态' }}
+              </button>
+              <button v-if="pausedCourse" class="appearance" :disabled="opening" @click="resumeCourse">
+                继续补填课程
               </button>
               <template v-if="modelRequest">
                 <button v-if="!modelText" class="appearance" :disabled="reading" @click="requestReading">
