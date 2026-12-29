@@ -496,6 +496,15 @@ export function postRecovery(q: string) {
   return /回收站/.test(q) && /帖/.test(q) && /恢复|还原|[救找取]回|捞回/.test(q)
 }
 
+export function appFeedback(q: string) {
+  if (/意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住|闪退|一直闪|闪屏).{0,16}(?:截图|反馈)/.test(q))
+    return true
+  // A faulty viewer is different from incorrect information in a picture.
+  return /图片|照片|[大原配看]图|[点打]开图/.test(q) && /白屏|黑屏|一片空白|闪退|加载失败|加载不出|打不开/.test(q)
+    && /反馈|反映|报故障|故障.{0,8}报|报[给障错]|(?:怎么|哪里|哪儿|[去往在从]哪)报/.test(q)
+    && !external.test(q) && !/微信|相册|投影/.test(q)
+}
+
 function communityGuide(q: string) {
   const lost = lostPostGuide(q)
   if (lost)
@@ -597,8 +606,10 @@ function communityGuide(q: string) {
     return article('my-messages', '已有的未读', '消息仍留')
   if (/站内|我的消息|互动提醒/.test(q) && /通知|提醒|消息|推送/.test(q) && /微信/.test(q) && /一定|保证|肯定|代表|等于|送达|[会能](?:弹|通知|提醒)|微信.{0,5}没/.test(q) && !/设置|订阅|开通|帮我/.test(q))
     return article('my-messages', '站内通知')
-  if (/资料|条目|校园服务/.test(q) && /维护[者人]|维护的人|整理[者资的人]|反馈|反映|纠错|报[过了]?错|改错/.test(q)
-    && !/意见反馈|申请资料|我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
+  const hours = /(?:新的?)?(?:营业|开放|办公|服务|开门|关门)时[间段]/.exec(q)?.[0] ?? ''
+  const reportHours = hours && /(?:告诉|告知|转告|报给)(?!我)|反馈|反映|纠错|报个?错/.test(q)
+  if ((reportHours || /资料|条目|校园服务/.test(q)) && /维护[者人]|维护的人|整理[者资的人]|(?:管理?|负责)资料的人|资料管理员|反馈|反映|纠错|报[个过了]?错|改错/.test(q)
+    && !appFeedback(q) && !/投稿|申请资料|我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
     if (/等待维护者处理|回[复执音]|回[了的]?(?:啥|什么)|进度|结果|是否收到|[已刚]提交/.test(q)) {
       if (otherPerson.test(q) || /[他她](?:提[交过]|报过)/.test(q))
         return article('material-feedback', '仅提交者与维护者')
@@ -607,7 +618,8 @@ function communityGuide(q: string) {
         return { ...status, body: `${status.body}手册没有承诺回复时限。` }
       return status
     }
-    if (!/有变|变了|过期|不准|不对|对不上|不一样|不一致|有出入|写[错旧]|有[误错]/.test(q))
+    const changedHours = reportHours && (hours.startsWith('新') || /更新|变更|调整|[换改][了成动]/.test(q))
+    if (!changedHours && !/有变|变了|过期|不准|不对|对不上|不一样|不一致|有出入|写[错旧]|有[误错]/.test(q))
       return
     // A correction needs an item id. The feedback page alone only lists receipts.
     const services = /公交|站牌|校园服务|校内设施/.test(q)

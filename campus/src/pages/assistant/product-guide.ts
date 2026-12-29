@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, postRecovery, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskContactQuestion, taskGuide, taskStep, weekHint } from './product-navigation'
+import { appFeedback, asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, postRecovery, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskContactQuestion, taskGuide, taskStep, weekHint } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -16,10 +16,10 @@ const occurrenceTopic = 'timetable-occurrence'
 const feedbackTopic = 'product-feedback'
 const correctionTopic = 'material-feedback'
 const proposalTopic = 'material-proposal'
+const outsideFeedback = /(?:同学|同桌|[室舍]友|他人|别人|[他她])(?:提交|发过)?的(?:意见)?反馈|[向给](?:店主|店家|商家).{0,5}(?:反馈|反映)|(?:反馈|反映)给(?:店主|店家|商家)/
 const outsideProposal = /杂志|报社|公众号|校外|网站|网页|代投|[替帮代](?:别人|他人|同学)|帮我查|(?:同学|[室舍]友|别人|他人|[他她])的?(?:投稿|待审稿|退回稿)/
 const affairTopic = 'student-affairs'
 const localOnly = new Set([feedbackTopic, privateTopic, proposalTopic, 'shop-reviews'])
-const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住|闪退|一直闪|闪屏).{0,16}(?:截图|反馈)/
 const mixed = /顺便|另外(?![一两三四五六七八九十\d]+[条项件])|同时(?!段)|还想问|再帮我/
 
 type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
@@ -55,7 +55,9 @@ export function productTopicFor(question: string) {
   }
   // New local workflows must not become model permissions, even if a student
   // types the whole article title or the old matcher sees a material correction.
-  if (topic && !localOnly.has(topic.id) && !(topic.id === correctionTopic && appFeedback.test(question)))
+  if (topic?.id === correctionTopic && (appFeedback(question) || outsideFeedback.test(question)))
+    return
+  if (topic && !localOnly.has(topic.id))
     return topic
 }
 
@@ -84,7 +86,7 @@ export function unrelatedToLocalGuide(q: string) {
     || /(?:[室舍]友|同学|朋友|别人|他人|[他她])的收藏/.test(q)
     || (/资料|材料/.test(q) && /身份证|个人信息|论文|作业|申请资料/.test(q) && /反馈|纠错|报错|有[错误]/.test(q))
     || (/申请材料/.test(q) && !/事务|通知|页面|清单/.test(q) && /提交|收到|交给|交到/.test(q))
-    || mixed.test(appFeedback.test(q) ? q.replace(/^另外,?/, '') : q) || (/投稿/.test(q) && outsideProposal.test(q))
+    || outsideFeedback.test(q) || mixed.test(appFeedback(q) ? q.replace(/^另外,?/, '') : q) || (/投稿/.test(q) && outsideProposal.test(q))
     || /(?:微信|微博|抖音).{0,6}(?:意见反馈|私密回复|投稿)|(?:朋友|室友|同学|他人|别人).{0,6}收藏的帖|材料.{0,9}(?:盖|通过审核)|(?:查一下|删除).*意见反馈/.test(q)
     || (!postRecovery(q) && /(?:帖子?|回复|评论)(?!通知).{0,8}删除|已删[除了]?的?帖/.test(q))
     || /(?:他人|别人|同学|[室舍]友|同桌|朋友|[他她])的(?:寻物|招领|失物帖)|(?:作业|道题|习题|课后题)的?答案/.test(q)
@@ -142,7 +144,7 @@ function studentAction(q: string) {
     return account
   if (keepsAccountOrInboxLocal(q) || /代[办交签发]|替我|学校规定|导出|批量|他人的|别人的|[室舍]友的|同桌的/.test(q))
     return
-  if (appFeedback.test(q))
+  if (appFeedback(q))
     return feedbackTopic
   if (/投稿/.test(q) && !/查.*通过/.test(q) && /想|如何|怎么|提交|草稿|退回|打回|待审|撤回|第一步|备注|选哪类|类型/.test(q))
     return proposalTopic
@@ -510,7 +512,8 @@ const articleSteps = {
   retryPhotos: [proposalTopic, [/照片|图片|附图|张.{0,5}[照图]|相片/, /带[回过]|跟[来过]|重新选/], '照片需重新选择'],
   note: [proposalTopic, [/备注/, /[看读]|可见|公开/], '仅审核'],
   review: [proposalTopic, /提交.{0,10}(?:目录|收录|公开)/, '待审核'],
-  localContact: [feedbackTopic, /仅(?:保存在|存)本机|保存到本机/, '维护者收不到'],
+  localContact: [feedbackTopic, /[仅只]保?存[在到]?本机|保存到本机/, '维护者收不到'],
+  feedbackProgress: [feedbackTopic, [/共享收件箱|提交|再交|重新?交/, /进度|结果|回复|回执/, /哪|怎么|如何|查看/], '我的反馈'],
   retractFeedback: [feedbackTopic, [/提交(?:之后|[完后了])/, /整[单条].{0,4}撤|撤回整[单条]/], '没有整单撤回'],
   pictures: [feedbackTopic, /几张截?图|截图.*(?:几张|多少张)/, '三张'],
   remove: [feedbackTopic, /^(?:对了,?)?(?:[那这]?个|截图|反馈)?怎么撤[销回掉]?$/, '移除'],
@@ -532,6 +535,7 @@ const differentSubject = new Map([
   [occurrenceTopic, /日程|活动|预约|考试|报名|事项|开会/],
   ['learning-resources', /私密|私信|纠错|投稿|任务|申请/],
   [privateTopic, /私密对话|投稿|评价|纠错|反馈|任务|资料|收藏|举报人|举报者|头像|昵称|课程|日程|课表|成绩/],
+  [feedbackTopic, /投稿|纠错|资料|发帖|校园墙|私密回复|申请|订单|报名|任务|评价|学习通|网站|网页|[帮替代]我|(?:同学|[室舍]友|别人|他人|[他她])的/],
   [proposalTopic, /任务|申请|请假|报名|评价|发帖|校园墙|回复|课表|日程|纠错|反馈|[替帮代]我|(?:同学|[室舍]友|别人|他人|[他她])的/],
   ['timetable', /成绩|考试|报名|教务|申请|[室舍]友的|同学的|哪门课|上什么课|几节课|学号/],
   ['timetable-semester', /成绩|考试|报名|教务|申请|草稿|资料|日程|消息|照片|反馈|文件|联系人|设备|同学|[室舍]友/],
@@ -556,7 +560,7 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     return
   if (context && differentSubject.get(context.topicId)?.test(q))
     return
-  if (context?.topicId === proposalTopic && outsideProposal.test(q))
+  if ((context?.topicId === proposalTopic && outsideProposal.test(q)) || (context?.topicId === feedbackTopic && outsideFeedback.test(q)))
     return
   const task = context?.topicId === communityTopic && taskStep(q, true, context.taskThread === 'invited' || context.lastFollowUp === 'accept')
   if (task)
@@ -668,6 +672,8 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
       return `投稿开放时，打开「我的 → 我的投稿」。${text}撤回后这条投稿会结束审核。`
     if (kind === 'returnedProposal')
       return `投稿开放时，打开「我的 → 我的投稿」。${text}`
+    if (kind === 'feedbackProgress')
+      return text.replace('后核对再点「提交反馈」', '并确认「提交反馈」成功后')
     return text
   }
   if (kind === 'customWeeks')

@@ -146,6 +146,42 @@ test('资料反馈未送达、等待回复和查看普通互动使用各自入�
   ])
 })
 
+test('想告知维护者时间调整时先选原资料，改口报看图故障则走意见反馈', async () => {
+  await dialogue([
+    ['窗口贴出新的办公时间，怎么告诉管资料的人？', 'material-feedback', /查校园.*资料详情.*私密提交给维护者.*未接通时不能送达/, '/pages/assistant/query'],
+    ['时间是对的，是照片点开就白屏，去哪报故障？', 'product-feedback', /意见反馈.*写反馈.*使用故障.*截图/],
+    ['按键上是保存到本机，对方能看见吗？', 'product-feedback', /维护者收不到/],
+    ['等共享收件箱恢复我再交，去哪看处理结果？', 'product-feedback', /共享收件箱.*提交反馈.*我的反馈/],
+    ['之前提交的资料纠错在哪里看回复？', 'material-feedback', /我的资料纠错.*已记录处理结果/],
+  ])
+  assert.equal(answer('图片上的营业时间不对，怎么纠错？', now).product?.topicId, 'material-feedback')
+  assert.equal(answer('介绍没错，点开图一片空白，去哪报？', now).product?.topicId, 'product-feedback')
+  assert.equal(answer('店铺营业时间改了，想投稿更新资料从哪里发？', now).product?.topicId, 'material-proposal')
+  for (const q of ['资料维护者贴出的新营业时间，能告诉我几点开门吗？', '营业时间有调整，我想告诉室友', '报到的照片打不开了，在哪里重新提交？', '学习通里的照片一直白屏，怎么报故障？'])
+    assert.equal(answer(q, now).product, undefined, q)
+})
+
+test('意见反馈查进度只继承本单，其他业务在本机保存或提交时不串单', async () => {
+  const question = '小程序使用故障从哪儿报？'
+  const previous = followUpContext(question, answer(question, now))
+  const progress = '共享收件箱接通以后再提交，我自己在哪查进度？'
+  const result = answer(progress, now, previous)
+  assert.equal(result.product?.route, '/pages/feedback/index')
+  assert.match(result.text, /提交反馈.*我的反馈/)
+  assert.doesNotMatch(result.text, /已(经)?提交|已送达|自动提交|我的资料纠错/)
+  assert.equal(await askCampusAgent(() => assert.fail('反馈进度应由本机手册指引'), progress, previous), undefined)
+  const sent = answer('刚才提交成功了，去哪里看回复？', now, previous)
+  assert.match(sent.text, /我的反馈/)
+  assert.doesNotMatch(sent.text, /再点|重新提交/)
+  assert.match(answer('显示只存本机，能等到维护者回复吗？', now, previous).text, /维护者收不到/)
+  for (const q of ['校园墙发帖保存到本机，其他人能看到吗？', '我提交的投稿在哪查进度？', '奖学金申请提交后去哪看结果？', '学习通上传提交的图片，哪里看处理结果？', '提交的校园资料更新在哪看进度？'])
+    assert.notEqual(answer(q, now, previous).product?.topicId, 'product-feedback', q)
+  for (const q of ['我能查室友提交的反馈进度吗？', '昨天营业时间调整怎么向店家反馈？']) {
+    assert.equal(answer(q, now, previous).product, undefined, q)
+    assert.equal(await askCampusAgent(() => assert.fail(q), q, previous), undefined)
+  }
+})
+
 test('推荐公开课后区分草稿、审核备注、待审撤回和退回重投', async () => {
   await dialogue([
     ['有个公开网课想推荐给同学，投稿选哪类？', 'material-proposal', /投稿开放时.*我的投稿.*新投稿.*学习资源/],
