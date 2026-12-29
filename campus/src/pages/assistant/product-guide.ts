@@ -19,7 +19,7 @@ const proposalTopic = 'material-proposal'
 const outsideProposal = /杂志|报社|公众号|校外|网站|网页|代投|[替帮代](?:别人|他人|同学)|帮我查|(?:同学|[室舍]友|别人|他人|[他她])的?(?:投稿|待审稿|退回稿)/
 const affairTopic = 'student-affairs'
 const localOnly = new Set([feedbackTopic, privateTopic, proposalTopic, 'shop-reviews'])
-const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住|闪退).{0,16}(?:截图|反馈)/
+const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住|闪退|一直闪|闪屏).{0,16}(?:截图|反馈)/
 const mixed = /顺便|另外(?![一两三四五六七八九十\d]+[条项件])|同时(?!段)|还想问|再帮我/
 
 type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
@@ -469,7 +469,7 @@ const articleSteps = {
   collect: [availabilityTopic, /(?:统计|汇总).{0,3}没(?:变|更新)/, '收取答复', '时段汇总'],
   audience: [correctionTopic, /^(?:我[交提].{0,6}|(?:共享)?收件箱.{0,6}接通[了后]?,?)?(?:这条)?(?:会给)?(?:普通同学|其他人|别人|(?:别的|其他)(?:学生|同学)).{0,4}看[到见]?(?:这条)?$/, '仅提交者'],
   pending: [correctionTopic, /等待维护者处理/, '还没回复'],
-  disconnected: [correctionTopic, [/^(?:反馈|页面|系统|收件箱|[这那][边里]|还是|明明|显示|提示|写着|说是?|[它还,]){0,5}[未没]有?接通/, /[收看]到|看见|送达|发出/], '未接通'],
+  disconnected: [correctionTopic, [/^(?:反馈|页面|系统|收件箱|[这那][边里]|还是|明明|显示|提示|写着|说是?|[它还,]){0,5}[未没]有?(?:接通|连接共享资料)/, /[收看]到|看见|送达|发出/], '未接通'],
   read: [messageTopic, /进.{0,6}未读.{0,5}(?:没了|消失)/, '标记为已读'],
   unfollow: [affairTopic, /(?:不想|取消|不再)关注(?:这条)?了?$/, '移出近期'],
   follow: [affairTopic, [/截止|按钮|没找到|^(?:怎么|为什么)?不显示/, /加[入到]?近期/], '加入近期'],
@@ -496,6 +496,7 @@ const articleSteps = {
   returnedProposal: [proposalTopic, [/退回/, /重投|再投|修改|原因|[看哪]|照片|附图/], '修改后重投'],
   note: [proposalTopic, [/备注/, /[看读]|可见|公开/], '仅审核'],
   review: [proposalTopic, /提交.{0,10}(?:目录|收录|公开)/, '待审核'],
+  localContact: [feedbackTopic, /仅(?:保存在|存)本机|保存到本机/, '维护者收不到'],
   retractFeedback: [feedbackTopic, [/提交(?:之后|[完后了])/, /整[单条].{0,4}撤|撤回整[单条]/], '没有整单撤回'],
   pictures: [feedbackTopic, /几张截?图|截图.*(?:几张|多少张)/, '三张'],
   remove: [feedbackTopic, /^(?:对了,?)?(?:[那这]?个|截图|反馈)?怎么撤[销回掉]?$/, '移除'],
@@ -539,8 +540,11 @@ export function productFollowUpKind(question: string, context?: ProductContext):
   const task = context?.topicId === communityTopic && taskStep(q, true)
   if (task)
     return task
-  if (/电话|微信号/.test(q))
+  if (/电话|微信号/.test(q)) {
+    if (context?.topicId === feedbackTopic && /[填留].{0,4}电话/.test(q) && articleSteps.localContact[1].test(q) && !/查|帮我|他人|别人|[他她]的|\d{5}/.test(q))
+      return 'localContact'
     return
+  }
   for (const step in articleSteps) {
     if (!articleStep(step) || articleSteps[step][0] !== context?.topicId)
       continue

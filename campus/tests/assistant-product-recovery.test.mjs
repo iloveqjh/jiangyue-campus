@@ -86,6 +86,18 @@ test('任务从申请到受邀再切回发布人，区分谁还需要确认', ()
   assert.doesNotMatch(ask('实习申请提交了算接到通知了吗')[0].text, /邀请接下/)
 })
 
+test('资料纠错和意见反馈分别核对送达，演示不要求留下真实电话', () => {
+  const [item, receipt, issue, contact] = ask('校园服务里有家店的时间写旧了，怎么只告诉维护的人，别发评论', '它写着未连接共享资料，对面会看见吗', '另一个问题，小程序页面一直闪，想加截图说一下，在哪报？', '这里写着仅保存在本机，需要留真实电话才能得到答复吗？')
+  assert.equal(item.product?.topicId, 'material-feedback')
+  assert.match(item.text, /资料详情.*私密提交给维护者/)
+  assert.match(receipt.text, /未接通.*不能送达/)
+  assert.equal(issue.product?.route, '/pages/feedback/index')
+  assert.match(issue.text, /使用故障.*截图/)
+  assert.match(contact.text, /维护者收不到.{0,20}请勿填写真实联系方式/)
+  assert.doesNotMatch(ask('我的意见反馈在哪里写', '帮我查维修店的电话')[1].text, /真实联系/)
+  assert.doesNotMatch(ask('我的校园服务申请资料填错电话了，怎样反馈')[0].text, /私密提交给维护者/)
+})
+
 test('问清理本机社区数据时给出删除范围和风险，卡片指向核对页面', () => {
   for (const question of ['我想清掉本机社区数据，会删掉个人课表吗？', '怎么清理这台手机上的社区数据？']) {
     const [result] = ask(question)
