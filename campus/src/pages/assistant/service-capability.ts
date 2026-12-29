@@ -191,7 +191,8 @@ const timedPair = /^([^,]{1,32}),(?:在?校内|学校)?([^和跟与,]{2,16})[和
 
 export function compareServiceHours(q: string, published: CampusMaterial[], reference: (row: CampusMaterial) => SearchResult | undefined): CampusAnswer | undefined {
   const timed = /[一二两三四五六七八九十\d]点|\d:\d{2}/.test(q) && timedPair.exec(q)
-  const pair = timed ? timed.slice(2) : /^(?:请问,?)?(?:(?:在学校|在校内)?我?想?先[去买喝]?)?([^和跟比与再,]+)(?:[和跟比与]|再[去买喝]?)([^,]+?),?(?:这?两[家处])?(?:早上|上午|晚上)?哪[个家](?:先(?:[开关]门?|闭馆|打烊)|[开关]门?得?[早晚])[呢呀啊?。!]*$/.exec(q)?.slice(1)
+  const orderQuery = q.replace(/^[^,馆店堂站部假周]{1,38},(?=[^,]+[和跟与])/, '')
+  const pair = timed ? timed.slice(2) : /^(?:请问,?)?(?:(?:在学校|在校内)?我?想?先[去买喝]?)?([^和跟比与再,]+)(?:[和跟比与]|再[去买喝]?)([^,]+?),?(?:这?两[家处])?(?:早上|上午|晚上)?哪[个家](?:先(?:[开关]门?|闭馆|打烊)|[开关]门?得?[早晚])[呢呀啊?。!]*$/.exec(orderQuery)?.slice(1)
   if (!pair)
     return
   const opening = /哪[个家]先?开/.test(q)

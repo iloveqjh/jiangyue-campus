@@ -362,10 +362,10 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
       : special && !schedule?.includes(special) ? `资料没有单列${special}时段，请核实。\n` : ''
     const conclusion = !transport && explainServiceHours(item.content, text)
     const condition = item.content.notes?.match(/[^。\n]*(?:浮动|暂停|临时|除外|休息|不开放|歇业)[^。\n]*。?/)?.[0]
-      || (/还有|晚到|来得及|没饭|吃上|买[得不]到吃的/.test(text) && item.content.notes?.match(/[^。\n]*(?:供应以现场|晚到)[^。\n]*。?/)?.[0])
+      || (/还有|晚到|来得及|没饭|吃上|打[到上]|买[得不]到吃的/.test(text) && item.content.notes?.match(/[^。\n]*(?:供应以现场|晚到)[^。\n]*。?/)?.[0])
     const note = condition || (clock || /现在|还[有开能]|[今明][晚天早]/.test(text) ? '登记时段仅供参考，以现场实际为准。' : '')
     const listed = listedServiceHours(schedule, text) || hours?.map(rule => `${weekdayLabel(rule.weekdays)}：${periodLabel(rule)}`).join('\n')
-    const stock = /买得到|买到|有货/.test(text) && item.content.category === 'living' && '库存未核实。'
+    const stock = (/买得到|买到|有货/.test(text) || (clock && text.includes('买'))) && item.content.category === 'living' && '库存未核实。'
     return missing + [conclusion, listed || '资料暂未给出开放时段。', note, stock].filter(Boolean).join('\n')
   }
   const sectionsRanked = rankSections(text, sections)
@@ -392,9 +392,17 @@ function examRegistrationDeadline(q: string) {
 }
 
 function requestedBrand(item: CampusMaterial | undefined, q: string) {
-  const brand = item?.kind === 'service' && /^(?:学校)?(.{2,4}?)(?:校园)?(?:快递驿站|小卖部)$/.exec(item.content.name)?.[1]
-  if (brand && q.includes(brand) && !/取件|快递|驿站|小卖部|[买卖](?:零食|东西|日用品)/.test(q))
+  if (item?.kind !== 'service')
+    return
+  const brand = /^(?:学校)?(.{2,4}?)(?:校园)?(?:快递驿站|小卖部)$/.exec(item.content.name)?.[1]
+  if (!brand || !q.includes(brand) || /快递|驿站|小卖部/.test(q))
+    return
+  const pickup = /[领拿取]件|包裹/.test(q)
+  const shopping = /买|卖(?:东西|零食|日用品)/.test(q)
+  if (pickup === shopping || /不[是去想买取]/.test(q))
     return brand
+  if (item.content.name.endsWith(pickup ? '驿站' : '小卖部'))
+    return item.content.name
 }
 
 function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly CourseResourceGroup[], stableResourceLinks: boolean, resourcesUnavailable: boolean) {

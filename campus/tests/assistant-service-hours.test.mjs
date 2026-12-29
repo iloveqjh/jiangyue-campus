@@ -188,3 +188,54 @@ test('同一时间对照平时和节假日，分别说明两类登记时段，�
   assert.match(revised.text, /工作日.*20:00.*时段已结束/)
   assert.match(revised.text, /节假日.*20:00.*在登记时段内/)
 })
+
+test('同一简称用取件或购买意图定位，双方都提到、同名多店时仍澄清', () => {
+  const station = sample('jd-express', { ...pickup.content, name: '青竹校园快递驿站', aliases: ['驿站'] })
+  const kiosk = sample('jd-shop', { ...shop.content, name: '学校青竹小卖部', aliases: ['小卖部'] })
+  const other = { ...pickup, id: 'other', content: { ...pickup.content, name: '新叶快递驿站' } }
+  const read = createCampusTurnAnswerer([station, kiosk, other])
+  dialogue([
+    ['下午两点十分到青竹，取件来得及吗？', station, /14:10.*14:50.*40分钟/],
+    ['晚上十点去青竹买毛巾，会扑空吗？', kiosk, /22:00.*浮动[\s\S]*库存/],
+  ], read)
+  for (const question of ['青竹晚上几点关？', '去青竹买水再取件，几点关门？', '不是去青竹买水，几点关门？'])
+    assert.deepEqual(ids(read(question, now)).sort(), [station.id, kiosk.id].sort(), question)
+  const duplicate = { ...kiosk, id: 'other-kiosk' }
+  const uncertain = createCampusTurnAnswerer([kiosk, duplicate, station])('今晚十点到青竹买矿泉水，关门了吗？', now)
+  assert.deepEqual(ids(uncertain).sort(), [duplicate.id, kiosk.id].sort())
+  assert.doesNotMatch(uncertain.text, /浮动|时段内/)
+})
+
+test('先提到表上时刻再说何时到达，只在两段含义明确时推算', () => {
+  const cafe = sample('campus-coffee', { openingText: '营业时间 07:10–19:15' })
+  const read = createCampusTurnAnswerer([cafe, meal, study])
+  dialogue([
+    ['我看写着早上七点十分营业的咖啡店，晚上七点半过去还开吗？', cafe, /19:30.*已结束/],
+    ['食堂早餐是七点就收了吗，我早上七点三刻才到。', meal, /07:45.*通常时段内/],
+    ['晚上七点才回校，还能打到晚饭吗？去食堂。', meal, /19:00.*已过[\s\S]*晚到仍可能/],
+    ['今晚打算在图书馆待到九点一刻，可以吧', study, /21:15.*登记时段内/],
+  ], read)
+  for (const question of ['图书馆从七点半到八点半开吗', '图书馆八点或者九点过去能进吗', '咖啡店早上七点开门，还是八点开门？', '图书馆八点开门，到晚上八点都开放吗', '图书馆早八点开门，晚上十点关门吗'])
+    assert.doesNotMatch(read(question, now).text, /还没到|时段内|已结束/, question)
+})
+
+test('指明平常工作日才按该类判断，普通周末、临时调休和未说明的日期不能代入', () => {
+  for (const q of ['奶茶平常星期四晚上八点一刻去买还开吗？', '奶茶周一晚上八点一刻，按正常上课的周一算还开吗？']) {
+    const result = ask(q, now)
+    assert.match(result.text, /工作日.*20:15.*登记时段内/, q)
+    assert.doesNotMatch(result.text, /节假日/)
+  }
+  for (const q of ['奶茶普通星期天晚上八点一刻开吗？', '奶茶周三晚上八点一刻开吗？', '奶茶调休的周三晚上八点一刻开吗？'])
+    assert.doesNotMatch(ask(q, now).text, /20:15.*时段内/, q)
+})
+
+test('说明出发时间后再问两处谁先开门，按两处资料比较，不承诺有座', () => {
+  const cafe = sample('campus-coffee', { openingText: '营业时间 08:35–19:15' })
+  const read = createCampusTurnAnswerer([cafe, study])
+  const q = '我想早八点去看会书，咖啡店跟图书馆哪家先开？'
+  const result = read(q, now)
+  assert.deepEqual(ids(result), [cafe.id, study.id])
+  assert.match(result.text, /08:35[\s\S]*08:15[\s\S]*学校图书馆先开门/)
+  assert.doesNotMatch(result.text, /有座|可以自习/)
+  assert.doesNotMatch(read('暑假早上八点，咖啡店和图书馆哪家先开？', now).text, /先开门/)
+})

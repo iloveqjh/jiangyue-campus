@@ -80,7 +80,10 @@ const clockPattern = /(?<![\d:])(\d{1,2}):(\d{2})(?!\d)|([\d零〇一二两三�
 
 function arrival(question: string, meal?: string) {
   // 周二十点 means Tuesday at ten. Do not consume the weekday as a tens digit.
-  const q = question.replace(/(?:周|星期|礼拜)[一二三四五六日天]/g, ',')
+  const text = question.replace(/(?:周|星期|礼拜)[一二三四五六日天]/g, ',')
+  // A quoted opening or closing time isn't a second arrival. Leave ranges and alternatives intact.
+  const quoted = /^[^,#]*#就?(?:营业|开门|关门|收)[^,#]*,(?!还是|或)[^,#]*#(?:才?[到散去]|过去|还有?开|能[进吃去]|来得及|赶得上|下课)[^#]*$/.test(text.replace(clockPattern, '#'))
+  const q = quoted ? text.slice(text.indexOf(',') + 1) : text
   const clocks = [...q.matchAll(clockPattern)]
   const clock = clocks[0]
   if (!clock || (clocks.length > 1 && !(clocks.length === 2 && /从[^，,。]{1,16}到.{1,30}等/.test(q))))
@@ -145,7 +148,8 @@ export function mealFollowup(q: string, prior = '') {
 
 function requestedDays(q: string) {
   const holiday = /节假日|法定假/.test(q)
-  const workday = /工作日|上课(?:日|那天)/.test(q) || (holiday && /平时|平日|平常/.test(q))
+  const usual = !/假|调休/.test(q) && /(?:普通|平常|正常|平时)(?:上课)?的?(?:周|星期|礼拜)[一二三四五]/.test(q)
+  const workday = usual || /工作日|上课(?:日|那天)/.test(q) || (holiday && /平时|平日|平常/.test(q))
   return { holiday, workday }
 }
 

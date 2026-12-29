@@ -48,6 +48,8 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
     return true
   if (/站(?:点|牌)?全名.{0,4}[搜查填]啥|车头.{0,6}写啥|(?:直达|直接到).{1,18}[吗么]$|车程[吗么]$/.test(plain))
     return true
+  if (/[馆店堂站]|[早午晚][餐饭]/.test(plain) && /[一二两三四五六七八九十\d]点|\d:\d{2}/.test(plain) && /(?:收[餐摊]?|关门)了?吗|可以吧$/.test(plain))
+    return true
   if (asksTransitQuestion(plain) || questionWords.test(plain) || alternatives.test(plain) || questionEnding.test(plain) || request.test(plain) || asksServiceCapability(query, !!previous))
     return true
   if (/(?:节假日|工作日|周末).{0,12}(?:时间|收工|打烊|营业|开放)[吗么呢]$|(?:[食饭]堂|[早午晚]饭).{0,16}(?:[没有]饭|吃[不得]上)[了吗么呢]*$/.test(plain))
