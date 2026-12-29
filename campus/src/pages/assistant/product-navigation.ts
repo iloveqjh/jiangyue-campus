@@ -44,7 +44,7 @@ export function groupHint(body: string) {
 }
 
 function setupGuide(q: string) {
-  if (!/组|同步|[单双]周|手[动工填]/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
+  if (!/组|同步|[单双]周|手[动工填]|社区|重叠|叠[在一]|压住|备份/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
     return
   const local = (title: string, ...markers: string[]) => {
     const topic = article('timetable', ...markers)
@@ -57,10 +57,24 @@ function setupGuide(q: string) {
   }
   if (otherPerson.test(q))
     return
+  if (/备份/.test(q) && /课程?表/.test(q) && /换.{0,4}手机|新手机|另[一台]+设备/.test(q)) {
+    const topic = local('本机课表 · 换设备', '手填课和备份')
+    return topic && { ...topic, body: `${topic.body}换设备后不会随微信登录自动同步。` }
+  }
+  if (/社区/.test(q) && /课程?表/.test(q) && /创建|建[一个张]?空|弄个?空|从零|[加填]课/.test(q) && !/教务|导入|共享|给我查/.test(q))
+    return local('本机课表 · 新建课程', '无需开通社区', '先创建空课表', '添加个人课程')
+  if (/重叠|叠[在一]|压住/.test(q) && /门课|课程|课表|节课/.test(q) && /[看找查]|教室|详情/.test(q) && !/教务|考试|空教室/.test(q)) {
+    const topic = local('本机课表 · 查看重叠课程')
+    return topic && { ...topic, body: '在本机课表点标有「重叠」的色块，再从课程列表选要看的那一门，进详情看教室和节次。查看不会改动课程。' }
+  }
   if (/待同步|没有?同步|尚未同步/.test(q) && /手填|自己填|[旧老]表|本机课表|旧课表/.test(q) && navigation.test(q))
     return local('查看本机旧课表', '手填课', '待同步时')
   if (requestRecord.test(q) || /作业|报名|选课|小组|比赛|共同空档|查询|查我/.test(q))
     return
+  if (/组/.test(q) && /课表|本机/.test(q) && /换|改选|改分组|重选/.test(q) && !/教务|[替帮代]我/.test(q)) {
+    const topic = local('本机课表 · 改选分组', '点组名', '班级通知')
+    return topic && { ...topic, body: `在本机课表点「课表设置 → 专业与分组」。${topic.body}` }
+  }
   if (/专业|课程?表/.test(q) && /组/.test(q) && /对比|对照|比较|区别|预览|分不清|差异/.test(q))
     return local('本机课表 · 分组预览', '我的课表', '点组名', '班级通知')
   if (/[单双]周|手[动工填]/.test(q) && /课/.test(q) && /添加|新增|[手自].{0,5}[加填录]|[加填录]一?门/.test(q) && (navigation.test(q) || /填什么/.test(q)))
@@ -107,8 +121,12 @@ function scheduleGuide(q: string) {
     return article('calendar', '无需开通社区', '查校园')
   if (/课表|排课/.test(q) && /专业/.test(q) && /没[有我]|找不到|没找到|不在|未收录/.test(q) && /自己|手[动填]|从[零头]|空课表/.test(q))
     return article('timetable', '我的课表', '先创建空课表', '添加个人课程')
-  if (/课表/.test(q) && /[停调改]过|[调改]错|[调停].{0,4}一[次回]|点成停课|停课了/.test(q) && /还原|恢复|撤销|改回|弄回/.test(q))
+  if ((/课表/.test(q) || /我.{0,6}点.{0,3}停课/.test(q)) && /[停调改]过|[调改]错|[调停].{0,4}一[次回]|点.{0,3}停课|停课了/.test(q) && /还原|恢复|撤销|改回|弄回/.test(q))
     return article('timetable-occurrence', '回原周', '只影响本机')
+  if (/专业|模板/.test(q) && /调课|课程|课表|学期/.test(q) && /留[个一份]*底|备份|存档/.test(q) && /保留|备份|恢复|改选|换/.test(q) && !/作业|文件|云端|导出/.test(q))
+    return article('timetable-semester', '本学期备份', '更新当前备份')
+  if (/本机课表|本地课表/.test(q) && /换教室|改[到为]|调课/.test(q) && /[那这]次|第.{1,2}次|一[节次回]|两次/.test(q) && !/每周都|所有|全部/.test(q))
+    return article('timetable-occurrence', '我的课表', '只改这一次', '只影响本机')
   const switchBack = /[切换翻]回|回到|在哪[里儿]?切/.test(q) && !/日程|手机|界面|导[入出]|帮我/.test(q)
     && (earlierTimetable.test(q) || /上个?学期|前一个学期|[旧老原]学期|原[来先]的|旧课表/.test(q))
     && /课程?表|学期管理|新学期|排课|空表/.test(q)

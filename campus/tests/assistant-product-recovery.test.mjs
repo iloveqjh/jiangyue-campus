@@ -174,6 +174,51 @@ test('单次改期沿用刚说清的时刻，先算时间再让本人核对保�
     assert.doesNotMatch(ask(q, next)[1].text, /18:00/, next)
 })
 
+test('换专业分组能回到本人旧表，原调整保留，预览不等于已经使用', () => {
+  const [pick, compare, cancel, retain] = ask('我想换本机课表的专业跟分组，该从哪儿点？', '有两个组，能先看看不同的课吗？', '先不选了，预览页怎么退出去，别改我原来那份', '等下周改选，我自己加的课会丢吗')
+  assert.equal(pick.product?.route, '/pages/timetable/index?source=legacy')
+  assert.match(pick.text, /课表设置.*专业与分组/)
+  assert.match(compare.text, /组名.*预览.*返回对照.*不保存/)
+  assert.match(cancel.text, /返回对照.*返回我的课表/)
+  assert.match(retain.text, /保留.*个人课.*调整/)
+  for (const q of ['开通社区之前能建空课表加选修课么', '我可以不进社区，在本机从零填课表吗']) {
+    const [empty] = ask(q)
+    assert.match(empty.text, /无需开通社区.*先创建空课表.*添加个人课程.*保存课程/, q)
+  }
+  for (const q of ['帮我直接换专业，教务系统会跟着换吗', '查下同学是哪个分组的', '报名新生比赛想换分组，在哪里换', '别人课表的教学分组和我的不同，怎么改他的'])
+    assert.doesNotMatch(ask(q)[0].text, /专业与分组.*返回对照/, q)
+})
+
+test('切换模板前留底和换手机的边界明确，重叠课程只需看详情', () => {
+  const [save] = ask('准备换专业模板，学期里临时调课的记录想先留个底以后再恢复，去哪弄？')
+  assert.match(save.text, /本学期备份.*保存一份备份.*单次调整.*恢复我的备份/)
+  const [device] = ask('换到新手机，同一个微信登上来能找回备份的课表吗')
+  assert.match(device.text, /备份.*本机.*不会.*同步/)
+  for (const q of ['周三课表有两门重叠，怎么查被压住那节课的教室？', '同一天的两门课叠一块了，想先看看下面那门的教室，时间不改']) {
+    const [overlap] = ask(q)
+    assert.equal(overlap.product?.route, '/pages/timetable/index?source=legacy')
+    assert.match(overlap.text, /重叠.*课程.*详情.*教室/)
+    assert.doesNotMatch(overlap.text, /确认调课|编辑课程/)
+  }
+  assert.doesNotMatch(ask('同学的两门课冲突了，帮忙看看他这节课在哪个教室')[0].text, /重叠.*详情/)
+})
+
+test('选定具体课次后，换成停一次、检查下周和撤销分别回答', () => {
+  const [move, stop, future, undo] = ask('我这门课一周两次，只有周五那次要换教室，本机课表怎么弄？', '先别换教室！临时通知这次不上了呢', '那我停了下周还会有吗？', '又说照常，我已经点了停课，去哪里撤销？')
+  assert.match(move.text, /原日期.*课次.*只改这一次.*确认调课/)
+  assert.match(stop.text, /原日期.*停这一次.*确认停课/)
+  assert.match(future.text, /只影响本机这次课.*下周/)
+  assert.match(undo.text, /原周.*查看变更.*撤销本次调整.*确认撤销/)
+  assert.doesNotMatch(undo.text, /食堂|删除课程/)
+  assert.match(ask('我自己点了停课，没看到那格，在哪撤销？')[0].text, /查看变更.*撤销本次调整/)
+  assert.match(ask('本机课表怎么给一次课换教室？', '停了下礼拜还会有吗')[1].text, /下周仍按/)
+  assert.doesNotMatch(ask('学校上周停课了，通知怎么撤销？')[0].text, /撤销本次调整/)
+  for (const q of ['活动报名这次不去了呢', '约的自习这次不去了', '同班同学的课会停吗', '学校下周真的停课吗']) {
+    const [, next] = ask('本机课表里怎么给一次课换教室？', q)
+    assert.doesNotMatch(next.text, /停这一次.*确认停课/, q)
+  }
+})
+
 test('想看之前的学期就切已有课表，先核对当前学期再备份', () => {
   for (const q of ['以前那学期的课表还能切回来看不，在哪切？', '课表想换回前一个学期，怎么选？', '我想翻回之前那个学期的课表，在哪切', '本机课表怎么切回原学期？']) {
     const [old] = ask(q)

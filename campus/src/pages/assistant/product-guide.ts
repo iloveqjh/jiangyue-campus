@@ -435,9 +435,14 @@ const articleSteps = {
   resetLayout: ['home-layout', [/还原|恢复/, /排列|布局|排序|原样/, /保存|生效|确定|首页|最初|默认/], '恢复默认布局'],
   deviceLayout: ['home-layout', [/(?:另|其他|别的|换).{0,4}(?:设备|手机|平板)|另一台|用平板/, /排列|布局|排序|排好|位置|摆好|保存好/, /同步|自动|会|跟着/], '保存首页'],
   resume: ['assistant-motion', /(?:再|重新|继续|恢复|换回).{0,5}(?:动起来|动效|动画)(?:该?怎么办|怎么[开调弄]|行不行)?$/, '在右上角', '同一个开关'],
+  compareGroups: ['timetable', [/分组|[两几]个?组/, /不一样|不同|对[照比]|区[分别]|差[别异]|预览/], '点组名', '班级通知'],
+  leavePreview: ['timetable', [/预览|分组/, /返回|不[选换改]|退出|回去|取消/], '点组名'],
+  keepChanges: ['timetable', [/个人课|自己[添手加填]|原[有来].{0,5}调整/, /改选|[换改].{0,5}组|清空|保留|丢/], '点组名'],
   parity: ['timetable', [/[单双]周/, /(?:怎么|如何|咋)[选填设]|(?:在哪[儿里]?|哪儿|哪里)[点选填设]|[点选]哪[个里儿]/], '添加个人课程'],
   termFields: ['timetable-semester', [/开课日期|开课那天|教学周数|开课周一/, /填|选|输入|设置/], '开课周一'],
   termHome: ['timetable-semester', /^(?:这样|[切换]回去|[切换]完|设为当前)?首页(?:的?课程?)?也?会?(?:跟着|自动|一起)?(?:变[化动]?|切换|改变)了?$/, '首页跟着切换'],
+  nextWeek: [occurrenceTopic, [/停了|停课|改完|调完/, /下(?:周|个?(?:星期|礼拜))|后[面续]/, /还|影响|会|正常/], '只影响本机'],
+  skipOnce: [occurrenceTopic, /这一?[次节堂].{0,4}(?:不上|停[了课])|这次.{0,3}取消/, '我的课表', '停这一次', '只影响本机'],
   oneLesson: [occurrenceTopic, [/只[换调改]|临时换/, /[这下本]周/, /[一这那][回次节堂]/], '我的课表', '只改这一次'],
   scope: [occurrenceTopic, /^(?:这样|改完|我?点了?确认,?)?会?把?(?:学校|教务|同班|其他同学|班里其他人|别人).{0,8}[改变][动了]?$/, '只影响本机'],
   retainSemester: ['timetable-semester', [/(?:原来|上个?学期|之前|旧)/, /清掉|清空/], '旧学期课程和调整会保留', '切回时'],
@@ -548,7 +553,7 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     return 'markAllRead'
   if (context?.topicId === 'calendar' && asksWhereToSeeSelectedDay(q))
     return 'selectedDate'
-  if (context?.topicId === occurrenceTopic && asksToUndoChange(q))
+  if (context?.topicId === occurrenceTopic && (asksToUndoChange(q) || (/停课|停了|调课/.test(q) && /撤销|还原|改回/.test(q))))
     return 'undo'
   if (context?.topicId === 'timetable-semester' && asksAboutPreviousSemester(q))
     return 'personal'
@@ -583,7 +588,13 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
     const text = guideExcerpt(topic.body, ...markers)
     if (!text)
       return
-    if (kind === 'parity')
+    if (kind === 'nextWeek')
+      return `${text}下周仍按原来的教学周安排。`
+    if (kind === 'leavePreview')
+      return `${text}改选时也可点「返回我的课表」退出，不要点「使用」。`
+    if (kind === 'keepChanges')
+      return '在本机课表里正常改选分组会保留个人课和原有调整。'
+    if (kind === 'parity' || kind === 'compareGroups')
       return { text, route: guide.topics.find(item => item.id === occurrenceTopic)?.route }
     if (kind === 'discussionScope') {
       const route = guide.topics.find(item => item.id === communityTopic)?.route
