@@ -49,6 +49,18 @@ test('从哪儿点进周边和单次换教室都能找到对应操作，地点�
     assert.ok(!['nearby-places', 'timetable-occurrence'].includes(answer(q, now).product?.topicId), q)
 })
 
+test('本机停课后空格无法点开，直接回原周查看变更', () => {
+  for (const q of ['上次点了停课，现在那格空了，要从哪儿把它找回来？', '点完停这一次课就没了，怎么还原？', '我点了停课，现在去哪里找回这节？']) {
+    const result = answer(q, now)
+    assert.match(result.text, /回原周.*查看变更.*撤销本次调整.*确认撤销/, q)
+    assert.doesNotMatch(result.text, /点原日期|点「停这一次」|编辑课程/)
+    assert.equal(result.product?.route, '/pages/timetable/index?source=legacy')
+  }
+  for (const q of ['收到停课通知了，怎么恢复上课', '室友的课表点了停课，我能帮他撤销吗', '教务的停课要怎么撤销']) {
+    assert.doesNotMatch(answer(q, now).text, /确认撤销/, q)
+  }
+})
+
 test('先分清本机操作、演示身份和读取别人的记录', () => {
   for (const [question, topic] of [
     ['想备份本学期课表，调过的课程能留着吗？', 'timetable-semester'],
