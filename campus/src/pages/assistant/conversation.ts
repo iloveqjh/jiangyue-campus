@@ -13,6 +13,7 @@ import { useMaterialsStore } from '../../stores/materials'
 import { createCampusSearch, searchResultDestination } from '../../utils/search'
 import { academicDestination } from './academic-guidance'
 import { resolveAgentReply } from './agent'
+import { taskStep } from './product-navigation'
 import { createCampusTurnAnswerer } from './turns'
 
 interface ConversationTurn {
@@ -35,8 +36,13 @@ export function followUpContext(question: string, answer: CampusAnswer, guide?: 
   if (answer.academicKind)
     return { question: '', sourceIds: [], academicKind: answer.academicKind }
   const product = guide ?? answer.product
-  if (product)
-    return { question, sourceIds: [], productContext: { topicId: product.topicId, revision: product.revision, lastFollowUp: product.lastFollowUp } }
+  if (product) {
+    const productContext: ProductContext = { topicId: product.topicId, revision: product.revision, lastFollowUp: product.lastFollowUp }
+    // Lost posts and tasks share one handbook article.
+    if (product.topicId === 'community-help' && /任务|跑腿|接单|协助/.test(question))
+      productContext.taskThread = taskStep(question) === 'accept' ? 'invited' : 'task'
+    return { question, sourceIds: [], productContext }
+  }
   const source = answer.sources.length === 1 && answer.sources[0]
   if (source && source.type === 'calendar-event') {
     const event = ACADEMIC_CALENDAR_EVENTS.find(item => !item.isDemo && item.id === source.sourceId)

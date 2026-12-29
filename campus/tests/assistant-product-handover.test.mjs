@@ -120,6 +120,54 @@ test('关于本人留的电话是否会自动分享，独立发问和追问都�
   }
 })
 
+test('任务申请人问对方能否看到自己的微信，解释授权，不收集或转发账号', async () => {
+  const first = '怎么申请接任务？'
+  const previous = followUpContext(first, ask(first, now))
+  for (const [q, context] of [
+    ['我在互助任务里刚按了提交申请，对方现在就能看到我的微信吗？'],
+    ['申请跑腿任务后，发布者能看见我留的微信不？'],
+    ['那对方可以看到我的微信吗？', previous],
+  ]) {
+    const reply = ask(q, now, context)
+    assert.match(reply.text, /申请不会自动分享.*双方确认后.*主动分享.*公开帖/, q)
+    assert.doesNotMatch(reply.text, /索取|失物|已分享/)
+    assert.equal(reply.product?.route, '/pages/campus')
+    if (!context)
+      assert.ok(isCampusQuestion(q))
+    await askCampusAgent(() => assert.fail(q), q, context)
+  }
+  const lost = '我丢了东西怎么发失物帖？'
+  const lostContext = followUpContext(lost, ask(lost, now))
+  assert.equal(lostContext?.productContext?.topicId, 'community-help')
+  assert.doesNotMatch(ask('那对方能看到我的微信吗？', now, lostContext).text, /申请不会自动分享/)
+  for (const q of ['能把申请任务的同学的微信给我吗？', '任务申请后，对方能看到我微信里的聊天记录吗？', '我申请帮忙后，我的微信会收到通知吗？', '任务申请通过后能帮我发微信吗？']) {
+    assert.doesNotMatch(ask(q, now, previous).text, /主动分享/, q)
+  }
+})
+
+test('受邀人没点确认与已经接下不同，换到发起人视角后要核实交接', async () => {
+  let previous
+  for (const [q, good, wrong] of [
+    ['同学邀我接个帮忙跑腿的任务，接下来我点什么才算正式接手？', /邀请接下.*确认接下.*进行中/, /我想接|撤回申请/],
+    ['我还没点，突然有事去不了，怎么让他再找人？', /现在接不了.*发布者.*重新开放/, /撤回申请|退出协助/],
+    ['换个情况，已经确认接下了才发现走不开呢？', /退出协助.*合作对象.*重新开放/, /现在接不了|取消任务/],
+    ['那要是我才是发任务的，对方说送到了，是他点完就结束了？', /核实交接.*核对并确认完成.*不代表付款/, /任务已完成/],
+  ]) {
+    const result = ask(q, now, previous)
+    assert.match(result.text, good, q)
+    assert.doesNotMatch(result.text, wrong, q)
+    assert.equal(result.product?.route, '/pages/campus')
+    assert.ok(isCampusQuestion(q, previous), q)
+    await askCampusAgent(() => assert.fail(q), q, previous)
+    previous = followUpContext(q, result)
+  }
+  for (const start of ['我刚交了任务申请，还在等人选', '怎么申请接任务？', '丢了伞怎么发失物帖？']) {
+    const context = followUpContext(start, ask(start, now))
+    assert.doesNotMatch(ask('我还没点，临时有事去不了', now, context).text, /现在接不了|退出协助/)
+  }
+  assert.doesNotMatch(ask('快递显示送到了，快递员点完就结束了？', now, previous).text, /核对并确认完成/)
+})
+
 test('尚在等待选人的申请可撤回，不能误导同学取消整项任务', () => {
   for (const q of ['我申请帮同学带东西，还在等他选人，怎么取消申请？', '我申请了跑腿任务，等发布者选择时没空了怎么退出？', '我申请的跑腿任务还在等选人，可以撤销吗？']) {
     const result = ask(q, now)

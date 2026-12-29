@@ -345,6 +345,7 @@ export function otherTaskApplication(q: string) {
 const taskInstructions = {
   apply: ['我想接', '确认接下'],
   claim: ['我想接', '确认接下'],
+  accept: ['邀请接下'],
   owner: ['邀请接下'],
   contact: ['主动分享'],
   newPartner: ['后续合作需要'],
@@ -364,8 +365,8 @@ export function isTaskStep(step: string): step is keyof typeof taskInstructions 
 
 // The applicant, the invited student and the active helper have different buttons.
 // No personal task record is read here. Ask which stage is visible when unclear.
-function helperExit(q: string) {
-  if (!/撤|退出|取消申请|拒绝|没空|[接去来]不了|不想接|无法继续/.test(q)
+function helperExit(q: string, invitedBefore: boolean) {
+  if (!/撤|退出|取消申请|拒绝|没空|[接去来]不了|走不开|不想接|无法继续/.test(q)
     || /联系方式|酬谢|付款|撤销.{0,4}通知/.test(q)) {
     return
   }
@@ -379,7 +380,7 @@ function helperExit(q: string) {
   const accepted = /进行中|报[了过]?(?:任务)?完成|等.{0,5}确认完成|请对方确认|[已刚]经?.{0,4}接[下了]|确认接下|接下[了以之]|接了.{0,5}任务|做到一半/.test(q)
   if (accepted && !unconfirmed)
     return 'release'
-  if ((invited || unconfirmed) && !waiting)
+  if ((invited || unconfirmed || (invitedBefore && /[没未]有?[点按]/.test(q))) && !waiting)
     return 'decline'
   if (waiting || /申请/.test(q))
     return 'withdraw'
@@ -389,11 +390,18 @@ function helperExit(q: string) {
 
 // Sharing policy concerns the student's own details. A request for a number or
 // for someone to send it is a different action, even after a task question.
-export function taskStep(q: string, continuing = false) {
+// In a sharing question “我的微信” may mean the account. Keep chat,
+// notifications and requests for another person's account separate.
+export function taskContactQuestion(q: string) {
+  return q.replace(/(我(?:自己)?(?:[留填写][下过的好]?)?的?微信)(?=[了啊吗呢呀嘛不么吧?？。!！]*$)/, '$1号')
+}
+
+export function taskStep(q: string, continuing = false, invitedBefore = false) {
   if (!continuing && !/任务|跑腿|帮忙|退出协助|申请帮.{0,5}[带取搬送拿]/.test(q))
     return
   if (external.test(q) || /比赛|社团|班委|奖学金|助学|请假|审批|教务|管理器|选课|课后|作业|报名费|退款|扣款|扣.{0,5}钱|[替帮代]我|名单|[他她]的|对方的|代发|\d{5}/.test(q))
     return
+  q = taskContactQuestion(q)
   if (/联系方式|联系卡|电话|手机号|微信号/.test(q)) {
     if (!/查|读|给我|发我|转发|他人|别人|群聊/.test(q)) {
       if (/换(?:了|个)?人|换.{0,4}(?:协助|接手)|下一个(?:人|接)|新(?:接手|协助|搭档)/.test(q)
@@ -412,9 +420,11 @@ export function taskStep(q: string, continuing = false) {
   const compensation = /酬谢|报酬|代垫|垫[钱款付]/.test(q)
   if ((compensation && /完成|自动|结算|担保|平台|托管|转[给过]/.test(q)) || (/完成|确认/.test(q) && /钱|[付打]款|转账/.test(q)))
     return 'reward'
-  const leaving = helperExit(q)
+  const leaving = helperExit(q, invitedBefore)
   if (leaving)
     return leaving
+  if (/发任务|任务发布者|我发的任务/.test(q) && /对方|协助/.test(q) && /送到|交付|交接/.test(q) && /结束|完成|核对|确认/.test(q))
+    return 'finish'
   if (/(?:对方|[他她]|协助者|接单的).{0,6}(?:完成|做完)|报[了过]?完成/.test(q) && /确认|核对|点|做[啥什]|[还要]得/.test(q))
     return 'finish'
   if (/我.{0,5}发[的了布起]|楼主/.test(q) && /申请|报名|来接/.test(q) && /[挑选]|怎么定|邀请|下一步|让.{0,6}接/.test(q))
@@ -422,6 +432,10 @@ export function taskStep(q: string, continuing = false) {
   if (/任务/.test(q) && /我想接(?![着收听到通入待近触送])|提交申请/.test(q)
     && /锁|独占|归我|算我|抢[到下]|(?:别人|他人|其他同学)(?!的).{0,6}[接报申]/.test(q) && !otherTaskApplication(q)) {
     return 'claim'
+  }
+  if (/任务/.test(q) && /邀[请了]?我|收到邀请|选[中了]我|我被选中/.test(q)
+    && !/[没未]有?收到|没被选|还在等/.test(q) && /[点按选][哪什啥]|接手|接下|确认|算我/.test(q)) {
+    return 'accept'
   }
   if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && !otherTaskApplication(q)
     && /(?:怎么|如何)申请接|申请接任务.{0,6}(?:怎么|如何)|[按点选][啥什哪]|[在从去]哪[里儿]?(?:报|申请)|申请.{0,8}(?:算|能|可以).{0,6}(?:接[到下单]|开始)/.test(q)) {

@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, postRecovery, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep, weekHint } from './product-navigation'
+import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, postRecovery, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskContactQuestion, taskGuide, taskStep, weekHint } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -31,6 +31,7 @@ export interface ProductContext {
   topicId: string
   revision: number
   lastFollowUp?: FollowUpKind
+  taskThread?: 'invited' | 'task'
 }
 export interface ProductLink extends ProductContext {
   title: string
@@ -70,7 +71,8 @@ export function suggestedProductTopicFor(question: string) {
 }
 
 export function unrelatedToLocalGuide(q: string) {
-  return /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|漏签|没签到|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
+  return /(?:[替帮代]我|代为).{0,5}(?:发|转告|回复).{0,4}微信/.test(q)
+    || /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|漏签|没签到|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
     || (/投票/.test(q) && /选举|竞选|班委|评选|选秀|微信群|腾讯文档/.test(q))
     || (/答复码|邀请码/.test(q) && /选课|注册|招新|教务|选举|腾讯会议/.test(q))
     || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
@@ -543,7 +545,11 @@ export function productFollowUpKind(question: string, context?: ProductContext):
   // A device alone can refer to the layout, but a named item on that device cannot.
   if (context?.topicId === 'home-layout' && /^我?(?:换[了成]?另?|用|另)一?[台部个]?新?(?:手机|平板|设备)(?:[以之]?后)?,?[也还能会]*(?:自动|跟着|一起)?(?:同步|变|一样|保留|跟过来)?$/.test(q))
     return 'deviceLayout'
-  const scope = context?.topicId === 'my-favorites' ? q.replace(/((?:换[台部个]?|新)(?:手机|设备))(?:重新)?登录/, '$1') : q
+  let scope = q
+  if (context?.topicId === 'my-favorites')
+    scope = q.replace(/((?:换[台部个]?|新)(?:手机|设备))(?:重新)?登录/, '$1')
+  if (context?.taskThread || (context?.lastFollowUp && isTaskStep(context.lastFollowUp)))
+    scope = taskContactQuestion(q).replace(/^换个情况[,，]?/, '')
   if (mixed.test(q) || /还有个?问题|还想查|换个(?!人接)|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信(?!号)|公众号|打印店/.test(scope) || keepsAccountOrInboxLocal(q))
     return
   if (context?.topicId === communityTopic && asksToChangeOthersLostPost(q))
@@ -552,7 +558,7 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     return
   if (context?.topicId === proposalTopic && outsideProposal.test(q))
     return
-  const task = context?.topicId === communityTopic && taskStep(q, true)
+  const task = context?.topicId === communityTopic && taskStep(q, true, context.taskThread === 'invited' || context.lastFollowUp === 'accept')
   if (task)
     return task
   if (/电话|微信号/.test(q)) {
