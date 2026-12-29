@@ -79,7 +79,9 @@ export function campusBoundaryReply(question) {
     && !/帮我|代我|替我|给我|请你/u.test(q)) {
     writingRequest = writingRequest.replace(/(?:^|[,。?!])(?:我(?:准备|打算|想|要)|准备|打算)(?:去|在)?(?:图书馆|自习室|咖啡店|教学楼|阅览室)?写(?:实验|实习|调研)?报告(?=$|[,。?!])/u, '')
   }
-  if (secondaryJob.test(q) || personalErrand.test(q) || makeWork.test(q) || unrelated.test(q) || makeMedia.test(q) || doHomework.test(q) || assignment.test(writingRequest) || pastime.test(q))
+  // Only remove the learner's experience level; keep any request for authored work.
+  const work = /视频|教程|编程课|课程|学习资源|网课/u.test(q) ? q.replace(/(?:没有?|未)写过(?:一行)?代码/gu, '零基础') : q
+  if (secondaryJob.test(q) || personalErrand.test(q) || makeWork.test(work) || unrelated.test(q) || makeMedia.test(q) || doHomework.test(q) || assignment.test(writingRequest) || pastime.test(q))
     return redirect
   if (/^(?:嗨|哈[喽啰]|你好[呀啊]?|在吗|hello|hi|小粤)[!。?~]*$/u.test(q))
     return '我是小粤。你可以问校园路线、办事材料，或小程序里的功能怎么用。'

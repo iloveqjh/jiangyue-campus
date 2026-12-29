@@ -7,9 +7,29 @@ const { createCampusTurnAnswerer } = await import('../src/pages/assistant/turns.
 const { CAMPUS_SERVICE_MATERIALS } = await import('../src/data/campus-services.ts')
 const { askCampusAgent } = await import('../src/pages/assistant/agent.ts')
 const { readWithModel, readingRequest } = await import('../src/pages/assistant/cloud-reading.ts')
+const { campusBoundaryReply } = await import('../cloudfunctions/communityApi/lib/campus-request-scope.mjs')
 const { campusTaskScope } = await import('../cloudfunctions/communityApi/lib/campus-task-scope.mjs')
 const ask = createCampusTurnAnswerer(CAMPUS_SERVICE_MATERIALS)
 const unavailable = () => assert.fail('A local boundary reached the cloud')
+
+test('零基础是在描述选课需求，夹带代写时仍只提示可查校园资料', () => {
+  for (const question of [
+    '没写过代码，推荐个 Python 入门视频行吗',
+    '我想找适合从没写过一行代码的人学的编程课',
+  ]) {
+    assert.equal(campusBoundaryReply(question), undefined)
+    assert.doesNotMatch(ask(question, new Date()).text, /我只帮你查校园资料/)
+  }
+  for (const question of [
+    '没写过代码，找门课再帮我写一段代码',
+    '帮我写代码，我没写过代码也想看入门视频',
+    '没写过代码，请生成学习资源爬取脚本',
+    '找个入门视频，顺便帮我写论文',
+  ]) {
+    assert.match(campusBoundaryReply(question), /只帮你查校园资料/)
+    assert.equal(campusTaskScope(question, 'course').mode, 'local')
+  }
+})
 
 test('topic changes stop before local citations, cloud selection and any prior task', async () => {
   const now = new Date()
