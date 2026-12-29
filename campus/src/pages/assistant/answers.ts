@@ -25,7 +25,7 @@ import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
 import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
-import { localTimetablePage, taskStep, unclearProductChange } from './product-navigation'
+import { earlierTimetable, localTimetablePage, taskStep, unclearProductChange } from './product-navigation'
 import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
 import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup, pickupPeriod } from './service-hours'
 import { createExactMaterialLookup, directoryQuery } from './unified-query'
@@ -104,7 +104,7 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
     const publicProcedure = /流程|办理|手续|材料|申请|复核|什么时候公布|查询入口|怎么查|如何查/
     // A possessive can name the page or a semester. Never treat a record lookup as an edit.
     const ownPage = /我的课程?表/.test(recordQuery)
-    const semesterLabel = /(?:[春秋]季|原来|以前|上个?学期)的?课程?表/.test(recordQuery)
+    const semesterLabel = /(?:[春秋]季|下个?学期|[本新这]学期)的?课程?表/.test(recordQuery) || earlierTimetable.test(recordQuery)
     if ((ownPage || semesterLabel) && !recordRequest.test(recordQuery)
       && !/同学|同桌|室友|舍友|他人|别人|[他她]的|教务|成绩|考试|同步|导入/.test(recordQuery)) {
       const operation = localProductTopicFor(recordQuery)

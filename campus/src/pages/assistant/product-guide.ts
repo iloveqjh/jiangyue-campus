@@ -603,6 +603,8 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
       return text.replace(/^.*?提交申请」，/, '')
     if (kind === 'contestPlace')
       return `${text}参赛资格和名额请按原通知核实。`
+    if (kind === 'backupSemester')
+      return `先核对当前学期，确认是想备份的那一份。${text}`
     if (kind === 'reported')
       return `私密回复限双方查看。${text}`
     if (kind === 'unanswered')

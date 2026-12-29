@@ -153,6 +153,28 @@ test('刚发的帖子进了回收站，优先指向恢复操作，同时保留�
     assert.doesNotMatch(ask(q)[0].text, /我的回收站/)
 })
 
+test('想看之前的学期就切已有课表，先核对当前学期再备份', () => {
+  for (const q of ['以前那学期的课表还能切回来看不，在哪切？', '课表想换回前一个学期，怎么选？', '我想翻回之前那个学期的课表，在哪切', '本机课表怎么切回原学期？']) {
+    const [old] = ask(q)
+    assert.equal(old.product?.topicId, 'timetable-semester', q)
+    assert.match(old.text, /学期管理.*其他学期.*设为当前/, q)
+    assert.doesNotMatch(old.text, /新建学期|新表为空|创建并设为当前|恢复我的备份/, q)
+    assert.equal(isCampusQuestion(q), true, q)
+  }
+  const [both] = ask('我想切回上个学期的课表，先备份怎么操作？')
+  assert.match(both.text, /核对当前学期.*本学期备份.*保存一份备份.*学期管理.*其他学期.*设为当前/)
+  assert.doesNotMatch(both.text, /新建学期|新表为空/)
+  assert.match(ask('能帮我查同学之前那个学期的课表吗？')[0].text, /无法查询他人/)
+  const [, kept, backup] = ask('我想提前排一下下学期，本机课表去哪新建学期？', '原来那个会被清掉吗', '我想先备份一份，那个按钮在哪')
+  assert.match(kept.text, /旧学期.*保留/)
+  assert.match(backup.text, /核对当前学期.*本学期备份.*保存一份备份.*覆盖旧备份/)
+  assert.doesNotMatch(backup.text, /创建并设为当前/)
+  for (const q of ['下学期的课表还没创建，怎么新建学期？', '在本机课表新建学期，原先的课表会被覆盖吗？'])
+    assert.match(ask(q)[0].text, /新建学期.*创建并设为当前/, q)
+  for (const q of ['我想切回室友以前那学期的课表，在哪里切', '之前那次课表备份怎么恢复？', '想切回之前学期看成绩单，能帮我查吗？'])
+    assert.doesNotMatch(ask(q)[0].product?.title ?? '', /切回旧课表/, q)
+})
+
 test('切回旧学期和保存本学期备份不以新建空表为第一步', () => {
   const [old] = ask('建完新学期现在是空表，我想切回上学期继续看，怎么弄')
   assert.equal(old.product?.topicId, 'timetable-semester')

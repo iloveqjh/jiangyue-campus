@@ -97,6 +97,8 @@ export const discussionGuide = study && timetable && {
   body: study.body.replace('可选「学习资源」，', '').replace('也可进去提问', '时可进去点「问问同学」'),
 }
 
+export const earlierTimetable = /(?:上个?学期|前一个学期|[旧老原]学期|原[来先]|(?:以前|之前)(?:的?那?个?学期)?)的?课程?表/
+
 function scheduleGuide(q: string) {
   const setup = setupGuide(q)
   if (setup)
@@ -107,15 +109,23 @@ function scheduleGuide(q: string) {
     return article('timetable', '我的课表', '先创建空课表', '添加个人课程')
   if (/课表/.test(q) && /[停调改]过|[调改]错|[调停].{0,4}一[次回]|点成停课|停课了/.test(q) && /还原|恢复|撤销|改回|弄回/.test(q))
     return article('timetable-occurrence', '回原周', '只影响本机')
-  if (/课程?表/.test(q) && /备份/.test(q) && !/新建学期|切回|导[入出]|帮我|同学|他人|[室舍]友/.test(q)) {
-    const topic = article('timetable-semester', '本学期备份', '更新当前备份')
-    return topic && { ...topic, title: '课表设置 · 本学期备份' }
-  }
-  if (/[切换]回|回到/.test(q) && /上学期|旧学期|老学期|原[来先]的(?:学期)?|旧课表/.test(q)
-    && /课程?表|学期管理|新学期|排课|空表/.test(q) && !/备份|日程|手机|界面/.test(q)) {
+  const switchBack = /[切换翻]回|回到|在哪[里儿]?切/.test(q) && !/日程|手机|界面|导[入出]|帮我/.test(q)
+    && (earlierTimetable.test(q) || /上个?学期|前一个学期|[旧老原]学期|原[来先]的|旧课表/.test(q))
+    && /课程?表|学期管理|新学期|排课|空表/.test(q)
+  const backup = /课程?表/.test(q) && /备份/.test(q) && !/新建学期|导[入出]|帮我/.test(q)
+    ? article('timetable-semester', '本学期备份', '更新当前备份')
+    : undefined
+  if (switchBack) {
     const topic = article('timetable-semester', '学期管理', '旧学期课程', '切回时')
-    return topic && { ...topic, title: '学期管理 · 切回旧课表' }
+    if (!topic)
+      return
+    const change = topic.body.replace('新表为空，', '')
+    const save = backup && `备份前先核对当前学期。${backup.body}`
+    const body = !save ? change : /先.{0,3}备份/.test(q) ? save + change : change + save
+    return { ...topic, title: '学期管理 · 切回旧课表', body }
   }
+  if (backup)
+    return { ...backup, title: '课表设置 · 本学期备份' }
   const alternate = /[单双]周/.test(q)
   if ((/本[机地]课表/.test(q) || (alternate && /课/.test(q))) && /每周|每个?星期|[单双]周/.test(q)
     && /[换改].{0,6}(?:教室|地点|节次|时间)/.test(q) && (navigation.test(q) || /一节节|每节|逐[一节次]/.test(q))) {
