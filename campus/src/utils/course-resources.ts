@@ -8,18 +8,30 @@ export function courseResourceTopics(query: string) {
   return [...programmingTopics].filter(topic => query.includes(topic))
 }
 
-export function isCourseResourceQuery(query: string) {
-  if (/学习资源|学习资料|课程资料|课程资源|复习资料|网课|教材|课件|题库|辅导课|公开课|练习题|考前突击课|期末速成课|c\+\+|python/i.test(query))
+export function normalizeResourceQuestion(query: string) {
+  return query.normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/派森/g, 'python')
+    .replace(/c加加/g, 'c++')
+    .replace(/(^|[^施竣加手])工图(?!纸)/g, '$1工程制图')
+    .replace(/浙大/g, '浙江大学')
+}
+
+export function isCourseResourceQuery(query: string, groups: readonly CourseResourceGroup[] = COURSE_RESOURCE_GROUPS) {
+  const q = normalizeResourceQuestion(query)
+  if (/学习资源|学习资料|课程资料|课程资源|复习资料|网课|教材|课件|题库|辅导课|公开课|练习题|考前突击课|期末速成课|c\+\+|python/.test(q))
     return true
   // In conversational requests the subject can be a course or a presenter.
   // A generic video, event or beginner question should not fetch the catalog.
-  if (!/课本|笔记|讲义|真题|精听|听力|阅读|视频|备考|复习|速成|冲刺|零基础|入门|完整讲解|搜索词|一个钟|[一二三四五六七八九十\d]小时/.test(query)
-    || /报名|准考证|截止|监控|会议|开会|发视频|上传/.test(query)) {
+  if (/报名|准考证|截止|监控|会议|开会|发视频|上传/.test(q))
     return false
-  }
-  const q = query.toLowerCase()
-  return COURSE_RESOURCE_GROUPS.some(group => [group.canonicalName, ...group.aliases, ...group.resources.map(item => item.source)]
-    .some(name => name && name.length >= 2 && q.includes(name.toLowerCase())))
+  if (/核[实验]/.test(q) && /习题|教学视频|复习视频|学习视频|课程(?!表)/.test(q))
+    return true
+  if (!/哪一?[个门]课程组|资源(?:目录|里|库)|课本|笔记|讲义|真题|习题|精听|听力|阅读|视频|备考|复习|速成|冲刺|突击|零基础|从零|从头|入门|系统课|完整|补基础|更全|编程语言|哪本书|搜索词|几小时|一个钟|[一两二三四五六七八九十\d]个?小时/.test(q))
+    return false
+  return groups.some(group => [group.canonicalName, ...group.aliases, ...group.resources.flatMap(item => [item.source, item.publisher])]
+    .some(name => name && name.length >= 2 && q.includes(normalizeResourceQuestion(name))))
 }
 
 export function isPublicCourseResource(item: CourseResource) {

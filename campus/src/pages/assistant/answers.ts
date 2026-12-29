@@ -375,6 +375,10 @@ function namedLearningResources(question: string, groups: readonly CourseResourc
   }))
 }
 
+function examRegistrationDeadline(q: string) {
+  return /截止|最迟|最后/.test(q) && /(?:四六级|[四六]级|cet-?[46])(?:考试)?报名/.exec(q)?.[0]
+}
+
 function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly CourseResourceGroup[], stableResourceLinks: boolean, resourcesUnavailable: boolean) {
   const search = createCampusSearch(published, groups, stableResourceLinks)
   const byId = new Map(published.map(item => [item.id, item]))
@@ -455,7 +459,14 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     // A directory hit may mention the same gate, landmark, or destination.
     // An explicit service number must still match the actual published route.
     const matchingResults = (term: string) => search(term, now).filter(result => !line || matchesTransitLine(byId.get(result.sourceId), line))
-    let results = matchingResults(question)
+    const registration = examRegistrationDeadline(q)
+    let results = matchingResults(registration || question)
+    // A course or a seminar mentioned in the question has its own deadline.
+    if (registration) {
+      results = results.filter(result => result.type === 'student-affair' && result.relevance >= 2)
+      if (!results.length)
+        return { text: '学习资料不能确认本次报名截止时间，请核对学校当期考试报名通知。', sources: [] }
+    }
     if (!results.length) {
       const terms = new Set<string>()
       if (/[取拿领](?:件|快递)(?:[这那]个|的)/.test(q))
@@ -598,7 +609,7 @@ export function createCampusAnswerer(directory: readonly CampusMaterial[], acade
     if (learningAnswer)
       return learningAnswer
     const namedResource = stableResourceLinks && namedLearningResources(q, groups).length > 0
-    const topic = credentialQuestion(q) || asksNewTransit(q) || namedResource ? undefined : localProductTopicFor(question)
+    const topic = credentialQuestion(q) || asksNewTransit(q) || namedResource || examRegistrationDeadline(q) ? undefined : localProductTopicFor(question)
     if (topic)
       return productAnswer(topic)
     const scope = scopes.lookup(question, previousQuestion, previousCampus)
