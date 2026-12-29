@@ -29,6 +29,8 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
     return true
   if ((previous?.productContext && productFollowUpKind(query, previous.productContext)) || (previous?.academicKind && academicFollowUpAudience(query)))
     return true
+  if (/[转换]专业|专业转[入出]|奖学金|报名示例/.test(plain) && /[吗吧]|够不够|想看/.test(plain))
+    return true
   if (examAudience(plain) || unclearProductChange(plain) || localTimetablePage(plain))
     return true
   const action = /[吗么没呢吧?想]|[点按选][哪啥]|[要找]谁|不可访问|无法访问|访问不了|取消了|我[要把点]|说反|改口|会不会|[到完好]了$/.test(plain)

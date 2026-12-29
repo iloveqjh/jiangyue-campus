@@ -498,12 +498,16 @@ export function productNavigation(q: string) {
     return article('my-messages', '我的消息', '点对应通知', '私密回复限双方')
   if (keepsAccountOrInboxLocal(q))
     return
-  if (/学生事务|(?:[比竞]赛|活动|办事)(?:报名)?通知/.test(q) && !noticeFact.test(q) && !external.test(q.replace('浏览器', ''))) {
-    if (/原文|来源链接|通知链接/.test(q) && /[点打]不开|无法(?:预览|打开)|预览不了|链接失效|复制|浏览器/.test(q)) {
+  if (/学生事务|(?:[比竞]赛|活动|办事)(?:报名)?通知/.test(q) && !external.test(q.replace('浏览器', ''))) {
+    if (/原[文件话]|来源链接|通知链接|pdf/i.test(q) && !/多少|怎么定/.test(q) && !noticeFact.test(q.replace(/(?:报名)?截止(?:时间|日期|日)/g, ''))) {
       const topic = article('student-affairs', '原文打不开')
-      return topic && { ...topic, body: `在「学生事务」打开通知详情，查看「信息来源与核验」。有来源链接时，${topic.body}` }
+      const source = '在「学生事务」打开通知详情，点「查看来源」找到「信息来源与核验」。'
+      if (/[点打]不开|无法(?:预览|打开)|预览不了|链接失效|复制|浏览器/.test(q))
+        return topic && { ...topic, body: `${source}有来源链接时，${topic.body}` }
+      if (/[点打]开|核对|查阅|看|入口|原文在哪/.test(q))
+        return topic && { ...topic, body: `${source}有原文时点「阅读通知原文」，有链接可「复制来源链接」。都没有时请向发布方核实。` }
     }
-    if (/怎么|如何|哪里|想/.test(q) && /关注|加入近期/.test(q) && !/改|更新|修订|取消|不再|移出|消息|首页/.test(q))
+    if (!noticeFact.test(q) && /怎么|如何|哪里|想/.test(q) && /关注|加入近期/.test(q) && !/改|更新|修订|取消|不再|移出|消息|首页/.test(q))
       return article('student-affairs', '材料找通知', '加入近期')
   }
   // The resource page copies either a web address or a platform search term.

@@ -70,3 +70,59 @@ test('先说每周再说日程，单独改下一次，误点完成后恢复原�
   for (const q of ['我说的是每周的课，只想下周那次提前半小时', '互助任务误点完成了怎么恢复？', '我下周那次考试能提前吗？', '只想把这次预约推迟一小时', '活动帖只想下周那次提前一小时怎么改', '我在手机日历上点完成了，怎么恢复？'])
     assert.notEqual(ask(q, now, context).product?.topicId, 'personal-agenda', q)
 })
+
+test('离校证书寄送缺少办理入口或依据时给出核实方向，不引导提交地址', () => {
+  for (const q of ['我想让学校把毕业证寄回去，江粤能办吗？', '学位证能寄到老家吗，在哪填地址？']) {
+    const reply = ask(q, now)
+    assert.match(reply.text, /(?:没有|未).*(?:邮寄|寄送).*入口.*离校通知/)
+    assert.equal(reply.product, undefined)
+    assert.deepEqual(reply.sources, [])
+    assert.ok(isCampusQuestion(q))
+  }
+})
+
+test('转专业条件无证据时不背书口述的绩点，精确查通知和改问教材仍按原意', () => {
+  for (const q of ['我想从现在的专业转出去，绩点够了就稳了吗，想看原话', '想换专业，GPA 2.7够不够？', '转专业要满足什么条件，能看通知原文吗', '学校的转专业政策原文在哪？']) {
+    const reply = ask(q, now)
+    assert.match(reply.text, /转专业.*绩点.*通知/)
+    assert.doesNotMatch(reply.text, /2\.7|已符合|保证/)
+    assert.equal(reply.product, undefined)
+    assert.deepEqual(reply.sources, [])
+    assert.ok(isCampusQuestion(q))
+  }
+  assert.equal(isCampusQuestion('转专业申请条件'), false)
+  assert.doesNotMatch(ask('转专业之前想先看一下高数的教材，在哪找？', now).text, /绩点/)
+})
+
+test('事务演示日期不能判断是否还能交，普通申请不带出演示', () => {
+  const title = '奖学金申请示例'
+  const content = { title, category: 'scholarship', verificationStatus: 'demo', source: '合成演示', summary: '仅作示例', deadline: '2027-03-15' }
+  const demo = { id: 'demo-test', kind: 'affair', state: 'published', revision: 1, applicableTo: '合成', content }
+  for (const lookup of [ask, createCampusTurnAnswerer([demo])]) {
+    for (const q of ['奖学金申请示例说还能交，明天提交来得及吧？', '考试报名示例显示已截止，真的错过了吗？']) {
+      const reply = lookup(q, now)
+      assert.match(reply.text, /随.{0,8}演示.{0,8}变.*不能.*通知/)
+      assert.doesNotMatch(reply.text, /2027年|已错过|还来得及/)
+      assert.ok(isCampusQuestion(q))
+    }
+  }
+  assert.match(createCampusTurnAnswerer([demo])('奖学金申请示例这些材料可以直接交吗？', now).text, /材料.*通知/)
+  assert.equal(isCampusQuestion(title), false)
+  assert.doesNotMatch(ask('今年奖学金的正式通知截止到几号？', now).text, /演示/)
+})
+
+test('提到报名截止日也能查原件，问具体日期或材料时保留已发布通知', async () => {
+  for (const q of ['学生事务里报名截止时间和比赛日期都有，在哪看原文件？', '竞赛通知里标了截止日期，怎么打开原文核对？', '办事通知的原件去哪看？'])
+    await step(q, affairs, /信息来源与核验.*阅读通知原文.*复制来源链接/)
+  const content = { title: '星港比赛通知', category: 'competition', verificationStatus: 'verified', source: '合成通知', summary: '比赛报名', deadline: '2027-01-08', materials: ['合成佐证'] }
+  const notice = { id: 'contest-test', kind: 'affair', state: 'published', revision: 1, applicableTo: '合成', content }
+  const lookup = createCampusTurnAnswerer([notice])
+  for (const [q, expected] of [['星港比赛通知报名截止时间是多少，怎么打开原文？', /2027年1月8日/], ['星港比赛通知原文写的报名截止日期是几号？', /2027年1月8日/], ['星港比赛通知要交什么材料，能看原文吗？', /合成佐证/]]) {
+    const reply = lookup(q, now)
+    assert.equal(reply.product, undefined)
+    assert.deepEqual(reply.sources.map(s => s.sourceId), [notice.id])
+    assert.match(reply.text, expected)
+  }
+  for (const q of ['手机网页上的比赛通知原文打不开怎么办？', '学生事务里说的毕业证原件拿到哪里交？', '比赛通知原件怎么邮寄？'])
+    assert.notEqual(ask(q, now).product?.route, affairs, q)
+})
