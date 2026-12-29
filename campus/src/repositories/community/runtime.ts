@@ -3,7 +3,8 @@ import { CommunityApiError } from './contract'
 import { MODERATION_MESSAGES } from './moderation'
 
 const env = import.meta.env ?? {}
-export const communityBackend = (env.VITE_COMMUNITY_BACKEND || 'local') as BackendMode
+// Match the literal Vite access used by the repository factories.
+export const communityBackend = (import.meta.env?.VITE_COMMUNITY_BACKEND || 'local') as BackendMode
 
 interface CommunityRouting {
   cloudEnvironment: string
