@@ -245,7 +245,7 @@ function localWorkflow(q: string) {
       return { id: correctionTopic, body: '共享收件箱未接通时，资料纠错暂不能送达维护者。若你用的是「我的 → 意见反馈」，页面提示仅保存到本机时，维护者也收不到。' }
   }
   const how = /怎么|怎样|如何|哪[里儿]|[在从去点]哪|能不能|能否|可以|我想|选什么|能.{0,12}[吗么]/.test(q)
-  if (/(?:江粤周边|周边目录|校外去处)(?:的?入口)?(?:从哪[里儿]?|怎么)点?(?:进去?|开|打开)/.test(q))
+  if (/(?:江粤周边|周边目录|校外去处)(?:的?(?:入口|目录))?(?:[从在]哪[里儿]?|怎么)点?(?:进去?|开|打开|查看|看[啊呢呀?。!]*$)/.test(q))
     return 'nearby-places'
   if (how && /本机课表|本地课表/.test(q)) {
     if (/[开建创]个?新学期|新建.{0,4}学期/.test(q))
@@ -423,7 +423,7 @@ function asksAboutPreviousSemester(q: string) {
 // Multiple clues must all be present. Remaining fields select guide sentences.
 const articleSteps = {
   discussionScope: ['learning-resources', [/本机试用/, /发[完出帖]|发布|讨论/, /同学|班|全校|别人/, /看[得不]?[见到]|可见|送达/], '共享公开帖'],
-  preview: ['home-layout', /预览(?:一下)?(?:首页|效果)?(?:$|.*(?:算|保存|生效|改好))|看(?:看|下)?效果$/, '预览首页'],
+  preview: ['home-layout', /预览(?:一下)?(?:首页|效果)?(?:$|.*(?:算|保存|存上|存好|存起来|生效|改好))|看(?:看|下)?效果$/, '预览首页'],
   hide: ['home-layout', /(?:工具栏|常用工具).{0,8}(?:隐藏|关掉|不显示)/, '始终显示'],
   section: ['home-layout', [/区块|整块|近期事务|校园动态/, /隐藏|关掉|不显示|藏起来/], '首页区块', '保存首页'],
   resetLayout: ['home-layout', [/还原|恢复/, /排列|布局|排序|原样/, /保存|生效|确定|首页|最初|默认/], '恢复默认布局'],
@@ -494,7 +494,7 @@ function articleStep(kind: string): kind is keyof typeof articleSteps {
 // application to a student service.
 const differentSubject = new Map([
   ['my-favorites', /消息|聊天|好友|联系人|门店|评分|同学的|别人|[室舍]友|微信|课程|日程|资料|微博|抖音/],
-  ['home-layout', /课程|课表|日程|推送|论文|文档/],
+  ['home-layout', /课程|课表|日程|推送|论文|文档|帖子|发帖|投稿|草稿|动作|动效|评价|图片|照片/],
   [agendaTopic, /课表|课程|[调上节门堂次的]课|教室|考试|预约|预订|报名|退订|任务|签到|打卡/],
   [affairTopic, /课程|课表|调课|考试|推送|[替帮代]我|代办/],
   [occurrenceTopic, /日程|活动|预约|考试|报名|事项|开会/],
@@ -510,6 +510,9 @@ const differentSubject = new Map([
 // Short steps inherit their subject from the current article. A new task goes back to the normal answerer.
 export function productFollowUpKind(question: string, context?: ProductContext): FollowUpKind | undefined {
   const q = question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!.。！]+$/u, '').replace(/^(?:那么?|所以)[，,]?/u, '').replace(/干嘛$/, '做什么').replace(/[呢呀啊吗嘛]$/u, '')
+  // A device alone can refer to the layout, but a named item on that device cannot.
+  if (context?.topicId === 'home-layout' && /^我?(?:换[了成]?另?|用|另)一?[台部个]?新?(?:手机|平板|设备)(?:[以之]?后)?,?[也还能会]*(?:自动|跟着|一起)?(?:同步|变|一样|保留|跟过来)?$/.test(q))
+    return 'deviceLayout'
   const scope = context?.topicId === 'my-favorites' ? q.replace(/((?:换[台部个]?|新)(?:手机|设备))(?:重新)?登录/, '$1') : q
   if (mixed.test(q) || /还有个?问题|还想查|换个|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信(?!号)|公众号|打印店/.test(scope) || keepsAccountOrInboxLocal(q))
     return

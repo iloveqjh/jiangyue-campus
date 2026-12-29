@@ -165,8 +165,10 @@ function homeGuide(q: string) {
     return article('calendar')
   if (/最近要做/.test(q) && /其他|另外|删|丢|只[有挂显见]|就一[条件]|没了/.test(q))
     return article('personal-agenda', '最近要做')
-  if (/江粤|首页|每日签到|校园火花/.test(q) && /点亮|已签到/.test(q) && /点名|到过|出勤|考勤/.test(q) && !/代签|补签|签到码/.test(q))
-    return article('daily-checkin')
+  if (/江粤|首页|每日签到|校园火花|手册|本机/.test(q) && /点亮|签到/.test(q)
+    && /点名|到过|出勤|考勤/.test(q) && !otherPerson.test(q) && !/代签|补签|签到码|(?:活动|课堂|上课|讲座)签到/.test(q)) {
+    return article('daily-checkin', '不能代替')
+  }
   if (/漏签|没签到/.test(q) && /本周|这周|这个?(?:礼拜|星期)/.test(q) && navigation.test(q)
     && !otherPerson.test(q) && !/课|考勤|点名|补签|代签/.test(q)) {
     return article('daily-checkin')
@@ -177,6 +179,8 @@ function homeGuide(q: string) {
     return article('home-layout', '编辑首页', '首页区块', '保存首页')
   if (/工具/.test(q) && /更多/.test(q) && /删光|移除|[藏隐]|去掉/.test(q))
     return article('home-layout', '更多」始终保留', '常用工具」区块', '保存首页')
+  if (/工具/.test(q) && /顺序/.test(q) && /[调改换]/.test(q) && !/满|替换/.test(q))
+    return article('home-layout', '编辑首页', '选中要移动', '保存首页')
   if (/工具/.test(q) && /拖动?|挪[到去]|[放移搬]到/.test(q) && /[第最][一前后左右1]|位置|顺序|前面|后面/.test(q))
     return article('home-layout', '编辑首页', '选中要移动', '已有七个', '保存首页')
 }
@@ -190,14 +194,19 @@ function assistantGuide(q: string) {
   if (/小粤|助手/.test(q) && /浮窗|小窗|悬浮/.test(q)) {
     if (/不动|别动|关掉?动效|静[态止]/.test(q))
       return article('assistant-motion', '展开对话', '在右上角', '关掉「使用动效」')
-    if (/还没发|没发送|大[窗屏]|大对话|草稿/.test(q) && /继续|接着|展开|切到|转到/.test(q)) {
+    if (/还没发|没发送|大[窗屏]|大对话|大页面|[打写][到了]?一半|草稿/.test(q) && /继续|接着|展开|切到|转到/.test(q) && !/投稿|发帖|帖子|反馈/.test(q)) {
       const topic = article('assistant-search', '展开对话')
       return topic && { ...topic, body: topic.body.replace(/^.*，(?=点「展开对话」)/, '') }
     }
   }
+  const selfSearch = /[不没无].{0,8}(?:聊天|问小粤|问助手|对话)/.test(q) || (/按名/.test(q) && navigation.test(q))
   if ((/查校园|校园搜索/.test(q) && /同名|好几条|名字.{0,5}(?:像|一样|差不多)|多个结果/.test(q))
-    || (/自己[看翻找查]|不想.{0,6}聊天/.test(q) && /资料原文|校园资料|按名.{0,6}资料/.test(q) && /[不没].{0,8}(?:聊天|问小粤|对话)/.test(q))) {
+    || (selfSearch && /资料原文|校园资料|学校资料|按名[字称]?(?:搜索?|查[看找询]?|翻|检索)资料/.test(q))) {
     return article('campus-search')
+  }
+  if (/校园服务|服务目录/.test(q) && navigation.test(q) && /资料日期|资料来源|来源日期|信息核对|整理日期|(?:信息|资料|时候|哪天).{0,10}整理/.test(q)) {
+    const topic = article('places-services', '进入「校园服务」')
+    return topic && { ...topic, title: '校园服务 · 资料日期与来源', body: `${topic.body}搜名称，点具体条目。详情顶部看「资料整理」或「信息核对」日期，也可能显示「来源日期未注明」。整理日期不代表采集日期，出处见下方「资料说明与来源」。` }
   }
   if (/校外去处|江粤周边|周边目录/.test(q) && /校园服务|查校园|目录/.test(q) && /[翻查搜找]不到|没[有看找搜]到|换去|换到/.test(q) && !/怎么走|坐什么|坐几路|哪里坐/.test(q))
     return article('nearby-places')
