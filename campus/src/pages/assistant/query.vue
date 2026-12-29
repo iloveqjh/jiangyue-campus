@@ -12,6 +12,7 @@ import { useMaterialsStore } from '../../stores/materials'
 import { isCourseResourceQuery } from '../../utils/course-resources'
 import { tickMaterialClock } from '../../utils/material-display'
 import { createCampusSearch, normalizeSearchText, searchResultDestination } from '../../utils/search'
+import { followUpContext } from './conversation'
 import { productTopicFor } from './product-guide'
 import { isCampusQuestion } from './query-intent'
 import { createCampusTurnAnswerer } from './turns'
@@ -176,7 +177,7 @@ async function submitQuery(value = input.value) {
   checking.value = false
   now.value = Date.now()
   const confirmed = materials.loaded && !materials.loading && !materials.error
-  const context = followUpContext()
+  const context = submitted.value ? followUpContext(submitted.value, answer.value) : undefined
   const resolvingService = context?.serviceContext && !context.serviceContext.materialId
   const asQuestion = isCampusQuestion(query, exactIds.value.size && !resolvingService ? undefined : context)
   if ((!asQuestion && !materialMatches.value.length) || isCourseResourceQuery(query))
@@ -199,11 +200,6 @@ function resetAnswer() {
   submitted.value = ''
   previousQuestion.value = undefined
   cancelWork()
-}
-function followUpContext(): PreviousQuestion | undefined {
-  const sources = answer.value.sources
-  if (submitted.value && !answer.value.product && (sources.length || answer.value.serviceContext || answer.value.campusContext))
-    return { question: submitted.value, sourceIds: sources.map(source => source.sourceId), resourceId: sources.length === 1 ? sources[0]?.resourceId : undefined, tripContext: answer.value.tripContext, campusContext: answer.value.campusContext, serviceContext: answer.value.serviceContext }
 }
 function open(result: SearchResult) {
   const target = searchResultDestination(result)
