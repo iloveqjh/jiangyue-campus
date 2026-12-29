@@ -40,6 +40,16 @@ test('手滑把待办标成完成，问改回未完成时不新建或改校外�
   assert.doesNotMatch(ask('学习通不小心点了完成，怎么改回没完成？')[0].text, /原事项/)
 })
 
+test('首页格子满时只替换一项，预览和保存分开，同一天两个签到入口只记一天', () => {
+  const [full] = ask('首页几格都用满了，想换掉一格，别动别的，可以先看效果吗')
+  assert.match(full.text, /更多.*编辑首页.*已有七个.*替换.*预览首页.*不保存.*保存首页/)
+  const [lit] = ask('我在首页点亮后，签到与称号那边再签一次，同一天算两天吗')
+  assert.match(lit.text, /签到与称号.*同一天.*一次/)
+  assert.match(lit.text, /暂未开放/)
+  assert.doesNotMatch(ask('微信首页换掉一格怎么预览？')[0].text, /预览首页/)
+  assert.doesNotMatch(ask('讲座签到今天能签两次吗')[0].text, /签到与称号/)
+})
+
 test('问清理本机社区数据时给出删除范围和风险，卡片指向核对页面', () => {
   for (const question of ['我想清掉本机社区数据，会删掉个人课表吗？', '怎么清理这台手机上的社区数据？']) {
     const [result] = ask(question)

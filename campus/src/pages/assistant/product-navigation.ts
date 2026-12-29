@@ -240,6 +240,10 @@ function homeGuide(q: string) {
     && /点名|到过|出勤|考勤/.test(q) && !otherPerson.test(q) && !/代签|补签|签到码|(?:活动|课堂|上课|讲座)签到/.test(q)) {
     return article('daily-checkin', '不能代替')
   }
+  if (/点亮|签到/.test(q) && /首页|每日签到|校园火花|签到与称号/.test(q)
+    && /[再又还].{0,4}[签点亮]|两次|[两二2]天|同一天|重复/.test(q) && !/点名|考勤|补签|代签|活动|课堂|讲座/.test(q) && !otherPerson.test(q)) {
+    return article('daily-checkin', '同一天', '本周记录', '校园签到暂未开放')
+  }
   if (/漏签|没签到/.test(q) && /本周|这周|这个?(?:礼拜|星期)/.test(q) && navigation.test(q)
     && !otherPerson.test(q) && !/课|考勤|点名|补签|代签/.test(q)) {
     const topic = article('daily-checkin', '本周记录', '不能代替', '校园签到暂未开放')
@@ -251,6 +255,8 @@ function homeGuide(q: string) {
     return article('home-layout', '编辑首页', '首页区块', '保存首页')
   if (/工具/.test(q) && /更多/.test(q) && /删光|移除|[藏隐]|去掉/.test(q))
     return article('home-layout', '更多」始终保留', '常用工具」区块', '保存首页')
+  if (/格|工具/.test(q) && /满|七个|7个|位置/.test(q) && /替换|换[掉成一]|换个/.test(q) && !/换手机|小组件|壁纸|排序|调顺序|换位置/.test(q))
+    return article('home-layout', '编辑首页', '已有七个', '预览首页', '保存首页')
   if (/工具/.test(q) && /顺序/.test(q) && /[调改换]/.test(q) && !/满|替换/.test(q))
     return article('home-layout', '编辑首页', '选中要移动', '保存首页')
   if (/工具/.test(q) && /拖动?|挪[到去]|[放移搬]到/.test(q) && /[第最][一前后左右1]|位置|顺序|前面|后面/.test(q))
