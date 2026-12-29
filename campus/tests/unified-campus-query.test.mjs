@@ -732,6 +732,30 @@ test('调课先分清只改这一周、以后每周和校历补课，不把日�
   assert.match(makeup.text, /补课/)
 })
 
+test('查校园以共同空档入口名起问，成员填报能追问和直达，清空后不沿用上份邀请', async (t) => {
+  const f = fixture(t)
+  const page = await visitQuery(f)
+  for (const text of ['查共同空档', '共同空档', '邀同学填报']) {
+    await enter(page, text, '查询')
+    assert.equal(page.bindings.showAnswer, true, text)
+    assert.equal(page.bindings.answer.product?.topicId, 'common-availability')
+    await enter(page, '收到邀请码，怎么用？')
+    assert.match(page.bindings.answer.text, /成员填报.*打开我的邀请/)
+    await (await sourceLink(page, '产品手册')).props.onClick()
+    const url = f.navigation.at(-1)
+    assert.equal(url.pathname, '/pages/availability/index')
+    assert.deepEqual(Object.fromEntries(url.searchParams), { mode: 'poll', role: 'member' })
+    page.hooks.onHide()
+    await page.hooks.onShow()
+    await settle()
+    assert.match(page.bindings.answer.text, /成员填报.*生成答复码/)
+    const clear = (await page.nodes()).find(node => node.props?.['aria-label'] === '清空查询')
+    await clear.props.onClick()
+    await enter(page, '收到邀请码，怎么用？', '查询')
+    assert.notEqual(page.bindings.answer.product?.topicId, 'common-availability')
+  }
+})
+
 test('校园查询从手册返回能追问改课范围，清空或换成资料名即结束手册话题', async (t) => {
   const f = fixture(t)
   const page = f.mount(queryPage, await magnifier(f))
