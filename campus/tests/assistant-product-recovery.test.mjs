@@ -98,6 +98,17 @@ test('资料纠错和意见反馈分别核对送达，演示不要求留下真�
   assert.doesNotMatch(ask('我的校园服务申请资料填错电话了，怎样反馈')[0].text, /私密提交给维护者/)
 })
 
+test('探店同名分店要核对，修改送审、上次通过的公开版和单条撤回各有边界', () => {
+  const [store, edit, publicView, remove] = ask('探店有两家店名一样，想写评价，怎么确认是哪间分店？', '我能把上次通过的那条改改吗，还要审核吗', '新的还待审，原来那条仍公开，同学看到的是新版吗？', '我不想让两版继续公开，只撤下这一条怎么操作？')
+  assert.equal(store.product?.topicId, 'shop-reviews')
+  assert.match(store.text, /门店详情.*位置.*核实/)
+  assert.match(edit.text, /修改.*提交审核/)
+  assert.match(publicView.text, /上次.*公开.*待审.*本机/)
+  assert.match(remove.text, /我的评价.*撤回评价.*门店和校园墙/)
+  assert.doesNotMatch(ask('地图上有两家同名分店，怎么选？')[0].text, /提交审核/)
+  assert.doesNotMatch(ask('如何查看我的门店评价？', '我的资料投稿待审，大家能看到吗？')[1].text, /上次过审/)
+})
+
 test('问清理本机社区数据时给出删除范围和风险，卡片指向核对页面', () => {
   for (const question of ['我想清掉本机社区数据，会删掉个人课表吗？', '怎么清理这台手机上的社区数据？']) {
     const [result] = ask(question)

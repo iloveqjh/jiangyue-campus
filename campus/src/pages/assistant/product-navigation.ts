@@ -430,6 +430,8 @@ function communityGuide(q: string) {
     && !/帖|草稿|收藏|私密|评论|回复|反馈|投稿|课表|日程|资料/.test(q)) {
     return article('publishing-messages', '保存到本机')
   }
+  if (/探店|分店|门店/.test(q) && /评价|打分|评分/.test(q) && /同名|分店|名字一样|哪一?家/.test(q) && !/外卖|平台|发票/.test(q))
+    return article('shop-reviews', '同名分店')
   if (/评价/.test(q) && /校园墙|墙上/.test(q) && /[撤删]|取消|移除|不想分享|不再?(?:展示|显示)/.test(q) && /我|自己|本人/.test(q) && !otherPerson.test(q))
     return article('shop-reviews')
   if (/本机社区身份|云端社区已开通/.test(q) && /显示|写着|分辨|算|共享|连上|连接/.test(q) && !/删除|清掉|注销|怎么开通/.test(q)) {

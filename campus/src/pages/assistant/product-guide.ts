@@ -486,6 +486,9 @@ const articleSteps = {
   unavailablePost: ['my-favorites', /(?:内容|帖子?|收藏).{0,5}(?:不可访问|访问不了|无法访问)/, '不可访问'],
   favoriteDevice: ['my-favorites', [/(?:换|新).{0,3}(?:手机|设备)/, /收藏|星星|星标/], '收藏保存在本机', '共享社区需'],
   unstar: ['my-favorites', /取消.*(?:帖|发帖人).{0,10}(?:删|没了|还在)/, '不删原帖'],
+  editReview: ['shop-reviews', [/改|编辑/, /审|上次通过/], '修改评价'],
+  pendingReview: ['shop-reviews', [/待审|新[版稿]/, /旧版|仍公开|同学|看[到见]/], '上次通过'],
+  removeReview: ['shop-reviews', [/评价|两版|公开/, /撤下|撤回|不想.{0,10}公开/], '我的评价', '撤回评价'],
   localReply: [privateTopic, [/本机试用|只有.{0,4}保存|只能.{0,4}保存/, /收[不没得]?到|送达|看[得不]?[见到]/], '本机试用'],
   keepPrivate: [privateTopic, stayPrivate, '打开原帖', '待选同学', '本机试用'],
   visibility: [privateTopic, publicReplyChange, '清空'],
@@ -510,6 +513,7 @@ function articleStep(kind: string): kind is keyof typeof articleSteps {
 // layout over to a course, an availability vote to registration, or a task
 // application to a student service.
 const differentSubject = new Map([
+  ['shop-reviews', /作业|投稿|任务|申请|纠错|反馈|小红书|外卖|别人的|[室舍]友的/],
   ['my-favorites', /消息|聊天|好友|联系人|门店|评分|同学的|别人|[室舍]友|微信|课程|日程|资料|微博|抖音/],
   ['home-layout', /课程|课表|日程|推送|论文|文档|帖子|发帖|投稿|草稿|动作|动效|评价|图片|照片/],
   [agendaTopic, /课表|课程|[调上节门堂次的]课|教室|考试|预约|预订|报名|退订|任务|签到|打卡/],
