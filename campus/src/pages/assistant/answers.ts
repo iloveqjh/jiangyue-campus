@@ -24,7 +24,7 @@ import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
 import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
-import { localTimetablePage, unclearProductChange } from './product-navigation'
+import { localTimetablePage, taskStep, unclearProductChange } from './product-navigation'
 import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
 import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup } from './service-hours'
 
@@ -71,8 +71,12 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
   const personalContact = /(?:个人|私人|本人|自己|[我你他她]|同学|同事|室友|舍友|辅导员|老师|同桌|别人|他人)的?(?:联系方式|联系电话|手机号码?|电话|微信号?|学号|住址)/
   const namedContact = /的(?:联系方式|联系电话|手机号码?|微信号|电话|学号|住址)/
   const withoutOfficeContact = contactQuery.replace(/(?:学校|部门|处|办公室|中心|服务台|[办馆站店]|医院|学院|食堂|商家|书屋)(?:(?:有|有没有)?(?:能|可以|可)拨?打)?的(?:联系方式|联系电话|手机号码?|微信号|电话)/g, '')
-  if (personalContact.test(contactQuery) || namedContact.test(withoutOfficeContact))
+  if (personalContact.test(contactQuery) || namedContact.test(withoutOfficeContact)) {
+    const policy = taskStep(query) === 'contact' ? localProductTopicFor(query) : undefined
+    if (policy?.id === 'community-help')
+      return productAnswer(policy)
     return { text: '个人联系方式请直接向本人索取。学校部门的公开联系方式可以按部门名称查询。', sources: [] }
+  }
   const spoken = spokenScoreAudience(query)
   if (spoken)
     return academicGuidance(spoken === 'self', 'grades', access)

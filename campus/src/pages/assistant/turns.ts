@@ -39,8 +39,18 @@ export function academicFollowUpAudience(question: string): 'self' | 'other' | '
 export function createCampusTurnAnswerer(directory: CampusMaterial[], access?: AcademicAccess, groups?: readonly CourseResourceGroup[], stableResourceLinks = false, resourcesUnavailable = false) {
   const answer = createCampusAnswerer(directory, access, groups, stableResourceLinks, resourcesUnavailable)
   return (question: string, now: Date, previous?: PreviousQuestion): CampusAnswer => {
-    if (previous && campusBoundaryReply(question))
-      return answer(question, now)
+    if (previous && campusBoundaryReply(question)) {
+      const boundary = answer(question, now)
+      const poll = previous.productContext
+      // A vote total is a rule of the open poll. It never establishes a peer's availability.
+      if (poll?.topicId === 'common-availability' && boundary.text.includes('空闲时间')
+        && /默认|算/.test(question) && productFollowUpKind(question, poll) === 'unanswered') {
+        const rule = productFollowUpAnswer('unanswered', poll)
+        if (rule.product)
+          return { ...boundary, text: boundary.text + rule.text, product: rule.product }
+      }
+      return boundary
+    }
     if (previous?.academicKind) {
       const audience = academicFollowUpAudience(question)
       if (audience === 'clarify')

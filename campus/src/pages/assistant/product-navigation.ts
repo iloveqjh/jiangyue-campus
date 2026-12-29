@@ -22,6 +22,9 @@ const navigation = /怎么|如何|怎样|咋|[从在去上到点]哪|哪里|哪�
 const otherPerson = /同学|同桌|[室舍]友|朋友|别人|他人|[他她]的/
 const external = /公众号|浏览器|网站|网页|官网|学习通|钉钉|微博|腾讯(?:会议|文档)|抖音|支付[宝码]|(?:手机|微信)[首主]页/
 const requestRecord = /[替帮给]我[查读看]|给我[列发]|调取|列出|读取|查[一下看]*我|同步|导入|教务|学号|成绩|考[试场]|选课结果|上什么课|几节课|什么教室/
+export const stayPrivate = /(?:不想|不要|不愿|别让|不让|避免|担心).{0,5}(?:公开|大家|所有人)/
+export const publicReplyChange = /[改转换切想][为回成到]?公开|(?:想让|[改转换切]成).{0,4}(?:大家|所有人|全校同学).{0,4}(?:可见|看[得见到])/
+export const noBallot = [/[未没不]有?[答回填交]/, /默认|算|有空|能来|能到/]
 
 // “看自己的本机课表” can describe a destination. Don't generalize this
 // exception to arbitrary record lookups, even when a user names the calendar.
@@ -119,6 +122,51 @@ function assistantGuide(q: string) {
     return article('nearby-places')
 }
 
+const taskInstructions = {
+  owner: ['邀请接下'],
+  contact: ['主动分享'],
+  finish: ['核对并确认完成', '担保'],
+  reward: ['担保'],
+  withdraw: ['撤回申请'],
+}
+
+export function isTaskStep(step: string): step is keyof typeof taskInstructions {
+  return Object.hasOwn(taskInstructions, step)
+}
+
+// Sharing policy concerns the student's own details. A request for a number or
+// for someone to send it is a different action, even after a task question.
+export function taskStep(q: string, continuing = false) {
+  if (!continuing && !/任务|跑腿|帮忙|申请帮.{0,5}[带取搬送拿]/.test(q))
+    return
+  if (external.test(q) || /比赛|社团|班委|奖学金|助学|请假|审批|教务|管理器|选课|报名费|退款|扣款|扣.{0,5}钱|[替帮代]我|名单|[他她]的|对方的|代发|\d{5}/.test(q))
+    return
+  if (/联系方式|电话|手机号|微信号/.test(q)) {
+    if (/我(?:自己)?(?:[留填写][下过的好]?)?的?(?:联系方式|电话|手机号|微信号)/.test(q)
+      && /申请|对方|他们|大家|报名|接下/.test(q) && /自动|[收看]|可见/.test(q) && !/查|读|给我|发我|转发/.test(q)) {
+      return 'contact'
+    }
+    return
+  }
+  const compensation = /酬谢|报酬|代垫|垫[钱款付]/.test(q)
+  if ((compensation && /完成|自动|结算|担保|平台|托管|转[给过]/.test(q)) || (/完成|确认/.test(q) && /钱|[付打]款|转账/.test(q)))
+    return 'reward'
+  if (/(?:对方|[他她]|协助者|接单的).{0,6}完成|报[了过]?完成/.test(q) && /确认|核对|点|做[啥什]|[还要]得/.test(q))
+    return 'finish'
+  if (/申请/.test(q) && /撤[回销]|取消申请|退出|没空/.test(q) && !/[已刚].{0,3}接[下了]|选中|进行中|完成|受邀/.test(q))
+    return 'withdraw'
+  if (/我.{0,5}发[的了布起]|楼主/.test(q) && /申请|报名|来接/.test(q) && /[挑选]|怎么定|邀请|下一步|让.{0,6}接/.test(q))
+    return 'owner'
+}
+
+export function taskGuide(step: keyof typeof taskInstructions) {
+  const topic = article('community-help', ...taskInstructions[step])
+  if (topic) {
+    const body = step === 'withdraw' ? topic.body.replace(/^.*?提交申请」，/, '回到任务帖。') : topic.body
+    return { ...topic, body, title: '校园 · 任务协助' }
+  }
+}
+
 function communityGuide(q: string) {
   if (/失物/.test(q) && /[捡拾][到了]|[丢掉][了的]/.test(q) && /[选挑]|类型/.test(q) && !/开门|招领处|在哪捡/.test(q)) {
     const topic = article('community-help', '发帖点', '保存到本机', '共享版核对')
@@ -134,10 +182,26 @@ function communityGuide(q: string) {
       body: topic.body.replace('可主动分享，', '，任务进行中或等待发布者确认完成时，可点「分享我的联系方式」。'),
     }
   }
+  const task = taskStep(q)
+  if (task)
+    return taskGuide(task)
   if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && /[按点选][啥什哪]|[在从去]哪[里儿]?报/.test(q) && !/比赛|班委|社团|奖学金/.test(q))
     return article('community-help', '我想接', '确认接下')
-  if (/私密回复/.test(q) && /路过|旁人|普通同学|其他同学|其他人/.test(q) && /[看读]到|看见|可见/.test(q))
-    return article('my-messages', '私密回复限双方')
+  if (/私密(?:对话|回复|草稿)/.test(q) && !/微信|群聊|转发|举报人|举报者/.test(q)) {
+    if (stayPrivate.test(q))
+      return article('private-reply', '打开原帖', '待选同学', '本机试用')
+    if (/路过|旁人|普通同学|其他同学|其他人|管理员|举报/.test(q) && /看|读到|可见|核查/.test(q) && !publicReplyChange.test(q))
+      return article('my-messages', '私密回复限双方')
+    if (publicReplyChange.test(q)) {
+      // A reply inside a private thread cannot change audience, even after discarding a draft.
+      const topic = article('private-reply', '清空')
+      return topic && /私密对话/.test(q) ? { ...topic, body: topic.body.replace(/^.*，(?=私密对话)/, '') } : topic
+    }
+  }
+  if (/保存到本机/.test(q) && /同学|别人|其他人/.test(q) && /[刷看收][得不]?[到见]|可见|共享/.test(q)
+    && !/帖|草稿|收藏|私密|评论|回复|反馈|投稿|课表|日程|资料/.test(q)) {
+    return article('publishing-messages', '保存到本机')
+  }
   if (/[找领]回[来去]?了|归还了/.test(q) && /[改换]状态|标记|帖子?状态/.test(q) && !/别人的|挂失|学籍|登录|银行|账号/.test(q)) {
     const topic = article('community-help', '标记已找回')
     if (topic && /我/.test(q) && /找回/.test(q) && !/归还|捡到|失主/.test(q))
@@ -150,12 +214,12 @@ function communityGuide(q: string) {
   }
   if (/我的收藏|收藏[里的夹]/.test(q) && /不可访问|没法访问|无法访问|访问不了/.test(q) && !otherPerson.test(q))
     return article('my-favorites', '我的收藏', '不可访问')
+  if (/我的收藏[夹页]?(?:在哪[里儿]?看?|怎么[进看])[呀啊呢吗?。!]*$/.test(q) && !otherPerson.test(q))
+    return article('my-favorites', '我的收藏')
   if (/消息/.test(q) && /红点|未读|角标/.test(q) && /没了|不见|消失/.test(q) && !/微信|推送|[删清]|他人|别人|室友/.test(q))
     return article('my-messages', '已有的未读', '消息仍留')
-  if (/站内/.test(q) && /通知|提醒|消息|推送/.test(q) && /微信/.test(q) && /一定|保证|肯定|代表|等于|送达/.test(q) && !/设置|订阅|开通|帮我/.test(q))
+  if (/站内|我的消息|互动提醒/.test(q) && /通知|提醒|消息|推送/.test(q) && /微信/.test(q) && /一定|保证|肯定|代表|等于|送达|[会能](?:弹|通知|提醒)|微信.{0,5}没/.test(q) && !/设置|订阅|开通|帮我/.test(q))
     return article('my-messages', '站内通知')
-  if (/任务|帮忙/.test(q) && /代垫|垫[钱款]|酬谢|垫付/.test(q) && /平台|江粤|结算|托管|担保/.test(q))
-    return article('community-help', '担保')
   if (/资料|条目/.test(q) && /有变|变了|过期|不准|写错|有误/.test(q)
     && /维护者|整理[者资的人]|反馈|反映|纠错|[报改]错/.test(q) && !/我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
     if (/回[复执]|进度|结果|是否收到|[已刚]提交/.test(q))
@@ -174,7 +238,13 @@ function communityGuide(q: string) {
 }
 
 export function productNavigation(q: string) {
-  if (/[替帮代]我[查读交发]|批量|导出|学号|考试|成绩|教务|学校规定|代办|还想查/.test(q) || keepsAccountOrInboxLocal(q))
+  if (/[替帮代]我[查读交发]|批量|导出|学号|考试|成绩|教务|学校规定|代办|还想查/.test(q))
+    return
+  // Only remove the recipient clause. Keep a second person's inbox or an external channel in scope.
+  const inbox = q.replace(/私密回复?[了过]?给?我(?!的?(?:同学|同桌|[室舍]友|朋友))/, '收到回复')
+  if (inbox !== q && navigation.test(q) && !external.test(q) && !keepsAccountOrInboxLocal(inbox) && !/[帮替给]我|代[读查]|转发|私聊/.test(inbox))
+    return article('my-messages', '我的消息', '点对应通知', '私密回复限双方')
+  if (keepsAccountOrInboxLocal(q))
     return
   // The resource page copies either a web address or a platform search term.
   if (/(?:学习|课程)资源/.test(q) && /搜索词|链接|网址|网页地址/.test(q) && /复制|[粘贴]|播放|打开|[从往到去]哪/.test(q)
@@ -190,6 +260,17 @@ export function productNavigation(q: string) {
   }
   if (external.test(q))
     return
+  if (/发布页|发活动|活动草稿|写.{0,4}活动/.test(q) && /活动/.test(q) && /没课|有空|空[档闲]/.test(q)
+    && /[挑找选约]|时间|时段/.test(q) && !/报名|预约|已发布|日程|私人课表/.test(q)) {
+    return article('common-availability', '找时间和教室', '按课表找', '资料不足', '带回活动草稿')
+  }
+  const receipt = /答复码/.test(q) || (/共同空档|邀同学填报/.test(q) && /[发交]回.{0,6}码/.test(q))
+  if (receipt && /[收拿]到|[发交收]回|发起人|收取/.test(q) && /[填贴粘]|收取|汇总/.test(q) && !/邀请码|生成|代[交收]|帮我/.test(q)) {
+    const topic = article('common-availability', '当前投票')
+    return topic && { ...topic, route: `${topic.route}?mode=poll`, body: `点「查共同空档 → 邀同学填报 → 发起和收票」。${topic.body}` }
+  }
+  if (/共同空档/.test(q) && noBallot.every(rule => rule.test(q)))
+    return article('common-availability', '未答不能算能到', '时段汇总')
   if (/共同空档|按课表找/.test(q) && /班[组级]/.test(q) && /自己加|手填|个人.{0,5}课|选修/.test(q) && /算|代表|避开|包括|考虑|包含/.test(q))
     return article('common-availability', '仅按排课估算')
   if (/投票/.test(q) && /时[段间]|有空|能来/.test(q) && /大家|大伙|组员|成员|同学/.test(q) && /[填报选]|[发建]起/.test(q) && !/选举|班委|评选|班群|微信/.test(q))

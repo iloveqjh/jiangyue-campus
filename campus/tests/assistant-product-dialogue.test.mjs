@@ -58,6 +58,58 @@ test('同一个投票区分发邀请、成员回码、组织者收取和人数�
   ])
 })
 
+test('活动发布者要一人一份邀请，收了两份也要核对还有没有人未答', async () => {
+  await dialogue([
+    ['写校园活动时想挑大家没课的一段时间，发布页哪里进去？', 'common-availability', /找时间和教室.*按课表找.*班组、日期和时长.*估算.*不会占用教室/],
+    ['我们有四个人，一个邀请复制到群里都用行不？', 'common-availability', /每人单独.*下一份邀请/],
+    ['才收回来两份就算全员了？', 'common-availability', /已答人数.*未答不能算能到.*三份.*汇总.*两人.*两份/],
+  ])
+})
+
+test('从发起人改口为填表的成员，未答和过期都不能当可到', async () => {
+  await dialogue([
+    ['查共同空档，把邀请码发群里共用就行吗？', 'common-availability', /发起和收票.*下一份邀请/],
+    ['等等，别人建的，我是被叫来填的，拿到他的码怎么选时间？', 'common-availability', /成员填报.*粘贴邀请码.*打开我的邀请.*选好时段.*生成答复码.*交回发起人/],
+    ['它说过期了还能填吗？', 'common-availability', /过期.*要新邀请/],
+    ['那我先不回，系统会默认我都有空吗？', 'common-availability', /未答不能算能到/],
+    ['那算了，我的收藏在哪看？', 'my-favorites', /我的收藏/],
+  ])
+})
+
+test('收到的是答复码时直接进投票，不叫发起人填写成员邀请码', async () => {
+  for (const q of ['我是约自习的，室友发回了答复码，我到哪儿填才算收到？', '共同空档里他们发回来的那串码，我作为发起人往哪贴？', '我拿到答复码以后，在哪填？']) {
+    const result = answer(q, now)
+    assert.equal(result.product?.route, '/pages/availability/index?mode=poll', q)
+    assert.match(result.text, /共同空档.*发起和收票.*当前投票.*收答复.*粘贴答复码.*收取答复/)
+    assert.doesNotMatch(result.text, /确认并生成答复码|打开我的邀请/)
+    assert.ok(isCampusQuestion(q))
+  }
+  const context = { topicId: 'common-availability', revision: guide.revision }
+  for (const q of ['社团招新邀请码能发群里都用吗？', '任务申请不回复就默认接下吗？', '我拒绝了腾讯会议邀请，还能填时间吗？', '班委选举收了两票就能算全员吗？'])
+    assert.equal(productFollowUpKind(q, context), undefined, q)
+  assert.equal(answer('在选课系统收到答复码，往哪贴？', now).product, undefined)
+})
+
+test('投票只说收到一串码先分角色，未填报和已收到部分答复有不同提示', async () => {
+  await dialogue([
+    ['查共同空档怎么用？', 'common-availability', /按课表找/],
+    ['收到了一串码，往哪贴？', 'common-availability', /邀请码还是答复码.*成员填报.*发起人.*收答复/],
+    ['大家能用同一张邀请吗？', 'common-availability', /每人单独发一份/],
+    ['已有两个同学回复了，怎么还没显示汇总？', 'common-availability', /三份答复.*两人.*两份/],
+    ['要是同学没回覆，能算他也有空吗？', 'common-availability', /未答不能算能到/],
+  ])
+  assert.match(answer('同学不填共同空档投票能算有空么？', now).text, /未答不能算能到/)
+  const poll = followUpContext('查共同空档', answer('查共同空档', now))
+  const q = '同学没答复默认有空吗？'
+  const result = answer(q, now, poll)
+  assert.equal(result.boundary, true)
+  assert.match(result.text, /不能查看别人的空闲时间.*未答不能算能到/)
+  for (const other of [answer(q, now), answer('帮我看室友有没有空？', now, poll)]) {
+    assert.equal(other.product, undefined)
+    assert.equal(other.boundary, true)
+  }
+})
+
 test('先是申请人，改口做发布者后仍要等对方确认再分享', async () => {
   await dialogue([
     ['看到有人发的搬东西任务，想报名该点哪？', 'community-help', /我想接.*提交申请/],
