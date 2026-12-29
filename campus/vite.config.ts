@@ -133,9 +133,12 @@ export default defineConfig(({ mode }) => ({
       apply: (_, env) => process.env.UNI_PLATFORM === 'mp-weixin' && env.command === 'build' && process.env.NODE_ENV === 'production',
       enforce: 'post',
       generateBundle(_, bundle) {
-        const app = bundle['app.json']
-        if (app?.type === 'asset' && typeof app.source === 'string')
-          app.source = JSON.stringify(JSON.parse(app.source))
+        for (const asset of Object.values(bundle)) {
+          if (asset.type === 'asset' && typeof asset.source === 'string'
+            && /^(?:app|components\/.+|pages\/(?:assistant\/)?[^/]+)\.json$/.test(asset.fileName)) {
+            asset.source = JSON.stringify(JSON.parse(asset.source))
+          }
+        }
       },
     },
     wotStyles(),
