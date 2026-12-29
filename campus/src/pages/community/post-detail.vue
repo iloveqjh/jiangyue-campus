@@ -82,6 +82,7 @@ const {
   expandThread: id => expandedThreads.value.add(id),
   revealReply: (id, isCurrent) => scrollToReply(`#comment-${id}`, 200, isCurrent),
 })
+const retryablePrivateTarget = '暂时无法核对收件人。重试不会发送。'
 const unavailablePrivateTarget = '原回复已不可用。私密草稿已保留，请在对方的其他留言下点「回复」。'
 const mine = computed(() => post.value?.authorId === store.currentUser.id)
 const canViewMedia = computed(() => visible.value && !!post.value
@@ -160,6 +161,10 @@ function reportTarget(targetType: 'post' | 'comment', targetId: string) {
     },
   })
 }
+function retryPrivateTarget() {
+  if (!detailLoading.value && !store.submitting && privateTargetIssue.value === retryablePrivateTarget)
+    return loadDetail()
+}
 async function loadDetail() {
   if (!postId.value)
     return
@@ -209,9 +214,10 @@ async function loadDetail() {
         catch {
           if (revision !== detailRevision || !visible.value || replying.value?.targetCommentId !== replyId)
             return
-          draftIssue.value = '回复对象暂时未能核对，正文已保留；请重新加载后发送。'
           if (audience.value === 'private')
-            privateTargetIssue.value = draftIssue.value
+            privateTargetIssue.value = retryablePrivateTarget
+          else
+            draftIssue.value = '回复对象暂时未能核对，正文已保留；请重新加载后发送。'
         }
       }
       if (audience.value === 'private' && !awaitingRecipient.value && !replying.value && privateRecipientId.value !== loadedPost.authorId)
@@ -796,6 +802,9 @@ function deleteOwnComment(comment: CommunityComment) {
       <view class="comment-entry" :class="{ expanded: composerOpen }">
         <text v-if="draftIssue" class="draft-issue" role="status">{{ draftIssue }}</text>
         <text v-if="privateTargetIssue" class="draft-issue" role="status">{{ privateTargetIssue }}</text>
+        <button v-if="privateTargetIssue === retryablePrivateTarget" class="retry-button" :disabled="detailLoading || store.submitting" @click="retryPrivateTarget">
+          {{ detailLoading ? '正在核对…' : '重新核对收件人' }}
+        </button>
         <button v-if="draftStorageBlocked" class="retry-button" @click="retryDraftRead">
           重试读取原草稿
         </button>

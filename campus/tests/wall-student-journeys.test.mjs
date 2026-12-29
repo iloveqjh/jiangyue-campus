@@ -405,6 +405,57 @@ for (const feedEnabled of [false, true]) {
   })
 }
 
+test('重开私密稿遇到短时离线，原处重新核对收件人，确认成功前不会发送', async (t) => {
+  const api = createApi(memoryDb(), { moderation: { check: async () => 'pass' } })
+  let offline = false
+  let reads = 0
+  const sends = []
+  const owner = await student((request, id) => {
+    if (request.action === 'getPost')
+      reads++
+    if (offline && request.action === 'getComment')
+      throw new Error('模拟临时离线')
+    if (request.action === 'createComment' || request.action === 'createPrivateComment')
+      sends.push(request.action)
+    return api(request, id)
+  }, 'synthetic-recheck-owner')
+  const post = await owner.repository.createPost({ type: 'lost-found', lostFoundMode: 'lost', content: '合成寻物' }, 'recheck-post')
+  const peer = await student(api, 'synthetic-recheck-peer')
+  await peer.repository.createComment({ postId: post.id, content: '合成回应' }, 'recheck-reply')
+  owner.use()
+  const route = `/pages/community/post-detail?id=${post.id}`
+  const first = await openDetail(t, route)
+  await first.view.openComposer()
+  first.view.chooseAudience()
+  await owner.select(/私密/)
+  await first.view.reply(first.view.roots.value[0])
+  first.view.draft.value = '合成识别线索'
+  first.hooks.onHide()
+
+  offline = true
+  const { view } = await openDetail(t, route)
+  assert.match(view.privateTargetIssue.value, /核对/)
+  assert.equal(view.draftIssue.value, '')
+  assert.equal(view.privateSendBlocked.value, true)
+  await view.send()
+  assert.deepEqual(sends, [])
+  offline = false
+  const before = reads
+  const retry = view.retryPrivateTarget()
+  view.retryPrivateTarget()
+  await view.send()
+  await retry
+  assert.equal(reads - before, 1)
+  assert.deepEqual(sends, [])
+  assert.equal(view.draft.value, '合成识别线索')
+  assert.equal(view.privateRecipientId.value, peer.community.currentUser.id)
+  assert.equal(view.audience.value, 'private')
+  assert.equal(view.privateTargetIssue.value, '')
+  assert.equal(view.privateSendBlocked.value, false)
+  await view.send()
+  assert.deepEqual(sends, ['createPrivateComment'])
+})
+
 test('寻物楼主先留私密草稿，随后从回复选人，丢失回执后重试仍只送达一位同学', async (t) => {
   const api = createApi(memoryDb(), { moderation: { check: async () => 'pass' } })
   const owner = await student(api, 'synthetic-lost-owner')
