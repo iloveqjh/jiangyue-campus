@@ -42,6 +42,15 @@ export function localTimetablePage(q: string) {
     return article('learning-resources', '课程详情')
 }
 
+const study = article('learning-resources', '课程详情', '共享公开帖')
+const timetable = article('timetable-occurrence')
+export const discussionGuide = study && timetable && {
+  ...study,
+  title: '本机课表 · 课程讨论',
+  route: timetable.route,
+  body: study.body.replace('可选「学习资源」，', '').replace('也可进去提问', '时可进去点「问问同学」'),
+}
+
 function scheduleGuide(q: string) {
   if (/课表/.test(q) && /[停调改]过|[调停].{0,4}一[次回]/.test(q) && /还原|恢复|撤销|改回/.test(q))
     return article('timetable-occurrence', '回原周', '只影响本机')
@@ -116,6 +125,15 @@ function communityGuide(q: string) {
     const publish = article('publishing-messages')
     return topic && publish && { ...topic, route: publish.route, title: '发布失物帖' }
   }
+  if (/任务/.test(q) && /[没未]有?(?:[选挑]|邀请|确认)|(?:邀请|确认)[之以]?前/.test(q)
+    && /分享|定向/.test(q) && /交接|联系方式|电话|手机号/.test(q) && !/查|[替帮代给]我|代发|他人|别人|对方的|[他她]的|\d{5}/.test(q)) {
+    const topic = article('community-help', '邀请接下', '主动分享')
+    return topic && {
+      ...topic,
+      title: '校园 · 任务交接',
+      body: topic.body.replace('可主动分享，', '，任务进行中或等待发布者确认完成时，可点「分享我的联系方式」。'),
+    }
+  }
   if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && /[按点选][啥什哪]|[在从去]哪[里儿]?报/.test(q) && !/比赛|班委|社团|奖学金/.test(q))
     return article('community-help', '我想接', '确认接下')
   if (/私密回复/.test(q) && /路过|旁人|普通同学|其他同学|其他人/.test(q) && /[看读]到|看见|可见/.test(q))
@@ -126,8 +144,10 @@ function communityGuide(q: string) {
       return { ...topic, body: topic.body.replace('或「标记已归还」', '') }
     return topic
   }
-  if (/本机社区身份|云端社区已开通/.test(q) && /显示|写着|分辨|算|共享|连上|连接/.test(q))
-    return article('community-access', '本机社区身份可用', '无需开通')
+  if (/本机社区身份|云端社区已开通/.test(q) && /显示|写着|分辨|算|共享|连上|连接/.test(q) && !/删除|清掉|注销|怎么开通/.test(q)) {
+    const topic = article('community-access', '本机社区身份可用', '无需开通')
+    return topic && { ...topic, title: '数据与隐私 · 核对社区身份' }
+  }
   if (/我的收藏|收藏[里的夹]/.test(q) && /不可访问|没法访问|无法访问|访问不了/.test(q) && !otherPerson.test(q))
     return article('my-favorites', '我的收藏', '不可访问')
   if (/消息/.test(q) && /红点|未读|角标/.test(q) && /没了|不见|消失/.test(q) && !/微信|推送|[删清]|他人|别人|室友/.test(q))
@@ -154,7 +174,21 @@ function communityGuide(q: string) {
 }
 
 export function productNavigation(q: string) {
-  if (external.test(q) || /[替帮代]我[查读交发]|批量|导出|学号|考试|成绩|教务|学校规定|代办|还想查/.test(q) || keepsAccountOrInboxLocal(q))
+  if (/[替帮代]我[查读交发]|批量|导出|学号|考试|成绩|教务|学校规定|代办|还想查/.test(q) || keepsAccountOrInboxLocal(q))
+    return
+  // The resource page copies either a web address or a platform search term.
+  if (/(?:学习|课程)资源/.test(q) && /搜索词|链接|网址|网页地址/.test(q) && /复制|[粘贴]|播放|打开|[从往到去]哪/.test(q)
+    && !external.test(q.replace(/浏览器|网页/g, '')) && !/微信|通知|申请|投稿|发帖|下载/.test(q)) {
+    const topic = article('learning-resources', '有链接可复制')
+    if (topic) {
+      const [link, words] = topic.body.split('，')
+      const body = /搜索词/.test(q) && !/复制链接/.test(q) && words
+        ? `${words.replace('可复制到对应平台', '时，点「复制搜索词」，去条目标注的平台')}小程序里不能粘贴搜索词直接播放。`
+        : `${link.replace('有链接可复制到', '有链接时点「复制链接」，粘到')}。链接可能失效，也可用条目给出的搜索词去对应平台搜索。`
+      return { ...topic, title: '学习资源 · 链接和搜索词', body }
+    }
+  }
+  if (external.test(q))
     return
   if (/共同空档|按课表找/.test(q) && /班[组级]/.test(q) && /自己加|手填|个人.{0,5}课|选修/.test(q) && /算|代表|避开|包括|考虑|包含/.test(q))
     return article('common-availability', '仅按排课估算')

@@ -2,6 +2,8 @@ import type { CourseResource, CourseResourceGroup } from '../../types/course-res
 import type { CampusAnswer } from './answers'
 import { courseResourceTopics, isCourseResourceQuery, isPublicCourseResource, normalizeResourceQuestion } from '../../utils/course-resources'
 import { searchCourseResources } from '../../utils/search'
+import { productAnswer } from './product-guide'
+import { discussionGuide } from './product-navigation'
 
 const quickReview = /考前|期末|冲刺|突击|速成|快速复习|太长|短一点/
 const structuredStudy = /系统|零基础|从头|从零|没听懂|跟不上|补课|全程|全套|补(?:完整)?基础|基础补全|慢慢学|完整(?:一?点的?)?课/
@@ -10,7 +12,7 @@ const courseProgress = /同步(?:网课|课程|教材)|教学进度|(?:老师|�
 const examScope = /全包|考试范围|(?:覆盖|包含|讲完).{0,10}(?:考试|考点|要考|题型)|(?:考点|要考|题型).{0,8}(?:全|覆盖|包含)|保证.{0,8}题型/
 const asksPresenter = /主讲|讲师|哪位|老师(?:是谁|叫什么)|谁来?[讲教]|作者|发布者/
 const verification = /核[实验]/
-const discussion = '如果本机课表里有这门课，点课程后可选「同学讨论」向同学提问。'
+const discussion = discussionGuide?.body ?? ''
 
 function normalize(value: string) {
   return normalizeResourceQuestion(value.replace(/^演示\s*[·・]\s*/, ''))
@@ -132,8 +134,10 @@ function resourceAnswer(group: CourseResourceGroup, resource: CourseResource | u
 
 export function answerCourseResourceQuestion(question: string, groups: readonly CourseResourceGroup[], stableLinks: boolean, previousId?: string, previousQuestion = '', previousResourceId?: string): CampusAnswer | undefined {
   const query = normalizeResourceQuestion(question)
-  if (/课表|课程详情/.test(query) && /没找到|没有|缺少/.test(query) && /教材|资料|资源/.test(query) && /问同学|问同班|讨论/.test(query))
-    return { text: discussion, sources: [] }
+  if (discussionGuide && /课表|课程详情/.test(query) && /没找到|没有|缺少/.test(query)
+    && /教材|资料|资源|讲义|课件/.test(query) && /问问?同[学班]|讨论/.test(query)) {
+    return productAnswer(discussionGuide)
+  }
   if (/图书馆|食堂|饭堂|驿站|公交|报名|准考证|有课(?!件|程)|第几节|几点上|上课地点|换教室|调课|停课|换个问题|学习资源入口|课程讨论|常用工具/.test(query))
     return
   if (/复制/.test(query) && /链接|网址|地址/.test(query))

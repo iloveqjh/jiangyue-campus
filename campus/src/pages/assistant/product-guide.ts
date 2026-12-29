@@ -18,7 +18,7 @@ const proposalTopic = 'material-proposal'
 const affairTopic = 'student-affairs'
 const localOnly = new Set([feedbackTopic, 'private-reply', proposalTopic, 'shop-reviews'])
 const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住).{0,16}(?:截图|反馈)/
-const mixed = /顺便|另外(?![两三四五六七八九十\d]+[条项件])|同时(?!段)|还想问|再帮我/
+const mixed = /顺便|另外(?![一两三四五六七八九十\d]+[条项件])|同时(?!段)|还想问|再帮我/
 
 type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
 type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'stuck' | 'unsupported' | keyof typeof articleSteps
@@ -62,6 +62,7 @@ export function suggestedProductTopicFor(question: string) {
 export function unrelatedToLocalGuide(q: string) {
   return /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
     || (/投票/.test(q) && /选举|竞选|班委|评选|选秀|微信群|腾讯文档/.test(q))
+    || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
     || /微信[首主]页/.test(q) || (/失物|[找领]回/.test(q) && /银行|挂失|补办/.test(q) && !/帖|发布/.test(q))
     || (/资料|材料/.test(q) && /身份证|个人信息|论文|作业/.test(q) && /反馈|纠错|报错/.test(q))
     || (/申请材料/.test(q) && !/事务|通知|页面|清单/.test(q) && /提交|收到|交给|交到/.test(q))
@@ -388,6 +389,7 @@ function asksAboutPreviousSemester(q: string) {
 // A short follow-up inherits only a documented step in the current topic.
 // Multiple clues must all be present. Remaining fields select guide sentences.
 const articleSteps = {
+  discussionScope: ['learning-resources', [/本机试用/, /发[完出帖]|发布|讨论/, /同学|班|全校|别人/, /看[得不]?[见到]|可见|送达/], '共享公开帖'],
   preview: ['home-layout', /预览(?:一下)?(?:首页|效果)?$|看(?:看|下)?效果$/, '预览首页'],
   hide: ['home-layout', /(?:工具栏|常用工具).{0,8}(?:隐藏|关掉|不显示)/, '始终显示'],
   section: ['home-layout', [/区块|整块|近期事务|校园动态/, /隐藏|关掉|不显示|藏起来/], '首页区块', '保存首页'],
@@ -441,6 +443,7 @@ function articleStep(kind: string): kind is keyof typeof articleSteps {
 // application to a student service.
 const differentSubject = new Map([
   ['home-layout', /课程|课表|日程|推送|论文|文档/],
+  ['learning-resources', /私密|私信|纠错|投稿|任务|申请/],
   ['timetable-semester', /成绩|考试|报名|教务|申请/],
   [availabilityTopic, /报名|选修|选课|网课|注册|助学/],
   [communityTopic, /课表|日程|校历|成绩|学号|奖学金|助学|社团|社联|事务|竞赛|比赛|办证|学生证|证件|请假/],
@@ -495,6 +498,10 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
     const text = guideExcerpt(topic.body, ...markers)
     if (!text)
       return
+    if (kind === 'discussionScope') {
+      const route = guide.topics.find(item => item.id === communityTopic)?.route
+      return { text: text.replace(/^([^，]+)，([^。]+)。$/, '$2。$1。'), route }
+    }
     if (kind === 'revision' || kind === 'showFollowed') {
       const target = kind === 'revision' ? messageTopic : 'home-layout'
       return { text, route: guide.topics.find(item => item.id === target)?.route }
@@ -537,5 +544,7 @@ export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContex
     answer.text = typeof hint === 'string' ? hint : hint.text
   const route = (onAnotherPage ? previousHint.route : typeof hint === 'object' && hint.route) || topic.route
   answer.product = { ...answer.product, route, isTab: tabPages.has(route), lastFollowUp: onAnotherPage ? context.lastFollowUp : kind }
+  if (answer.product.lastFollowUp === 'discussionScope')
+    answer.product.title = '校园 · 本机试用提示'
   return answer
 }

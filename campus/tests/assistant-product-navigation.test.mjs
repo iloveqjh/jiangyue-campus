@@ -101,6 +101,17 @@ test('消息、收藏和社区的状态提示不表示平台代办或微信送�
   checkGuide('我的收藏里那条帖子不可访问，是自己取消了？', 'my-favorites', /不可访问.*可能.*取消/)
   const access = checkGuide('显示本机社区身份可用，就算接入共享社区了吗？', 'community-access', /云端社区已开通.*本机社区身份可用.*本机体验/)
   assert.doesNotMatch(access.text, /删除本人/)
+  for (const state of [access, answer('页面写着云端社区已开通，代表共享了吗？', now)]) {
+    assert.equal(state.product.title, '数据与隐私 · 核对社区身份')
+    assert.equal(state.product.route, '/pages/profile/data')
+    assert.equal(state.product.isTab, false)
+  }
+  const opening = answer('怎么开通社区？', now)
+  assert.match(opening.product.title, /怎么开通/)
+  assert.match(opening.text, /查看并开通社区.*同意并开通社区/)
+  const privacy = answer('显示本机社区身份可用，在数据与隐私里删除本机社区数据会影响课表吗？', now)
+  assert.deepEqual(privacy.product, opening.product)
+  assert.match(privacy.text, /删除本人本机社区数据.*课表.*保留.*不可撤销/)
   checkGuide('接任务让我先垫钱，平台会帮忙托管吗？', 'community-help', /代垫.*不提供支付或担保/)
 })
 
