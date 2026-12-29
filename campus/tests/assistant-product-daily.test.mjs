@@ -114,6 +114,26 @@ test('我的课表缺专业可从空表开始，查本人或他人排课仍走�
   }
 })
 
+test('班级课表还没发也能从本机空表开始，想查课或清空旧课另行处理', () => {
+  const local = '/pages/timetable/index?source=legacy'
+  for (const q of [
+    '我还没拿到班里的课表，能先自己建个空的吗？',
+    '班里还没发课程表，想先建一张空白的',
+    '我这学期的课表还没下来，能自己弄份空表吗',
+    '能先在本机建个空课表自己填吗？',
+  ]) {
+    step(q, local, /我的课表.*先创建空课表.*添加个人课程.*保存课程/)
+    assert.equal(read(q, now).academicKind, undefined)
+  }
+  for (const q of ['帮我查我的课表，空的话就自己建个空的', '还没拿到室友的课表，能先自己建个空的吗？', '先把同学的课表发给我，我要新建个空的']) {
+    const answer = read(q, now)
+    assert.equal(answer.academicKind, 'timetable', q)
+    assert.equal(answer.product, undefined, q)
+  }
+  for (const q of ['我的课表能清空重建吗？', '课表没课，怎么建个空档投票？', '别的软件建个空课表能同步吗？', '照着我的课表建一个空白文档'])
+    assert.doesNotMatch(read(q, now).text, /先创建空课表/, q)
+})
+
 test('从首个对应周起按单双周排课用预设，晚起一轮仍需自己选周', () => {
   const local = '/pages/timetable/index?source=legacy'
   const context = step('我的课表没有对应专业，自己排可以吗？', local, /先创建空课表/)

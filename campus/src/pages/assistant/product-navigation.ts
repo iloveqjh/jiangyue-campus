@@ -72,7 +72,8 @@ export function groupHint(body: string) {
 }
 
 function setupGuide(q: string) {
-  if (!/专业|组|同步|周|手[动工填]|社区|重叠|叠[在一]|压[住在]|备份/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
+  const blank = /[建弄]一?[个张份]?空白?(?:课程?表|表|的(?=[吗呢呀吧？?，,。！!]|$))/.test(q)
+  if ((!blank && !/专业|组|同步|周|手[动工填]|社区|重叠|叠[在一]|压[住在]|备份/.test(q)) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
     return
   const local = (title: string, ...markers: string[]) => {
     const topic = article('timetable', ...markers)
@@ -105,6 +106,8 @@ function setupGuide(q: string) {
   }
   if (requestRecord.test(q) || /作业|报名|选课|小组|比赛|共同空档|查询|查我/.test(q))
     return
+  if (blank && /课程?表/.test(q) && !/(?:[查看]|发给).*(?:课表|排课)|清空|重建|同步|[新下]个?学期/.test(q))
+    return empty()
   if (/课表|排课/.test(q) && /专业/.test(q) && /没[有我]|找不到|没找到|不在|未收录/.test(q) && /自己.{0,5}[建填排加]|手[动填]|从[零头]|空[白课]/.test(q) && !/(?:[查看]|发给).*(?:课表|排课)/.test(q))
     return empty()
   if (/课/.test(q) && customWeeks(q)) {
