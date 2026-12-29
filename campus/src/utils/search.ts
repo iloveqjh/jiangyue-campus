@@ -204,6 +204,8 @@ export function searchCampus(materials: readonly CampusMaterial[], input: string
   return createCampusSearch(materials)(input)
 }
 export function searchResultDestination(result: SearchResult): { url: string, isTab?: boolean } | undefined {
+  if (result.type === 'calendar-event')
+    return { url: `/pages/calendar/index?eventId=${encodeURIComponent(result.sourceId)}` }
   if (result.type === 'campus-service')
     return { url: `/pages/services/detail?id=${encodeURIComponent(result.sourceId)}` }
   if (result.type === 'student-affair')

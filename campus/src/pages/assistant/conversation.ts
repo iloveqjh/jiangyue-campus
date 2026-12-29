@@ -49,7 +49,7 @@ export const useAssistantConversation = defineStore('assistant-conversation', ()
   const earlier = shallowRef<ConversationTurn[]>([])
   const agentReply = shallowRef<AgentReply>()
   const revisions = computed(() => new Map(materials.items.map(item => [item.id, item.revision])))
-  const revisionOf = (source: SearchResult) => source.type === 'course-resource' ? undefined : revisions.value.get(source.sourceId)
+  const revisionOf = (source: SearchResult) => source.type === 'course-resource' || source.type === 'calendar-event' ? undefined : revisions.value.get(source.sourceId)
   const answerer = computed(() => createCampusTurnAnswerer(materials.items, kind => academicDestination(kind, academic, account), courseResourceCatalog.groups, liveCourseResourceLinks, courseResourceCatalog.status === 'unavailable'))
   let count = 0
 
@@ -102,7 +102,7 @@ export async function recheckAssistantSource(result: SearchResult, stillCurrent:
   const target = searchResultDestination(result)
   if (!target)
     return {}
-  if (result.type === 'course-resource')
+  if (result.type === 'course-resource' || result.type === 'calendar-event')
     return { url: target.url }
   const failed = '暂时无法核对原资料，请重新查询后再试。'
   try {

@@ -95,8 +95,8 @@ const answer = computed<CampusAnswer>(() => conversation.current?.taskText
 const currentPageGuide = computed(() => !agentPending.value && answer.value.product?.route === '/pages/assistant/index')
 const continuingGuide = computed(() => !!previousQuestion.value?.productContext && !!productFollowUpKind(submitted.value, previousQuestion.value.productContext))
 const queryingGuide = computed(() => Boolean(localAnswer.value.product) && (continuingGuide.value || !!productTopicFor(submitted.value) || (materials.loaded && !materials.error)))
-const courseResourceAnswer = computed(() => localAnswer.value.sources.some(source => source.type === 'course-resource'))
-const independentAnswer = computed(() => !!conversation.current?.taskText || !!localAnswer.value.boundary || !!localAnswer.value.academicKind || courseResourceAnswer.value || continuingGuide.value || queryingGuide.value || !!agentAnswer.value?.product
+const localSourceAnswer = computed(() => localAnswer.value.sources.some(source => source.type === 'course-resource' || source.type === 'calendar-event'))
+const independentAnswer = computed(() => !!conversation.current?.taskText || !!localAnswer.value.boundary || !!localAnswer.value.academicKind || localSourceAnswer.value || continuingGuide.value || queryingGuide.value || !!agentAnswer.value?.product
   || (useAgent.value && clearlyAsksProductUI(submitted.value) && (agentPending.value || (agentAnswer.value && !agentAnswer.value.sources.length))))
 function canAsk(question: string) {
   const q = question.trim()
@@ -385,7 +385,7 @@ async function ask(question: string, continueConversation = true) {
         return
       checking.value = false
     }
-    if (courseResourceAnswer.value)
+    if (localSourceAnswer.value)
       return
     const definiteProduct = productTopicFor(submitted.value)
     const product = !!definiteProduct || (agentEnabled && useAgent.value && !localOnlyQuestion(submitted.value) && explicitInterface)

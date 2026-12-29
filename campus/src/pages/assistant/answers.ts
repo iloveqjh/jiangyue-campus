@@ -19,6 +19,7 @@ import { periodLabel, weekdayLabel } from '../../utils/services'
 import { affairTimeStatus, formatAffairDate } from '../../utils/student-affairs'
 import { academicGuidance } from './academic-guidance'
 import { boardingAnswer, busArrivalText, busScheduleAnswer, matchesTransitLine, numberedLines } from './boarding'
+import { answerCalendarQuestion } from './calendar-answers'
 import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
@@ -73,6 +74,12 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
   // Creating one's own empty timetable is a local editing operation.
   const recordQuery = query.replace(/(?:新建|创建|自建|手建|怎么建|如何建)(?:一[个张份])?(?:(?:我自己|自己|我|个人|本机|本地)的?)?(?:空白?)?课程?表/gu, '建表')
   if (/课程?表|排课/.test(recordQuery)) {
+    if (!/本人|个人|自己|我的|同学|室友|舍友|他人|别人|同桌|[他她你]的/.test(recordQuery)) {
+      if (/校历/.test(recordQuery) && /怎么|如何|哪[里儿]|在哪/.test(recordQuery) && /(?:那天|当天|当日|所选日期)的?课表/.test(recordQuery))
+        return { text: '在校历选中学期内的日期，点所选日期旁的「当天课表」。', sources: [] }
+      if (/[按照补](?:哪天|周几|星期几)的?课表/.test(recordQuery))
+        return
+    }
     const personalRecord = /(?:[我你他她]|同学|同桌|室友|学生|别人|他人|本人|个人|自己)(?:的|这学期|上学期|本学期|明天|今天|期末|期中)*(?:课程?表|排课)|的(?:个人)?课程?表(?!办理|申请|查询流程)/
     const recordRequest = /(?:查|看|调取|列出|发给).*(?:课程?表|排课)/
     const publicProcedure = /流程|办理|手续|材料|申请|复核|什么时候公布|查询入口|怎么查|如何查/
@@ -576,6 +583,9 @@ export function createCampusAnswerer(directory: readonly CampusMaterial[], acade
     // The app feedback form can save locally. The material correction inbox is a separate page.
     if (/意见反馈/.test(q) && /[没未](?:接通|连接)|本机保存|保存到本机/.test(q) && /送[达过到]|[收接]得?到|提交|发送/.test(q))
       return { text: '「我的 → 意见反馈」提示仅保存到本机时，内容还没有送达维护者。请在共享收件箱接通后重新提交。', sources: [] }
+    const calendar = answerCalendarQuestion(q, now, previousSourceId)
+    if (calendar)
+      return calendar
     const learningAnswer = answerCourseResourceQuestion(question, groups, stableResourceLinks)
     if (learningAnswer)
       return learningAnswer

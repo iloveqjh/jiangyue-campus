@@ -51,7 +51,8 @@ const materialMatches = computed(() => {
 const resourceMatches = computed(() => results.value.filter(item => item.type === 'course-resource'))
 const answerer = computed(() => createCampusTurnAnswerer(materials.items, undefined, courseResourceCatalog.groups, liveCourseResourceLinks, courseResourceCatalog.status === 'unavailable'))
 const answer = computed(() => answerer.value(submitted.value, new Date(now.value), previousQuestion.value))
-const independentAnswer = computed(() => !!answer.value.product && (!!productTopicFor(submitted.value) || (materials.loaded && !materials.error)))
+const independentAnswer = computed(() => answer.value.sources.some(source => source.type === 'calendar-event')
+  || (!!answer.value.product && (!!productTopicFor(submitted.value) || (materials.loaded && !materials.error))))
 const resourceStatus = computed(() => {
   if (!checkedCourseResources.value || courseResourceCatalog.status === 'ready')
     return 'ready'

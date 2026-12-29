@@ -1,5 +1,6 @@
 import type { PreviousQuestion } from './turns'
 import { tripFollowup } from './boarding'
+import { isCalendarQuestion } from './calendar-answers'
 import { localCampusChoice } from './campus-scope'
 import { contextualQuestion } from './evidence'
 import { asksServiceCapability, serviceCapabilityFollowup } from './service-capability'
@@ -16,6 +17,8 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
   const plain = query.normalize('NFKC').trim().replace(/[?!。！…]+$/u, '').trim().replace(/\s+/g, '')
   if (!plain || /^《[^》]+》$/.test(plain))
     return false
+  if (isCalendarQuestion(plain, previous?.sourceIds[0]) && /[几哪吗呢么没]|多久|上不上|说错|要不要/.test(plain))
+    return true
   if (questionWords.test(plain) || alternatives.test(plain) || questionEnding.test(plain) || request.test(plain) || asksServiceCapability(query, !!previous))
     return true
   if (/[?？]\s*$/u.test(query) && implicitQuestion.test(plain))
