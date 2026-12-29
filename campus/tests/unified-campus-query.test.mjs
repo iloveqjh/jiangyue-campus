@@ -300,7 +300,49 @@ async function floatQuestion(f, question) {
   assert.equal(f.navigation.length, 0, '浮窗直接回答，等待打开来源或明确展开')
   return { home, widget, page, shellKey: homeShell.key }
 }
+async function askServiceSteps(f, entry, steps) {
+  const page = entry === '浮窗'
+    ? (await floatQuestion(f, steps[0][0])).page
+    : entry === '查校园' ? f.mount(queryPage, await magnifier(f)) : f.mount(assistantPage)
+  if (entry !== '浮窗') {
+    await page.hooks.onShow()
+    await settle()
+  }
+  for (const [i, [q, expected]] of steps.entries()) {
+    if (i || entry !== '浮窗')
+      await enter(page, q)
+    const body = (await page.nodes()).findLast(node => node.props?.class === (entry === '浮窗' ? 'compact-answer' : 'body'))
+    assert.ok(body, q)
+    assert.match(label(body), expected, q)
+  }
+  return page
+}
 for (const entry of ['查校园', '助手', '浮窗']) {
+  test(`${entry}核对服务规则与联系电话，点原文仍是刚才的服务点`, async (t) => {
+    const f = fixture(t)
+    const station = CAMPUS_SERVICE_MATERIALS.find(row => row.content.category === 'express')
+    const rows = CAMPUS_SERVICE_MATERIALS.map(row => row === station ? { ...row, content: { ...row.content, phone: '合成业务热线' } } : row)
+    globalThis.__campusTestMaterialsRepository = createLocalMaterialsRepository([], rows)
+    const steps = [
+      ['图书馆借的书能续借几回呀', /没有写明.*续借次数/],
+      ['那里面有可以小组讨论的房间吗', /没有写明.*讨论/],
+      ['驿站能寄青鸟回家吗', /没有写明.*青鸟.*寄件/],
+      ['纸箱太重了，有推车可以借吗', /没有写明.*推车/],
+      ['给我个电话，我自己问一下', /合成业务热线/],
+    ]
+    const page = await askServiceSteps(f, entry, steps)
+    const link = await sourceLink(page, station.content.name)
+    assert.ok(link)
+    await link.props.onClick()
+    await settle()
+    const target = f.navigation.at(-1)
+    assert.equal(target.searchParams.get('id'), station.id)
+    const detail = f.mount(serviceDetail, Object.fromEntries(target.searchParams))
+    await detail.hooks.onShow()
+    await settle()
+    assert.ok((await detail.nodes()).some(node => label(node).includes('合成业务热线')))
+  })
+
   test(`${entry}连续提问能换地点和事项，最后打开当前服务原件`, async (t) => {
     const f = fixture(t)
     const steps = [
@@ -318,21 +360,7 @@ for (const entry of ['查校园', '助手', '浮窗']) {
       ['周日呢', /没有单列.*周日/],
       ['那咖啡店能带自己的杯子打折吗', /没有写明.*自带杯优惠/],
     ]
-    const page = entry === '浮窗'
-      ? (await floatQuestion(f, steps[0][0])).page
-      : entry === '查校园' ? f.mount(queryPage, await magnifier(f)) : f.mount(assistantPage)
-    if (entry !== '浮窗') {
-      await page.hooks.onShow()
-      await settle()
-    }
-    for (const [i, [q, expected]] of steps.entries()) {
-      if (i || entry !== '浮窗')
-        await enter(page, q)
-      const nodes = await page.nodes()
-      const body = nodes.findLast(node => node.props?.class === (entry === '浮窗' ? 'compact-answer' : 'body'))
-      assert.ok(body, q)
-      assert.match(label(body), expected, q)
-    }
+    const page = await askServiceSteps(f, entry, steps)
     const link = await sourceLink(page, '校园咖啡店')
     assert.ok(link)
     await link.props.onClick()

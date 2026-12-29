@@ -16,13 +16,15 @@ const policies = {
   线上点单: /(?:线上|网上|在线|手机|小程序|微信)(?:[上里能先]|可以|提前){0,3}(?:下单|[订定]餐|点(?:[好餐单]|(?=[吗么嘛不?])))/,
   充电插座: /插座|插排|充电口|(?:电脑|笔记本|手机).{0,4}充电(?!宝)/,
   自助还书箱: /还书(?:[箱机]|柜(?!台))|自助借?还[书机]/,
+  续借规定: /续借/,
   借阅期限: /借[书阅]?期|借(?:阅|图?书)?(?:多久|多长时间|(?:多少|[几一二三四五六七八九十两\d]{1,3})[天日周月])/,
   还书: /还(?:一本|本|图)?书|把(?:借的)?书还|借还[处台]|(?:柜台|前台|窗口|服务台).{0,5}收书/,
   借书: /借书|借阅图书/,
   占位规定: /占(?:住|着|[这那一]个?)?位|离座|保留座位/,
   退货寄件: /寄(?:出|回)?退[件货]|退货.{0,5}寄|寄回.{0,4}[商卖]家/,
   退回规则: /退回|退件|退还寄件人/,
-  寄件服务: /寄件|寄.{0,6}(?:包裹|快递)|到付/,
+  寄件服务: /寄件|寄.{0,6}(?:包裹|快递)|到付|寄(?!存|宿)\p{Script=Han}{2,6}(?:回家|[吗么呢?。]|$)/u,
+  推车借用: /借[^，,。；;\n]{0,6}(?:推车|平板车)|(?:推车|平板车)[^，,。；;\n]{0,6}借/,
   微信查件: /微信.{0,8}(?:查件|查询?快递)/,
   截单规则: /截单|停止接单|最晚.{0,4}[下接]单/,
   打包和预留: /打包|提前留(?:一份|[餐饭菜])|预留[饭餐菜]/,
@@ -39,6 +41,7 @@ const policies = {
   取件码要求: /取件码/,
   自习桌椅数量: /(?:几|多少|\d+).{0,5}(?:桌|座位|自习位)|(?:桌|座位|自习位).{0,4}(?:几|多少|数量|\d+)/,
   研讨空间使用条件: /(?:研讨|讨论)[室间].{0,16}(?:[使能可]用|直接用|开放|限[制于]|预约|需要)/,
+  讨论空间: /(?:研讨|讨论)的?(?:[室间]|房间|空间|地方|教室)|(?:房间|教室|空间).{0,8}(?:研讨|讨论)/,
 }
 
 // Carry the question and selected record, never an answer or a copied passage.
@@ -311,9 +314,24 @@ function explain(row: Service, q: string, context: ServiceRequest): string {
     request = allNight ? '通宵自助还书箱' : '闭馆后使用还书箱的安排'
     specific = allNight ? /通宵|全天|24小时/ : /通宵|全天|24小时|夜间|闭馆后/
   }
-  if (capability === '寄件服务' && subject.includes('到付')) {
-    request = '到付寄件服务'
-    specific = /到付/
+  if (capability === '寄件服务') {
+    const carrier = /寄(?![件回出到给送退]|包裹|快递)(\p{Script=Han}{2,6}?)(?=快递|包裹|回家|[吗么呢?。]|$)/u.exec(subject)?.[1]
+    if (subject.includes('到付')) {
+      request = '到付寄件服务'
+      specific = /到付/
+    }
+    else if (carrier) {
+      request = `${carrier}寄件服务`
+      specific = new RegExp(`寄${carrier}|${carrier}(?:快递)?寄件`)
+    }
+  }
+  if (capability === '续借规定' && /几回|几次|次数|多少次/.test(subject)) {
+    request = '续借次数'
+    specific = /续借[^，,。；;\n]{0,8}[一二两三四五六七八九十\d][次回]|(?:不[能可]|禁止|不支持)续借|续借不限次/
+  }
+  if (capability === '续借规定' && /多久|多长时间|[多少几][天日周月]/.test(subject)) {
+    request = '续借期限'
+    specific = /续借[^，,。；;\n]{0,8}[一二两三四五六七八九十\d][天日周月]|(?:不[能可]|禁止|不支持)续借/
   }
   if (capability === '研讨空间使用条件') {
     const room = roomName.exec(subject)?.[0]
@@ -422,7 +440,7 @@ export function serviceCapabilityFollowup(q: string, context?: ServiceContext): 
 export function asksServiceCapability(q: string, hasPrevious: boolean) {
   const text = capabilityText(q)
   return !!recognize(text) && (hasPrevious || /[馆店铺]|咖啡|奶茶|小卖部/.test(text) || express.test(text) || canteen.test(text) || referenceWords.test(text))
-    && /[？?呢吗么嘛不]|能不能|可否|行不行/.test(text)
+    && /[？?呢吗么嘛不]|能不能|可否|行不行|几[回次]/.test(text)
 }
 
 export function serviceCapabilityAnswer(question: string, published: CampusMaterial[], reference: (row: CampusMaterial) => SearchResult | undefined, previousId?: string, prior?: ServiceContext): CampusAnswer | undefined {
@@ -446,6 +464,9 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
   const oldId = previous?.materialId || previousId
   const old = oldId ? rows.find(row => row.id === oldId) : undefined
   const direct = previous?.capability === 'payment' && changePayment.test(q) ? 'payment' : recognize(request, named[0] ?? old)
+  // Only a subjectless phone question may reuse the previous service.
+  if (!direct && !anchored && /电话|联系方式/.test(q))
+    return
   if (direct === '退回规则' && !parcel.test(q) && !express.test(q) && (old?.content.category !== 'express' || /投稿|校园墙|帖子|活动|反馈|申请/.test(q)))
     return
   if (direct === '打包和预留' && ((!anchored && old?.content.category !== 'dining') || /资料|文件|报告|作业|行李/.test(q)))
@@ -473,7 +494,7 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
   if (!anchored && !previous && !referenceWords.test(q) && !old && !choices.length && (direct !== 'delivery' || !/[食餐饭菜]|外卖|宿舍|寝室/.test(q)))
     return
   const capability = direct ?? previous!.capability
-  const sameTopic = previous && previous.capability === capability && !['payment', 'reservation', '单品价格', '饮品菜单'].includes(capability) && !named.some(row => row.id !== oldId)
+  const sameTopic = previous && previous.capability === capability && !['payment', 'reservation', '单品价格', '饮品菜单', '寄件服务', '续借规定'].includes(capability) && !named.some(row => row.id !== oldId)
   const context: ServiceRequest = { capability, subject: sameTopic || !direct ? `${previous!.subject} ${request}`.slice(-200) : request }
   if (direct === '自习桌椅数量') {
     const sameRoom = !anchored && previous?.materialId && previous.materialId === old?.id

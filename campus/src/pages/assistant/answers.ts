@@ -68,7 +68,7 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
   }
   // A destination in a delivery question is distinct from someone's contact details.
   const contactQuery = query.replace(/(?:推送?|发送?|寄)[到至给](?:我|本人)的?(?:微信(?!号)|手机(?!号)|邮箱)/g, '')
-  const personalContact = /(?:个人|私人|本人|自己|[我你他她]|同学|同事|室友|舍友|辅导员|老师|同桌|别人|他人)的?(?:联系方式|联系电话|手机号码?|电话|微信号?|学号|住址)/
+  const personalContact = /(?:个人|私人|本人|自己|[我你他她]|同学|同事|室友|舍友|辅导员|老师|同桌|别人|他人|工作人员|店员|店长|快递员|馆员)的?(?:联系方式|联系电话|手机号码?|电话|微信号?|学号|住址)/
   const namedContact = /的(?:联系方式|联系电话|手机号码?|微信号|电话|学号|住址)/
   const withoutOfficeContact = contactQuery.replace(/(?:学校|部门|处|办公室|中心|服务台|[办馆站店]|医院|学院|食堂|商家|书屋)(?:(?:有|有没有)?(?:能|可以|可)拨?打)?的(?:联系方式|联系电话|手机号码?|微信号|电话)/g, '')
   if (personalContact.test(contactQuery) || namedContact.test(withoutOfficeContact)) {

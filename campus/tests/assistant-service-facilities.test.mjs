@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict'
+// eslint-disable-next-line test/no-import-node-test
+import test from 'node:test'
+import './helpers/app-loader.mjs'
+
+const { followUpContext } = await import('../src/pages/assistant/conversation.ts')
+const { isCampusQuestion } = await import('../src/pages/assistant/query-intent.ts')
+const { createCampusTurnAnswerer } = await import('../src/pages/assistant/turns.ts')
+const now = new Date('2026-12-28T08:30:00+08:00')
+function service(id, category, name, aliases, openingText, extra = {}) {
+  return {
+    id,
+    kind: 'service',
+    state: 'published',
+    revision: 1,
+    applicableTo: '合成校区',
+    content: { id, category, name, aliases, dataStatus: 'verified', summary: '查询服务时间', openingText, ...extra },
+  }
+}
+const library = service('study', 'study', '合成图书馆', ['图书馆'], '开放时间 08:10–21:40')
+const station = service('pickup', 'express', '青竹校园快递驿站', ['驿站', '取快递'], '上午 09:20–12:40\n下午 14:35–18:50', { phone: '合成热线甲' })
+const shop = service('shop', 'living', '学校青竹小卖部', ['小卖部'], '营业时间 07:10–22:15')
+const ask = createCampusTurnAnswerer([library, station, shop])
+const ids = answer => answer.sources.map(s => s.sourceId)
+const revise = (row, fields) => ({ ...row, revision: 2, content: { ...row.content, ...fields } })
+
+function step(read, q, venue, expected, previous) {
+  const answer = read(q, now, previous)
+  assert.equal(isCampusQuestion(q, previous), true, q)
+  assert.deepEqual(ids(answer), [venue.id], q)
+  assert.match(answer.text, expected, `${q} → ${answer.text}`)
+  return followUpContext(q, answer)
+}
+
+test('指定承运方的寄件能力不能用取件、其他承运方或普通寄件说明代答', () => {
+  const q = '学校驿站可以寄青鸟快递回家吗'
+  const previous = step(ask, q, station, /没有写明.*青鸟.*寄件/)
+  for (const notes of ['可寄件。', '青鸟包裹仅取件，支持普通寄件。', '可寄松鼠快递。']) {
+    const read = createCampusTurnAnswerer([revise(station, { notes })])
+    assert.match(read(q, now).text, /没有写明.*青鸟.*寄件/)
+  }
+  const read = createCampusTurnAnswerer([revise(station, { notes: '周一不办理青鸟寄件。' })])
+  step(read, '驿站能寄青鸟回家吗', station, /周一不办理青鸟寄件/)
+  step(read, '那改寄松鼠呢', station, /没有写明.*松鼠.*寄件/, previous)
+})
+
+test('续借次数和讨论空间各自核对原文，不能拿借期、其他房间或开馆时间代答', () => {
+  const q = '图书馆的书最多能续借几回呀'
+  const prior = step(ask, q, library, /没有写明.*续借次数/)
+  const room = '里面有几个人可以一起讨论的房间吗'
+  step(ask, room, library, /没有写明.*讨论/, prior)
+  const wrong = createCampusTurnAnswerer([revise(library, { notes: '普通书可借三十天。每次续借七天。阅览室须安静。' })])
+  assert.match(wrong(q, now).text, /没有写明.*续借次数/)
+  assert.match(wrong(room, now, prior).text, /没有写明.*讨论/)
+  const known = createCampusTurnAnswerer([revise(library, { notes: '可续借两次，逾期除外。三楼有小组讨论室。' })])
+  step(known, q, library, /续借两次，逾期除外/)
+  step(known, room, library, /三楼有小组讨论室/, prior)
+})
+
+test('借推车后只给当前已发布的服务点业务电话，换店、撤回、个人联系和待核实均不能沿用', () => {
+  const first = step(ask, '驿站下午几点取件', station, /14:35/)
+  const q = '箱子太重了，那里有手推车能借吗'
+  const prior = step(ask, q, station, /没有写明.*推车/, first)
+  const contact = '那给我个电话我自己问问'
+  step(ask, contact, station, /合成热线甲/, first)
+  const other = step(ask, '小卖部几点打烊', shop, /22:15/, prior)
+  step(ask, contact, shop, /没有.*电话/, other)
+  const current = createCampusTurnAnswerer([revise(station, { phone: '合成热线乙', notes: '推车可借用，限一小时。' })])
+  step(current, q, station, /推车可借用，限一小时/, first)
+  step(current, contact, station, /合成热线乙/, prior)
+  for (const row of [
+    { ...station, state: 'withdrawn' },
+    revise(station, { dataStatus: 'pending' }),
+    revise(station, { dataStatus: 'demo' }),
+    revise(station, { phone: undefined, notes: '工作人员电话为合成热线丙。' }),
+  ]) {
+    const read = createCampusTurnAnswerer([row, { ...station, id: 'other' }])
+    assert.doesNotMatch(read(contact, now, prior).text, /合成热线/)
+  }
+  for (const other of ['那给我店员电话', '想问快递员的手机号', '给我室友电话', '那给我青松物业电话']) {
+    const denied = ask(other, now, prior)
+    assert.deepEqual(ids(denied), [])
+    assert.doesNotMatch(denied.text, /合成热线/)
+  }
+})
+
+test('推车经过和借用推车是两件事，续借日期和续借次数不能相互代替', () => {
+  assert.match(ask('我推车过去，驿站几点关门？', now).text, /18:50/)
+  const read = createCampusTurnAnswerer([revise(library, { notes: '可以续借一次。' })])
+  assert.match(read('图书馆最多能续借多少天', now).text, /没有写明.*续借期限/)
+  const dateOnly = createCampusTurnAnswerer([revise(library, { notes: '允许续借两周。' })])
+  const prior = step(dateOnly, '图书馆可以续借多少天', library, /续借两周/)
+  step(dateOnly, '那最多续借几次', library, /没有写明.*续借次数/, prior)
+})
