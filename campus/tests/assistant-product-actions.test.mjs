@@ -136,6 +136,25 @@ test('有截止日是限定通知，问哪里看修改和追问首页条数不�
   }
 })
 
+test('查看旧回执或撤下墙上评价，不让学生重新提交', () => {
+  const share = answer('我自己的店铺评价只想从校园墙撤下，门店那边还想留着，选哪个', now)
+  assert.match(share.text, /评价开放时.*我的评价.*查看门店.*取消墙上分享.*门店讨论保留.*撤回评价.*门店和校园墙/)
+  assert.doesNotMatch(share.text, /评分|提交审核|修改评价/)
+  assert.equal(share.product?.route, '/pages/profile')
+  const cancel = answer('如何查看自己的门店评价和取消墙上分享？', now)
+  assert.deepEqual(cancel.product, share.product)
+  assert.equal(cancel.text, share.text)
+  for (const q of ['前几天给校园资料提过纠错，去哪看维护者回的啥？', '向维护者报过校园资料错误，想看对方回了什么']) {
+    const receipt = answer(q, now)
+    assert.equal(receipt.product?.route, '/pages/materials/feedback')
+    assert.match(receipt.text, /我的资料纠错.*已记录处理结果/)
+    assert.doesNotMatch(receipt.text, /私密提交给维护者/)
+  }
+  const peer = answer('我同学提交的资料纠错，维护者回了什么？', now)
+  assert.match(peer.text, /仅提交者与维护者/)
+  assert.doesNotMatch(peer.text, /我的资料纠错|私密提交/)
+})
+
 test('先分清本机操作、演示身份和读取别人的记录', () => {
   for (const [question, topic] of [
     ['想备份本学期课表，调过的课程能留着吗？', 'timetable-semester'],

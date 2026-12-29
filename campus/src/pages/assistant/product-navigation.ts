@@ -463,7 +463,7 @@ function communityGuide(q: string) {
   if (/探店|分店|门店/.test(q) && /评价|打分|评分/.test(q) && /同名|分店|名字一样|哪一?家/.test(q) && !/外卖|平台|发票/.test(q))
     return article('shop-reviews', '同名分店')
   if (/评价/.test(q) && /校园墙|墙上/.test(q) && /[撤删]|取消|移除|不想分享|不再?(?:展示|显示)/.test(q) && /我|自己|本人/.test(q) && !otherPerson.test(q))
-    return article('shop-reviews')
+    return article('shop-reviews', '评价开放时', '取消墙上分享', '撤回评价')
   if (/本机社区身份|云端社区已开通/.test(q) && /显示|写着|分辨|算|共享|连上|连接/.test(q) && !/删除|清掉|注销|怎么开通/.test(q)) {
     const topic = article('community-access', '本机社区身份可用', '无需开通')
     return topic && { ...topic, title: '数据与隐私 · 核对社区身份' }
@@ -501,7 +501,9 @@ function communityGuide(q: string) {
     return article('my-messages', '站内通知')
   if (/资料|条目|校园服务/.test(q) && /维护[者人]|维护的人|整理[者资的人]|反馈|反映|纠错|报[过了]?错|改错/.test(q)
     && !/意见反馈|申请资料|我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
-    if (/等待维护者处理|回[复执音]|进度|结果|是否收到|[已刚]提交/.test(q) && !otherPerson.test(q)) {
+    if (/等待维护者处理|回[复执音]|回[了的]?(?:啥|什么)|进度|结果|是否收到|[已刚]提交/.test(q)) {
+      if (otherPerson.test(q) || /[他她](?:提[交过]|报过)/.test(q))
+        return article('material-feedback', '仅提交者与维护者')
       const status = article('material-feedback', '查回执', '还没回复', '未接通')
       if (status && /等待维护者处理/.test(q))
         return { ...status, body: `${status.body}手册没有承诺回复时限。` }

@@ -510,7 +510,7 @@ test('each guide topic is reachable for a product operation with an empty school
     'product-feedback': '意见反馈在哪里写？',
     'private-reply': '在帖子里怎么只回复一位同学？',
     'material-proposal': '资料投稿如何提交和修改？',
-    'shop-reviews': '如何查看自己的门店评价和取消墙上分享？',
+    'shop-reviews': '我怎么查看和管理自己的门店评价？',
     'my-messages': '我的消息从哪里打开？',
     'campus-account': '忘记校园账号密码怎么找回？',
     'community-access': '我想开通校园社区，从哪一步开始？',
