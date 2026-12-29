@@ -97,6 +97,29 @@ test('从帖子收藏改问本人发过的内容，卡片带到我的而非新�
   }
 })
 
+test('失物帖按本人刚选的身份收尾，问卡片挂失或恢复账号不走失物帖', () => {
+  for (const [q, finish, expected, other] of [
+    ['说反了，是我自己的雨伞不见了', '后来找到了，怎么把这事结掉？', /标记已找回/, /标记已归还/],
+    ['耳机是我捡到的，类型怎么选', '已经归还了，要怎么改状态？', /标记已归还/, /标记已找回/],
+  ]) {
+    const start = '失物招领怎么发帖子？'
+    const next = answer(q, now, followUpContext(start, answer(start, now)))
+    const a = answer(finish, now, followUpContext(q, next))
+    assert.match(a.text, /发帖人.*处理中的原帖点「···」.*确认/)
+    assert.match(a.text, expected)
+    assert.doesNotMatch(a.text, other)
+    assert.equal(a.product?.route, '/pages/campus')
+  }
+  const message = '别人发来的私密回复路过的同学能读到吗？'
+  const prior = followUpContext(message, answer(message, now))
+  const a = answer('我这张卡找回来了，要谁去哪改状态？', now, prior)
+  assert.match(a.text, /失物帖.*发帖人.*标记已找回/)
+  assert.doesNotMatch(a.text, /标记已归还|解除挂失/)
+  for (const q of ['我的银行卡找回来了怎么改状态', '找回账号后怎么改状态', '卡找回来了，怎么改挂失状态？', '老师给我的作业找到了怎么改状态']) {
+    assert.doesNotMatch(answer(q, now, prior).text, /标记已找回/, q)
+  }
+})
+
 test('先分清本机操作、演示身份和读取别人的记录', () => {
   for (const [question, topic] of [
     ['想备份本学期课表，调过的课程能留着吗？', 'timetable-semester'],

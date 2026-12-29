@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, cancelOnce, groupHint, guideExcerpt, isTaskStep, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
+import { asksOwnGroup, cancelOnce, groupHint, guideExcerpt, isTaskStep, lostStatus, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -660,6 +660,11 @@ export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContex
   const topic: ProductTopic | undefined = guide.topics.find(item => item.id === context.topicId)
   if (!topic || context.revision !== guide.revision)
     return { text: '刚才引用的手册已更新。你想打开哪项功能？', sources: [] }
+  if (kind === 'found' && (context.lastFollowUp === 'lost' || context.lastFollowUp === 'pickedUp')) {
+    const status = lostStatus(context.lastFollowUp === 'pickedUp')
+    if (status)
+      return productAnswer(status)
+  }
   const answer = productAnswer(topic)
   const hint = followUpHint(topic, kind)
   const previousHint = followUpHint(topic, context.lastFollowUp)

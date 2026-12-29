@@ -396,19 +396,26 @@ export function taskGuide(step: keyof typeof taskInstructions) {
 // The author menu only offers the outcome for the role chosen at publication.
 // “失物招领” can also name the channel, so it does not settle that role.
 function lostPostGuide(q: string) {
-  if (!/帖|招领|寻物|失物|捡到|拾到/.test(q) || /挂失|学籍|登录|银行|账号|补办|[替帮代]我/.test(q))
+  const post = /帖|招领|寻物|失物|捡到|拾到/.test(q)
+  const recoveredItem = /(?:卡|手机|耳机|书包|雨伞).{0,4}找回来?了/.test(q) && /改状态|标记/.test(q)
+  if ((!post && !recoveredItem) || /挂失|学籍|登录|银行|账号|补办|[替帮代]我/.test(q))
     return
   const returned = /归还|交还|还给.{0,3}失主|送还/.test(q)
   const found = /[找领]回|找到了/.test(q)
   if (!(found || returned) || !/标记|状态|结束|处理[中完]|[告通]知|知道|不用再|关闭/.test(q))
     return
+  const pickedUp = /捡到|拾到|招领/.test(q.replace(/失物招领/g, '')) || returned
+  const seeking = /寻物|我在寻找/.test(q) || (found && !pickedUp)
+  return lostStatus(pickedUp === seeking ? undefined : pickedUp, !post)
+}
+
+export function lostStatus(pickedUp?: boolean, implicit = false) {
   const topic = article('community-help', '标记已找回')
   if (!topic)
     return
-  const pickedUp = /捡到|拾到|招领/.test(q.replace(/失物招领/g, '')) || returned
-  const seeking = /寻物|我在寻找/.test(q) || (found && !pickedUp)
-  const body = pickedUp === seeking ? topic.body : topic.body.replace(pickedUp ? '「标记已找回」或' : '或「标记已归还」', '')
-  return { ...topic, title: '校园 · 失物帖状态', body: `${body}共享版状态公开，本机试用同学看不到。` }
+  const body = pickedUp === undefined ? topic.body : topic.body.replace(pickedUp ? '「标记已找回」或' : '或「标记已归还」', '')
+  const lead = implicit ? '如果指校园失物帖，' : ''
+  return { ...topic, title: '校园 · 失物帖状态', body: `${lead}${body}共享版状态公开，本机试用同学看不到。` }
 }
 
 function communityGuide(q: string) {
