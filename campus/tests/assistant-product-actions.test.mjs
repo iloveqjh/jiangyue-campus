@@ -120,6 +120,21 @@ test('失物帖按本人刚选的身份收尾，问卡片挂失或恢复账号�
   }
 })
 
+test('竞赛示例的报名截止不能当作真实比赛日，其他示例不附带赛事结论', () => {
+  const title = '大学生竞赛报名示例'
+  const content = { title, category: 'contest', verificationStatus: 'demo', source: '合成演示', summary: '报名', deadline: '2027-04-03' }
+  const contest = { id: 'campus-demo', kind: 'affair', state: 'published', revision: 1, applicableTo: '合成', content }
+  for (const read of [answer, createCampusTurnAnswerer([contest])]) {
+    for (const q of [`学生事务里的${title}，截止那天就是去比赛的日子吗？`, `${title}的比赛时间是几号？`]) {
+      const result = read(q, now)
+      assert.match(result.text, /演示资料.*无法据此确认真实/)
+      assert.match(result.text, /报名截止不等于比赛日期/)
+      assert.doesNotMatch(result.text, /2027年|4月3日/)
+    }
+    assert.doesNotMatch(read('奖学金申请示例的截止时间是真的吗？', now).text, /比赛日期/)
+  }
+})
+
 test('有截止日是限定通知，问哪里看修改和追问首页条数不会被当成查日期', () => {
   const q = '学生事务的比赛通知怎么标成最近关注？'
   const first = followUpContext(q, answer(q, now))

@@ -298,7 +298,10 @@ function affairFollowUp(question: string) {
   return /^(?:(?:从哪[里儿]?|去哪[里儿]?|在哪[里儿]?|哪里)(?:办理|办|报名|申请)|报名(?:入口|链接|平台|时间|截止时间|要多少钱|费多少)|还(?:能|可以)报名|(?:什么|啥)时候截止|几号截止|(?:怎么|如何)(?:办理|报名|申请)|(?:要|需要)?(?:带|提交|准备|上传)(?:什么|哪些|啥)(?:材料|证件)?)$/.test(text)
 }
 
-const demoAffairHint = '演示资料中的日期随演示变化，无法据此确认真实截止时间。示例材料和流程不能作为办理依据，请核对学校当期正式通知。'
+function demoAffairHint(subject: string) {
+  const contest = /[竞比]赛/.test(subject) ? '报名截止不等于比赛日期。' : ''
+  return `演示资料中的日期随演示变化，无法据此确认真实截止时间。${contest}示例材料和流程不能作为办理依据，请核对学校当期正式通知。`
+}
 
 function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?: ReturnType<typeof affairField>): string {
   const text = normalizeSearchText(question.normalize('NFKC'))
@@ -322,7 +325,7 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
     const start = formatAffairDate(affair.startAt)
     const deadline = formatAffairDate(affair.deadline)
     if (affair.verificationStatus === 'demo')
-      return demoAffairHint
+      return demoAffairHint(affair.title)
     if (state === 'ended')
       return `这份通知的截止时间已过（${deadline}）。可以查阅原件，请另行核对新一期通知。`
     const startHint = state === 'upcoming' ? `这份通知从 ${start} 开始。` : ''
@@ -692,7 +695,7 @@ function missingCampusFact(q: string, campus = '') {
   if (/[转换]专业|专业转[入出走]/.test(q) && /绩点|gpa|条件|门槛|资格|原[话文]|政策|要求/.test(q))
     return '现有资料没有转专业通知原文，无法确认绩点要求或申请资格。请核对学校当年正式通知。'
   if (/示例|演示(?!文稿)/.test(q) && /奖学金|[比竞]赛|考试报名/.test(q) && /日期|时间|截止|来得及|错过|进行中|材料|流程/.test(q))
-    return demoAffairHint
+    return demoAffairHint(q)
   const subject = /奖学金|助学金|学生证|校园卡/.exec(q)?.[0]
   if (subject) {
     const item = /截止|最迟|最后一天/.test(q) ? '截止日期' : /挂失/.test(q) ? '挂失流程' : /补办|办理|申请/.test(q) ? '办理材料和流程' : ''
