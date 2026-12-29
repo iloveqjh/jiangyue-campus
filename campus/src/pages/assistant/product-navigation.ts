@@ -583,7 +583,7 @@ function communityGuide(q: string, brokenLink = false) {
   if (task)
     return taskGuide(task)
   if (/本机试用|仅本机|存[在到]本机/.test(q) && /[看刷收][得不]?[见到]|送达|(?:谁|失主)可见/.test(q)
-    && !/草稿|收藏|举报|管理员|申请|反馈|投稿|课表|日程|资料|评价|微信|共享|不是在?本机|失败|长按|推送|通知/.test(q) && !publicReplyChange.test(q)) {
+    && !/草稿|收藏|举报|管理员|申请|反馈|投稿|课表|日程|资料|评价|微信|共享|不是在?本机|失败|长按|推送|通知/.test(q.replace(/微信(?:里|小程序)?的?[「“]?(?=江粤校园)/, '')) && !publicReplyChange.test(q)) {
     const reply = /私密|仅我和|回复|留言|评论/.test(q)
     if (reply ? /帖|校园墙|私密回复/.test(q) : /招领|寻物|失主|(?:动态|求助帖).*(?:同学|别人|其他人|[室舍]友|全班)/.test(q)) {
       const topic = reply ? article(privateTopic, '本机试用') : article(communityTopic, '保存到本机')

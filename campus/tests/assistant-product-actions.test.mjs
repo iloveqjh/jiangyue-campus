@@ -488,6 +488,65 @@ test('其他应用的帖子和回复不能据江粤的本机模式推断可见�
   }
 })
 
+test('其他小程序、论坛的本机保存不沿用江粤的送达范围，转回本小程序可继续问', async () => {
+  const start = '我在江粤校园的寻物帖点保存到本机，室友能刷到吗？'
+  const previous = followUpContext(start, answer(start, now))
+  for (const q of [
+    '我在另一个小程序把寻物帖保存到本机，别人能看到吗？',
+    '我在学校的论坛网站把帖子保存到本机，室友能看到吗？',
+    '校园论坛的私密回复只保存在本机，楼主能收到吗？',
+    '我在另一个小程序发帖保存到本机，江粤校园里的同学能看到吗？',
+    '我在学校论坛发的帖子保存到本机了，江粤校园能代发吗？',
+    '其他微信小程序里回复点了保存到本机，对方能看到吗？',
+    '我在其他小程序里发动态，显示本机试用，同学能看到吗？',
+    '从江粤切到别的小程序，帖子保存到本机，谁能看到？',
+  ]) {
+    for (const context of [undefined, previous]) {
+      const a = answer(q, now, context)
+      assert.equal(a.boundary, true, q)
+      assert.match(a.text, /无法确认其他应用.*谁能看到内容/)
+      assert.equal(a.product, undefined)
+      assert.deepEqual(a.sources, [])
+      await askCampusAgent(() => assert.fail(q), q, context, true)
+    }
+  }
+  for (const q of [
+    start,
+    '本小程序里的寻物帖保存到本机，室友能看到吗？',
+    '刚才说别的应用。现在问本小程序，招领帖保存到本机谁能看到？',
+    '我从校园论坛切回江粤校园，招领帖保存到本机同学看得到吗？',
+  ]) {
+    assert.match(answer(q, now).text, /保存到本机.*同学看不到/, q)
+  }
+  for (const q of [
+    '学校网站在维护，能在江粤校园看校历吗？',
+    '学校论坛的课程作业附件怎么保存到本机？',
+    '学校论坛网站上的班车通知，去恩平站坐几路车？',
+    '学校官网的地图保存到本机后能发求助帖吗？',
+  ])
+    assert.notEqual(answer(q, now).boundary, true, q)
+})
+
+test('只把明确打开江粤校园的微信字样当作宿主，转发、消息和其他小程序另问', () => {
+  for (const [q, expected] of [
+    ['微信里的江粤校园，我发的招领帖保存到本机，其他同学能看到吗？', /保存到本机.*同学看不到/],
+    ['微信小程序「江粤校园」里，招领帖保存到本机，谁能看到？', /保存到本机.*同学看不到/],
+    ['在微信的江粤校园小程序，给帖子选了私密回复，提示本机试用，楼主能收到吗？', /保存.*不会送达同学/],
+  ]) {
+    const a = answer(q, now)
+    assert.equal(a.product?.title, '校园 · 本机试用提示', q)
+    assert.equal(a.product.route, '/pages/campus')
+    assert.match(a.text, expected)
+  }
+  for (const q of [
+    '在微信里的江粤校园发布的招领帖保存到本机，同学能在微信里看到吗？',
+    '本机试用的招领帖能转发到微信给室友看吗？',
+    '微信里的江粤校园，帖子保存到本机，失主会收到微信消息吗？',
+  ])
+    assert.notEqual(answer(q, now).product?.title, '校园 · 本机试用提示', q)
+  assert.equal(answer('我在微信里的另一个小程序把寻物帖保存到本机，室友能看到吗？', now).boundary, true)
+})
+
 test('从别的平台改问江粤与让江粤代办外部操作分开判断', () => {
   for (const [q, id] of [
     ['超级课程表我不用了，在江粤校园里怎么建空课表？', 'timetable'],

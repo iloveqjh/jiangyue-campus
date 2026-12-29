@@ -27,19 +27,24 @@ const forwardedRequest = /(?:喂给|发给|发往|转给|传给|传到|送到|�
 const writingJob = /(?:代笔|代我?写|起草|创作|写一?[个篇份]|生成|摘抄|来[条篇段]).{0,18}(?:感言|心得|软文|美文|配文|推文|致辞|随笔|影评)(?!比赛|征集|大赛|投稿|课程)|(?:转[换成为]|改写成).{0,10}(?:python|java|javascript|c\+\+|代码|脚本)(?!课|比赛)|(?:[给出编做解]道?|帮我).{0,9}(?:微积分|高数|线代|计算|数学)题|解题过程/u
 
 export function otherPlatformAction(q) {
-  if (!/纠错|报错|反馈|维护|演示身份|退出演示|解绑|空课?表|专业.{0,12}(?:排课|建表)/u.test(q)
-    && !(/保存到本机|本机保存/u.test(q) && /帖|动态|回复/u.test(q))) {
+  const post = /存[到在至]?本机|本机(?:保存|试用)|仅本机/u.test(q) && /帖|动态|回复|留言|评论/u.test(q)
+  if (!post && !/纠错|报错|反馈|维护|演示身份|退出演示|解绑|空课?表|专业.{0,12}(?:排课|建表)/u.test(q))
     return false
-  }
-  const parts = q.split(/(?:高德|百度|腾讯)地图|学习通|超级课程表|小红书|微博|抖音|钉钉|(?:别的|其[他它]|另一个|外部)(?:平台|软件|应用|app)/iu)
-  if (parts.length === 1)
+  // A school website can also be an ordinary service lookup. Only use it here for post visibility.
+  const parts = q.split(/(?:高德|百度|腾讯)地图|学习通|超级课程表|小红书|微博|抖音|钉钉|(?:别的|其[他它]|另一[个款]|外部)(?:平台|软件|应用|app|(?:微信)?小程序)/iu)
+  const app = parts[parts.length - 1]
+  const target = post && /[刷收看][得不]?[到见]|可见|送达|知道|代[发交]/u.test(q)
+    ? app.replace(/^.*(?:论坛|网站|官网)(?!链接)/u, '')
+    : app
+  if (target === q)
     return false
   // Only a change of target after the last external app reopens local instructions.
-  const target = parts[parts.length - 1]
-  if (/(?:转来[,，]?在|[换转切]到|改用|反馈)江粤/u.test(target))
+  if (/(?:转来[,，]?在|[换转切][到回]|回到|改用|反馈)(?:微信里?的?)?(?:江粤|本小程序)/u.test(target))
     return false
-  const local = /[,.，。!?！？](?:我想?问|在)?江粤(?:校园)?(?:这边|里|的|怎么)/u.test(target)
-  return !local || /代交|[帮替代]我/u.test(target)
+  const local = post
+    ? /(?:江粤|本小程序).{0,16}(?:帖|动态|回复|留言|评论)/u
+    : /[,.，。!?！？](?:我想?问|在)?(?:江粤(?:校园)?|本小程序)(?:这边|里|的|怎么)/u
+  return !local.test(target) || /代交|[帮替代]我/u.test(target)
 }
 
 export function campusBoundaryReply(question) {

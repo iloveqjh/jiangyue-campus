@@ -35,6 +35,19 @@ test('external app corrections stay outside campus records, drafts and model cal
   assert.equal(await db.get('assistant_quotas', 'pilot'), undefined)
 })
 
+test('post visibility on another mini program or forum cannot use campus evidence', async () => {
+  const { ask, calls, db } = await fixture()
+  const { campusBoundaryReply } = await import('../lib/campus-request-scope.mjs')
+  for (const question of ['我把校园卡中心的求助帖保存到本机了，是另一个小程序，谁能看到？', '学校论坛里的校园卡中心帖子保存在本机，别人能看到吗？']) {
+    assert.match(campusBoundaryReply(question), /无法确认其他应用/)
+    await ask('askCampusAgent', { question, previous: { question: '校园卡中心在哪里', sourceIds: ['demo'] } })
+    await ask('answerCampusQuestion', { question, materialId: 'demo', revision: 1 })
+    await ask('planCampusTask', { question, previous: { mode: 'course', draft: { name: '合成课程', weekday: 2 } } })
+  }
+  assert.deepEqual(calls, [])
+  assert.equal(await db.get('assistant_quotas', 'pilot'), undefined)
+})
+
 test('account recovery questions stay local even with a previous service or draft', async () => {
   const { ask, db, calls } = await fixture()
   for (const question of ['原微信登录不了，换绑能把证件照发给你吗？', '登录忘记密码，重置凭证贴到这里吗？']) {

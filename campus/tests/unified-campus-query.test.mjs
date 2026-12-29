@@ -524,6 +524,28 @@ test('查校园把谁能看到或收到当作可见范围问题，普通词仍�
   assert.equal(page.bindings.showAnswer, false)
 })
 
+test('查校园对“谁可以看到”按提问平台说明可见范围，未提问的目录词不触发', async (t) => {
+  const page = await visitQuery(fixture(t))
+  for (const q of [
+    '另一个小程序把招领帖保存到本机，谁可以看到？',
+    '学校论坛的寻物帖保存到本机后谁能看到？',
+  ]) {
+    await enter(page, q, '查询')
+    assert.equal(page.bindings.showAnswer, true, q)
+    assert.equal(page.bindings.answer.boundary, true)
+    assert.equal(page.bindings.answer.product, undefined)
+    assert.match(page.bindings.answer.text, /无法确认其他应用.*谁能看到内容/)
+  }
+  await enter(page, '现在切回江粤，失物招领点了保存到本机，谁可以看到？', '查询')
+  assert.equal(page.bindings.showAnswer, true)
+  assert.match(page.bindings.answer.text, /保存到本机.*同学看不到/)
+  assert.equal(page.bindings.answer.product?.route, '/pages/campus')
+  for (const q of ['失物招领', '学校论坛', '《谁可以看到》']) {
+    await enter(page, q, '查询')
+    assert.equal(page.bindings.showAnswer, false, q)
+  }
+})
+
 test('查校园从手册切到底栏，重开可主动接回手册追问，普通返回不再留存', async (t) => {
   const f = fixture(t)
   const first = await visitQuery(f)
