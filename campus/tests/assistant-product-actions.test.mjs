@@ -38,7 +38,14 @@ test('从哪儿点进周边和单次换教室都能找到对应操作，地点�
     assert.match(result.text, /只改这一次/)
     assert.equal(result.product.route, '/pages/timetable/index?source=legacy')
   }
-  for (const q of ['下节课是不是换教室了？', '老师通知我每周都换教室，课表咋改', '江粤周边哪个去处离校门最近？'])
+  // The guide now documents weekly edits in the same article as single changes.
+  const recurring = answer('老师通知我每周都换教室，课表咋改', now)
+  assert.equal(recurring.product?.topicId, 'timetable-occurrence')
+  assert.match(recurring.product.title, /编辑课程/)
+  assert.equal(recurring.product.route, '/pages/timetable/index?source=legacy')
+  assert.match(recurring.text, /编辑课程.*上课地点.*教学周次.*保存课程/)
+  assert.doesNotMatch(recurring.text, /只改这一次|停这一次|确认调课/)
+  for (const q of ['下节课是不是换教室了？', '江粤周边哪个去处离校门最近？'])
     assert.ok(!['nearby-places', 'timetable-occurrence'].includes(answer(q, now).product?.topicId), q)
 })
 

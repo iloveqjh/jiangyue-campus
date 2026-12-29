@@ -444,7 +444,7 @@ const articleSteps = {
   scope: [occurrenceTopic, /^(?:这样|改完|我?点了?确认,?)?会?把?(?:学校|教务|同班|其他同学|班里其他人|别人).{0,8}[改变][动了]?$/, '只影响本机'],
   retainSemester: ['timetable-semester', [/(?:原来|上个?学期|之前|旧)/, /清掉|清空/], '旧学期课程和调整会保留', '切回时'],
   backupSemester: ['timetable-semester', [/备份/, /[哪怎]|按钮|留[一下个]/], '本学期备份', '更新当前备份'],
-  weekly: [occurrenceTopic, /(?:每周|每个?星期|以后都).{0,5}(?:换教室|改时间|改课|调课)/, '编辑课程'],
+  weekly: [occurrenceTopic, /(?:每周|每个?星期|以后都).{0,5}(?:换教室|改时间|改课|调课|都改(?:怎么|咋|如何))/, '编辑课程'],
   time: [agendaTopic, /全天.{0,3}怎么[关办改]|几点.{0,6}一整天/, '全天'],
   cancelOnce: [agendaTopic, cancelOnce, '确认取消'],
   editOnce: [agendaTopic, [/每周|重复|这条|事项|[这那]一?[次回]/, /只.{0,6}(?:[这本下上]周|[这下]个?星期|[这那]一?[次回])/, /[调改挪]到|只想?改|[改换]时间|编辑|提前|推[迟后]|[早晚].{1,3}小时/], '编辑这次'],
@@ -552,6 +552,8 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     if (!articleStep(step) || articleSteps[step][0] !== context?.topicId)
       continue
     if (step === 'proposalDraft' && /已提交|提交[了过完后]|[又再].{0,5}提交|点了.{0,3}提交/.test(q))
+      continue
+    if (step === 'weekly' && /课表|教务|老师的|全班/.test(q))
       continue
     if (step === 'revision' && noticeFact.test(q))
       continue
@@ -678,6 +680,8 @@ export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContex
     answer.product.title = '我的日程 · 查看原事项'
   if (isTaskStep(kind))
     answer.product.title = '校园 · 任务协助'
+  if (answer.product.lastFollowUp === 'weekly')
+    answer.product.title = '课表 · 编辑课程'
   if (answer.product.lastFollowUp === 'discussionScope')
     answer.product.title = '校园 · 本机试用提示'
   return answer

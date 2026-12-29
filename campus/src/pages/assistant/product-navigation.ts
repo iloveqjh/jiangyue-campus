@@ -82,12 +82,26 @@ function setupGuide(q: string) {
     return local('本机课表 · 添加个人课程', '先创建空课表', '添加个人课程')
 }
 
+function quickTimetableEdit(q: string) {
+  // A week or weekday can qualify the page name. Do not strip arbitrary owners.
+  const action = q.replace(/^(?:我的|本[机地]|(?:[这本下]周[一二三四五六日天]?|周[一二三四五六日天])的?)(?=课程?表)/, '')
+  if (/^只[改调换](?:[这本下]周[一二三四五六日天]?|周[一二三四五六日天])的?课程?表(?:怎么|咋|如何)(?:[弄改调]|操作)[?。!]*$/.test(q))
+    return article('timetable-occurrence', '我的课表', '只改这一次', '停这一次', '只影响本机')
+  if (/^(?:调课|课程?表(?:怎么|如何|咋)(?:[修更]?改|调整?)|(?:怎么|如何|咋)(?:调课|[修更]?改课程?表))[?。!]*$/.test(action)) {
+    const topic = article('timetable-occurrence', '我的课表', '只改这一次', '只影响本机', '每周都要改')
+    return topic && { ...topic, title: '课表 · 调整一次或每周的课' }
+  }
+}
+
 // “看自己的本机课表” can describe a destination. Don't generalize this
 // exception to arbitrary record lookups, even when a user names the calendar.
 export function localTimetablePage(q: string) {
   const setup = setupGuide(q)
   if (setup)
     return setup
+  const edit = /课程?表/.test(q) && quickTimetableEdit(q)
+  if (edit)
+    return edit
   const localPage = /(?:^|看着?|[进到在从开]|(?:我|自己|本人|个人|[这那当]一?[日天])的?)本[机地]课程?表/
   if (!localPage.test(q) || otherPerson.test(q) || requestRecord.test(q)
     || external.test(q) || /顺便|还想|另外|同时|再帮|电话|邮箱|住址/.test(q) || keepsAccountOrInboxLocal(q)) {
@@ -128,10 +142,9 @@ function scheduleGuide(q: string) {
     return article('timetable-semester', '本学期备份', '更新当前备份')
   if (/^(?:我的|本[机地])?课程?表[?。!]*$/.test(q) && timetable)
     return { ...timetable, title: '我的课表', body: '点「我的 → 我的课表」，选择要看的教学周和日期。' }
-  if (/^(?:调课|课程?表(?:怎么|如何|咋)(?:[修更]?改|调整?)|(?:怎么|如何|咋)(?:调课|[修更]?改课程?表))[?。!]*$/.test(q)) {
-    const topic = article('timetable-occurrence', '我的课表', '只改这一次', '只影响本机', '每周都要改')
-    return topic && { ...topic, title: '课表 · 调整一次或每周的课' }
-  }
+  const edit = quickTimetableEdit(q)
+  if (edit)
+    return edit
   const changeRoom = /(?:[这那下]一?|一)[节堂]|本次课|临时/.test(q) && /[换改].{0,8}(?:教室|上课地点)|教室.{0,4}[换改]/.test(q)
   const localChange = /本[机地]课表/.test(q) && /换教室|改[到为]|调课/.test(q) && /[那这]次|第.{1,2}次|一[节次回]|两次/.test(q)
   if ((localChange || (changeRoom && /课表/.test(q) && navigation.test(q) && !/照旧|不变|查看|怎么查/.test(q))) && !/每周|每次|以后都|所有|全部|老师的|替我|帮我改|全班|哪间|哪个教室/.test(q))
@@ -154,8 +167,9 @@ function scheduleGuide(q: string) {
   if (backup)
     return { ...backup, title: '课表设置 · 本学期备份' }
   const alternate = /[单双]周/.test(q)
-  if ((/本[机地]课表/.test(q) || (alternate && /课/.test(q))) && /每周|每个?星期|[单双]周/.test(q)
-    && /[换改].{0,6}(?:教室|地点|节次|时间)/.test(q) && (navigation.test(q) || /一节节|每节|逐[一节次]/.test(q))) {
+  const weekly = /每周|每个?星期|[单双]周|以后都/.test(q) && /[换改调].{0,6}(?:教室|地点|节次|时间|(?:周|星期)[一二三四五六日天])/.test(q)
+  if (weekly && /课/.test(q) && (navigation.test(q) || /一节节|每节|逐[一节次]/.test(q))
+    && !/全班|老师的|[替帮代]我|校历|补课|调休|学校安排|申请|查看|怎么查|哪间|哪个教室/.test(q)) {
     const topic = article('timetable-occurrence', '我的课表', '编辑课程')
     if (!topic)
       return

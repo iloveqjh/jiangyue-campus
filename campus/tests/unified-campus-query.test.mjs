@@ -697,6 +697,41 @@ test('校园查询从转专业门槛换问成绩时，先说明谁可以查，�
   assert.doesNotMatch(page.bindings.answer.text, /仅限本人/)
 })
 
+test('调课先分清只改这一周、以后每周和校历补课，不把日期当成他人姓名', async (t) => {
+  const f = fixture(t)
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  const ask = async (q) => {
+    await enter(page, q, '查询')
+    assert.equal(page.bindings.showAnswer, true, q)
+    return page.bindings.answer
+  }
+  for (const q of ['课表以后每周都换教室，怎么改', '老师说以后每周五这节课都换教室了，课表怎么改', '以后都换教室了，课表怎么改', '这门课以后都改到星期三怎么操作', '怎么把每周的课都改到周三']) {
+    const answer = await ask(q)
+    assert.equal(answer.product?.topicId, 'timetable-occurrence', q)
+    assert.match(answer.product.title, /编辑课程/, q)
+    assert.match(answer.text, /编辑课程.*教学周次.*保存课程/)
+    assert.doesNotMatch(answer.text, /只改这一次|原课日期|无法查询他人/)
+  }
+  for (const q of ['这周的课表怎么改', '周五的课表怎么改', '只改这周的课表怎么弄', '我的课表怎么改']) {
+    const answer = await ask(q)
+    assert.match(answer.text, /原日期.*只改这一次/, q)
+    assert.doesNotMatch(answer.text, /学业中心|仅限本人/)
+  }
+  await ask('老师说这节课临时换教室，课表怎么改')
+  const change = await ask('不是只改这周，以后每周都改怎么弄')
+  assert.match(change.product?.title, /编辑课程/)
+  assert.match(change.text, /编辑课程.*教学周次/)
+  assert.doesNotMatch(change.text, /只改这一次|停这一次/)
+  for (const q of ['周同学的课表怎么改', '帮我查本周的课表', '老师的课表以后每周都换教室，怎么改', '学校要求全班以后都改到星期三，课表怎么改', '教务课表以后每周都换教室，怎么改']) {
+    await enter(page, q, '查询')
+    assert.doesNotMatch(page.bindings.answer.text, /只改这一次|编辑课程/, q)
+  }
+  const makeup = await ask('9月29日的课改到哪天？')
+  assert.match(makeup.text, /补课/)
+})
+
 test('校园查询从手册返回能追问改课范围，清空或换成资料名即结束手册话题', async (t) => {
   const f = fixture(t)
   const page = f.mount(queryPage, await magnifier(f))
