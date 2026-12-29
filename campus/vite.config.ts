@@ -119,12 +119,12 @@ export default defineConfig(({ mode }) => ({
         if (!chunk.fileName.endsWith('.js') || /\basync\b|__awaiter|regenerator/.test(code))
           return
         // The synchronous navigation helper bundles the product guide as JSON.
-        // Keep Vue components and shared runtime chunks unchanged.
-        const format = output.format === 'cjs' && (chunk.fileName.startsWith('pages/assistant/') || chunk.fileName.startsWith('utils/'))
+        const helper = (chunk.fileName.startsWith('pages/assistant/') || chunk.fileName.startsWith('utils/'))
           && chunk.moduleIds.length > 0
           && chunk.moduleIds.every(id => id.endsWith('.ts') || id.endsWith('/cloudfunctions/communityApi/lib/campus-product-guide.json'))
-          ? 'cjs'
-          : undefined
+        // Only these synchronous home controls use the same CommonJS pass.
+        const home = /^components\/Home(?:LayoutEditor|PinButton|QuickTools)\.js$/.test(chunk.fileName)
+        const format = output.format === 'cjs' && (helper || home) ? 'cjs' : undefined
         return transformWithEsbuild(code, chunk.fileName, { loader: 'js', format, minifyIdentifiers: true, charset: 'utf8', target: 'esnext' })
       },
     },
