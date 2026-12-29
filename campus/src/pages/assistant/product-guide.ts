@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, groupHint, guideExcerpt, isTaskStep, noBallot, productNavigation, publicReplyChange, stayPrivate, taskGuide, taskStep } from './product-navigation'
+import { asksOwnGroup, groupHint, guideExcerpt, isTaskStep, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -66,6 +66,7 @@ export function unrelatedToLocalGuide(q: string) {
     || (/投票/.test(q) && /选举|竞选|班委|评选|选秀|微信群|腾讯文档/.test(q))
     || (/答复码|邀请码/.test(q) && /选课|注册|招新|教务|选举|腾讯会议/.test(q))
     || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
+    || /(?:课程|[调停选补]课)通知/.test(q)
     || /微信[首主]页/.test(q) || (/失物|[找领]回/.test(q) && /银行|挂失|补办/.test(q) && !/帖|发布/.test(q))
     || /招领处|失物处/.test(q)
     || (/微信|微博|抖音|公众号|小红书/.test(q) && /星标|点.{0,3}星|收藏的帖/.test(q))
@@ -437,13 +438,15 @@ const articleSteps = {
   backupSemester: ['timetable-semester', [/备份/, /[哪怎]|按钮|留[一下个]/], '本学期备份', '更新当前备份'],
   weekly: [occurrenceTopic, /(?:每周|每个?星期|以后都).{0,5}(?:换教室|改时间|改课|调课)/, '编辑课程'],
   time: [agendaTopic, /全天.{0,3}怎么[关办改]|几点.{0,6}一整天/, '全天'],
-  editOnce: [agendaTopic, [/每周|重复|这条|事项/, /只.{0,6}(?:这周|本周|这次|这一次)/, /[调改]到|[改换]时间|编辑/], '编辑这次'],
+  editOnce: [agendaTopic, [/每周|重复|这条|事项|[这本下上]周.{0,3}[这那]一?[次回]/, /只.{0,6}(?:[这本下上]周|[这下]个?星期|[这那]一?[次回])/, /[调改挪]到|只想?改|[改换]时间|编辑|提前|推[迟后]|[早晚].{1,3}小时/], '编辑这次'],
+  restoreItem: [agendaTopic, [/[点勾标].{0,5}完成|完成.{0,3}点错/, /手滑|误点|不小心|改回|恢复|撤[销回]/], '误点「完成」'],
   exportOnce: [agendaTopic, [/手机日历/, /重复|每周|[几本后]周|这次|其[他余]周/, /[写加]|同步/], '重复事项只加这次', '不会自动同步'],
   removeActivity: [agendaTopic, /移出(?:我的?)?日程/, '不删原帖'],
   remind: [agendaTopic, /手机(?:日历)?[也能上设置]*提醒(?:我|一下)?$/, '提醒'],
-  invite: [availabilityTopic, [/^邀请|[一这那同][份个张]?邀请|邀请码|投票/, /邀请(?!我).{0,12}(?:共用|群里|都用|[一几]份|所有人|每个人|都填)|用同一[份个张]?邀请/], '下一份邀请'],
+  invite: [availabilityTopic, [/^邀请|[一这那同][份个张条]?邀请|邀请码|投票/, sharedInvite], '下一份邀请'],
   unanswered: [availabilityTopic, noBallot, '未答不能算能到'],
-  pendingVotes: [availabilityTopic, /[收答填回].{0,12}(?:全员|都能到|到齐|都同意|汇总)/, '已答', '时段汇总'],
+  replyCount: [availabilityTopic, [/已答|答复码/, /人数.{0,5}[没未不]有?(?:变|更新|增加)/], '收取答复'],
+  pendingVotes: [availabilityTopic, /[收答填回].{0,12}(?:全员|都能到|到齐|都同意|汇总|统计$)/, '已答', '时段汇总'],
   expired: [availabilityTopic, /^(?:它|页面|邀请码?)?(?:说|显示|提示)?已?过期/, '邀请过期'],
   member: [availabilityTopic, [/邀请码|被[叫邀].{0,4}填|别人建的|[他她]给的码/, /选时[间段]|怎么填|咋填/], '成员填报'],
   voteCode: [availabilityTopic, [/[拿收]到[了一串份个]*码/, /[贴填]|怎么用/], '成员填报', '当前投票'],
@@ -455,9 +458,10 @@ const articleSteps = {
   read: [messageTopic, /进.{0,6}未读.{0,5}(?:没了|消失)/, '标记为已读'],
   unfollow: [affairTopic, /(?:不想|取消|不再)关注(?:这条)?了?$/, '移出近期'],
   follow: [affairTopic, [/截止|按钮|没找到|^(?:怎么|为什么)?不显示/, /加[入到]?近期/], '加入近期'],
-  revision: [affairTopic, [/^(?:[这那]条|原来的|刚才的)?通知|事务|它|关注的|截止日|加过/, /改了?|修订|有更新/, /哪.{0,4}[看找]|新版|最新版本/], '查看修订'],
+  revision: [affairTopic, [/^(?:要是|如果)?(?:[这那]条?|原来的|刚才的)?通知|事务|它|关注的|截止日|加过/, /改了?|修订|有更新/, /哪.{0,4}[看找]|新版|最新版本/], '查看修订'],
   showFollowed: [affairTopic, [/首页/, /关注|加[入到]?近期/, /显示|并排|出现|几条|两条|都放/], '近期事务'],
-  registered: [affairTopic, /^[这样我就算已经是了]*报上?名(?:就算成功)?了?没?$/, '不等于报名'],
+  registered: [affairTopic, /^(?:我?(?:点了?)?(?:加入近期|关注)[了后]?,?)?[这样我就算已经是能了]*报上?名(?:(?:就算)?成功)?了?没?$/, '不等于报名'],
+  contestPlace: [affairTopic, [/^(?:我?这样|我?(?:点了?)?(?:加入近期|关注))/, /(?:能|有了?|得到|算|获得|拿到)(?:参赛(?:名额|资格)|资格参赛)了?没?$/], '不等于报名'],
   accept: [communityTopic, /对方邀请我.{0,3}(?:接|还要|确认)/, '确认接下'],
   applicant: [communityTopic, [/交[过了完]?申请|报[了过]名/, /直接|就[能可]|开始|接下/], '提交申请', '确认接下'],
   handover: [communityTopic, [/确认[之以]?前|[没未]确认/, /交接信息|我的联系方式/, /定向|分享/], '主动分享'],
@@ -491,14 +495,15 @@ function articleStep(kind: string): kind is keyof typeof articleSteps {
 const differentSubject = new Map([
   ['my-favorites', /消息|聊天|好友|联系人|门店|评分|同学的|别人|[室舍]友|微信|课程|日程|资料|微博|抖音/],
   ['home-layout', /课程|课表|日程|推送|论文|文档/],
-  [agendaTopic, /课表|调课|教室|考试|预约|预订|报名|退订/],
+  [agendaTopic, /课表|课程|[调上节门堂次的]课|教室|考试|预约|预订|报名|退订|任务|签到|打卡/],
+  [affairTopic, /课程|课表|调课|考试|推送|[替帮代]我|代办/],
   [occurrenceTopic, /日程|活动|预约|考试|报名|事项|开会/],
   ['learning-resources', /私密|私信|纠错|投稿|任务|申请/],
   [privateTopic, /私密对话|投稿|评价|纠错|反馈|任务|资料|收藏|举报人|举报者|头像|昵称|课程|日程|课表|成绩/],
   [proposalTopic, /任务|申请|请假|报名|评价|发帖|校园墙|回复|课表|日程|纠错|反馈|[替帮代]我|(?:同学|[室舍]友|别人|他人|[他她])的/],
   ['timetable', /成绩|考试|报名|教务|申请|[室舍]友的|同学的|哪门课|上什么课|几节课|学号/],
   ['timetable-semester', /成绩|考试|报名|教务|申请|草稿|资料|日程|消息|照片|反馈|文件|联系人|设备|同学|[室舍]友/],
-  [availabilityTopic, /报名|选修|选课|网课|注册|助学|招新|班委|选举|评选|任务/],
+  [availabilityTopic, /报名|选修|选课|网课|注册|助学|招新|班委|选举|评选|任务|[帮替代]我|代发|不[是问].{0,5}(?:投票|共同空档)/],
   [communityTopic, /课表|日程|校历|成绩|学号|奖学金|助学|社团|社联|事务|竞赛|比赛|办证|学生证|证件|请假/],
 ])
 
@@ -521,6 +526,10 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     if (!articleStep(step) || articleSteps[step][0] !== context?.topicId)
       continue
     if (step === 'proposalDraft' && /已提交|提交[了过完后]|[又再].{0,5}提交|点了.{0,3}提交/.test(q))
+      continue
+    if (step === 'revision' && noticeFact.test(q))
+      continue
+    if ((step === 'editOnce' || step === 'restoreItem') && /(?:手机|系统)日历|活动帖/.test(q))
       continue
     const clues = articleSteps[step][1]
     if (clues instanceof RegExp ? clues.test(q) : clues.every(rule => rule.test(q)))
@@ -583,6 +592,8 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
       return text.replace('同一个开关', '「使用动效」')
     if (kind === 'applicant')
       return text.replace(/^.*?提交申请」，/, '')
+    if (kind === 'contestPlace')
+      return `${text}参赛资格和名额请按原通知核实。`
     if (kind === 'reported')
       return `私密回复限双方查看。${text}`
     if (kind === 'unanswered')

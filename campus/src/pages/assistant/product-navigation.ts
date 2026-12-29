@@ -25,6 +25,8 @@ const requestRecord = /[替帮给]我[查读看]|给我[列发]|调取|列出|�
 export const stayPrivate = /(?:不想|不要|不愿|别让|不让|避免|担心).{0,5}(?:公开|大家|所有人)/
 export const publicReplyChange = /[改转换切想][为回成到]?公开|(?:想让|[改转换切]成).{0,4}(?:大家|所有人|全校同学).{0,4}(?:可见|看[得见到])/
 export const noBallot = [/[未没不]有?[答回填交]/, /默认|算|有空|能来|能到/]
+export const sharedInvite = /用同一[份个张条]?邀请|同一[份个张条]?邀请.{0,6}发|邀请(?!我).{0,12}(?:共用|群里|都用|[一几]份|所有人|每个人|都填)/
+export const noticeFact = /哪天|几[号点月]|什么时候|何时|截止[到日时]|报名(?:费|截止|入口|材料)|哪些材料|什么材料|要[带交]|怎么报名/
 
 const timetable = article('timetable-occurrence')
 
@@ -128,10 +130,18 @@ function scheduleGuide(q: string) {
 // Echo only an explicit weekday and an unambiguous time. A choice of dates,
 // a time range, or an unspecified morning/evening needs the student's input.
 function timedAgenda(q: string) {
-  if (!/日程|新建事项|待办|小程序.{0,5}记/.test(q) || !/每周|每星期|每礼拜/.test(q) || !/[选填关]|设置?|钟点|全天/.test(q))
+  if (!/日程|新建事项|待办|小程序.{0,5}记/.test(q) || /课表|课程|[节门堂]课|报名|预约|手机日历|活动帖/.test(q))
     return
+  if (!/每周|每个?(?:星期|礼拜)/.test(q)) {
+    if (/全天/.test(q) && /钟点|时间|几点/.test(q) && navigation.test(q))
+      return article('personal-agenda', '新建事项', '关掉「全天」', '保存事项')
+    return
+  }
   const selection = /((?:周|星期|礼拜)[一二三四五六日天1-7])的?(上午|下午|早上?|晚上?)?(\d{1,2}|十[一二]?|[一二两三四五六七八九])(?:点(半|[0-5]?\d分?)?|:([0-5]\d))(?![\d一二三四五六七八九十刻])/u.exec(q)
-  if (!selection || /或|还是|不确定|改[到成]|不是/.test(q) || q.match(/[一二两三四五六七八九十\d](?:点|:\d\d)/g)?.length !== 1)
+  const create = /一次.{0,6}[建记加录设]|连[记加]|重复.{0,4}[建记加]|[建记加].{0,6}几次/.test(q)
+  if (!selection && create)
+    return article('personal-agenda', '新建事项', '每周重复', '保存事项')
+  if (!selection || !(create || /[选填关设]|钟点|全天/.test(q)) || /或|还是|不确定|改[到成]|不是/.test(q) || q.match(/[一二两三四五六七八九十\d](?:点|:\d\d)/g)?.length !== 1)
     return
   const [, day, period, raw = '', minutes, digital] = selection
   const hours = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
@@ -153,7 +163,7 @@ function timedAgenda(q: string) {
 function homeGuide(q: string) {
   if (/校历/.test(q) && /切回|回到|返回/.test(q) && /今天|本月/.test(q) && /下个?月|上个?月|翻月|日期|选日/.test(q))
     return article('calendar')
-  if (/最近要做/.test(q) && /其他|另外|删|丢|只[有挂显见]|没了/.test(q))
+  if (/最近要做/.test(q) && /其他|另外|删|丢|只[有挂显见]|就一[条件]|没了/.test(q))
     return article('personal-agenda', '最近要做')
   if (/江粤|首页|每日签到|校园火花/.test(q) && /点亮|已签到/.test(q) && /点名|到过|出勤|考勤/.test(q) && !/代签|补签|签到码/.test(q))
     return article('daily-checkin')
@@ -397,6 +407,14 @@ export function productNavigation(q: string) {
     return article('my-messages', '我的消息', '点对应通知', '私密回复限双方')
   if (keepsAccountOrInboxLocal(q))
     return
+  if (/学生事务|(?:[比竞]赛|活动|办事)(?:报名)?通知/.test(q) && !noticeFact.test(q) && !external.test(q.replace('浏览器', ''))) {
+    if (/原文|来源链接|通知链接/.test(q) && /[点打]不开|无法(?:预览|打开)|预览不了|链接失效|复制|浏览器/.test(q)) {
+      const topic = article('student-affairs', '原文打不开')
+      return topic && { ...topic, body: `在「学生事务」打开通知详情，查看「信息来源与核验」。有来源链接时，${topic.body}` }
+    }
+    if (/怎么|如何|哪里|想/.test(q) && /关注|加入近期/.test(q) && !/改|更新|修订|取消|不再|移出|消息|首页/.test(q))
+      return article('student-affairs', '材料找通知', '加入近期')
+  }
   // The resource page copies either a web address or a platform search term.
   if (/(?:学习|课程)资源/.test(q) && /搜索词|链接|网址|网页地址/.test(q) && /复制|[粘贴]|播放|打开|[从往到去]哪/.test(q)
     && !external.test(q.replace(/浏览器|网页/g, '')) && !/微信|通知|申请|投稿|发帖|下载/.test(q)) {
@@ -424,12 +442,14 @@ export function productNavigation(q: string) {
   }
   if (/共同空档/.test(q) && noBallot.every(rule => rule.test(q)))
     return article('common-availability', '未答不能算能到', '时段汇总')
+  if (/共同空档|邀同学填报/.test(q) && sharedInvite.test(q) && !/报名|注册|招新|选课|任务|代发|帮我/.test(q))
+    return article('common-availability', '下一份邀请')
   if (/共同空档|按课表找/.test(q) && /班[组级]/.test(q) && /自己加|手填|个人.{0,5}课|选修/.test(q) && /算|代表|避开|包括|考虑|包含/.test(q))
     return article('common-availability', '仅按排课估算')
   if (/投票/.test(q) && /时[段间]|有空|能来/.test(q) && /大家|大伙|组员|成员|同学/.test(q) && /[填报选]|[发建]起/.test(q) && !/选举|班委|评选|班群|微信/.test(q))
     return article('common-availability', '查共同空档', '邀同学填报')
   if (/关注|加入近期/.test(q) && /事务|通知/.test(q) && /改|修订|更新|新版/.test(q)
-    && navigation.test(q) && /[看找翻查]|新版/.test(q) && !/微信|几[号点]|哪天|截止到|他人|别人|帮我查|取消关注/.test(q)) {
+    && navigation.test(q) && /[看找翻查]|新版/.test(q) && !noticeFact.test(q) && !/微信|他人|别人|帮我查|取消关注/.test(q)) {
     const topic = article('student-affairs', '查看修订')
     const messages = article('my-messages')
     return topic && messages && { ...topic, route: messages.route, title: '我的消息 · 事务修订' }
