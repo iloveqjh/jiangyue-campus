@@ -465,6 +465,7 @@ const articleSteps = {
   editOnce: [agendaTopic, [/每周|重复|这条|事项|[这那]一?[次回]/, /只.{0,6}(?:[这本下上]周|[这下]个?星期|[这那]一?[次回])/, /[调改挪]到|只想?改|[改换]时间|编辑|提前|推[迟后]|[早晚].{1,3}小时/], '编辑这次'],
   restoreItem: [agendaTopic, [/[点勾标].{0,5}完成|完成.{0,3}点错/, /手滑|误点|不小心|改回|恢复|撤[销回]/], '误点「完成」'],
   exportOnce: [agendaTopic, [/手机日历/, /重复|每周|[几本后]周|这次|其[他余]周/, /[写加]|同步/], '重复事项只加这次', '不会自动同步'],
+  calendarSync: [agendaTopic, [/(?:手机|系统)日历/, /(?:跟着|自动|一起|也会?)[改变]|改期/], '不会自动同步'],
   removeActivity: [agendaTopic, /移出(?:我的?)?日程/, '不删原帖'],
   remind: [agendaTopic, /手机(?:日历)?[也能上设置]*提醒(?:我|一下)?$/, '提醒'],
   onePass: [availabilityTopic, [/[份张]|邀请/, /群里|共用/, /填|大家|每人|所有人|一人/], '下一份邀请'],
@@ -531,7 +532,7 @@ const differentSubject = new Map([
   ['shop-reviews', /作业|投稿|任务|申请|纠错|反馈|小红书|外卖|别人的|[室舍]友的/],
   ['my-favorites', /消息|聊天|好友|联系人|门店|评分|同学的|别人|[室舍]友|微信|课程|日程|资料|微博|抖音/],
   ['home-layout', /课程|课表|日程|推送|论文|文档|帖子|发帖|投稿|草稿|动作|动效|评价|图片|照片/],
-  [agendaTopic, /课表|课程|[调上节门堂次的]课|教室|考试|预约|预订|报名|退订|任务|签到|打卡/],
+  [agendaTopic, /(?:[室舍]友|同学|别人|他人|[他她])的(?:手机|系统)日历|课表|课程|[调上节门堂次的]课|教室|考试|预约|预订|报名|退订|任务|签到|打卡/],
   [affairTopic, /课程|课表|调课|考试|推送|[替帮代]我|代办/],
   [occurrenceTopic, /日程|活动|预约|考试|报名|事项|开会/],
   ['learning-resources', /私密|私信|纠错|投稿|任务|申请/],
@@ -736,7 +737,7 @@ export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContex
     answer.text = typeof hint === 'string' ? hint : hint.text
   const route = (onAnotherPage ? previousHint.route : typeof hint === 'object' && hint.route) || topic.route
   answer.product = { ...answer.product, route, isTab: tabPages.has(route), lastFollowUp: onAnotherPage ? context.lastFollowUp : kind }
-  if (topic.id === agendaTopic && ['editOnce', 'restoreItem', 'cancelOnce', 'exportOnce', 'removeActivity', 'remind'].includes(kind))
+  if (topic.id === agendaTopic && articleStep(kind) && kind !== 'time')
     answer.product.title = '我的日程 · 查看原事项'
   if (isTaskStep(kind))
     answer.product.title = '校园 · 任务协助'

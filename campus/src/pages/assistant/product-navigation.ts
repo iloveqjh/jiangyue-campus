@@ -238,6 +238,7 @@ function scheduleGuide(q: string) {
     return article('timetable', '我的课表', '先创建空课表', '添加个人课程')
 }
 
+const agenda = 'personal-agenda'
 const hours = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
 
 function agendaClock(minutes: number) {
@@ -264,6 +265,8 @@ function agendaTime(q: string) {
 // No agenda is read or changed. Keep the ordinary editing instructions if
 // either time is uncertain, the date changes or the user suggests alternatives.
 export function agendaEditTime(previous: string, question: string) {
+  if (/[调改挪]到(?:[1-9一二两三四五六七八九]|1[012]|十[一二]?)点/.test(question))
+    return '请先确认早晚。'
   if (/[不或另点]|还是|提醒|改[成到]|\d:|取消|整[周天]/.test(question))
     return
   const shift = /(提前|推迟|推后)([半一两二12])个?小时/.exec(question)
@@ -285,19 +288,19 @@ function timedAgenda(q: string) {
   if (!/每周|每个?(?:星期|礼拜)/.test(q)) {
     if (!/全天/.test(q) || !/钟点|时间|几点/.test(q) || !navigation.test(q))
       return
-    const topic = article('personal-agenda', '新建事项', '关掉「全天」', '保存事项')
+    const topic = article(agenda, '新建事项', '关掉「全天」', '保存事项')
     return topic && selection ? { ...topic, body: topic.body.replace('选钟点', `选 ${agendaClock(selection.at)}`) } : topic
   }
   const create = /一次.{0,6}[建记加录设]|连[记加]|重复.{0,4}[建记加]|[建记加].{0,6}几次/.test(q)
   if (!selection?.day && create)
-    return article('personal-agenda', '新建事项', '每周重复', '保存事项')
+    return article(agenda, '新建事项', '每周重复', '保存事项')
   if (!selection?.day || !(create || /[选填关设]|钟点|全天/.test(q)))
     return
-  const topic = article('personal-agenda', '新建事项', '关掉「全天」', '每周重复', '保存事项')
+  const topic = article(agenda, '新建事项', '关掉「全天」', '每周重复', '保存事项')
   if (!topic)
     return
   // Mirror the agenda picker without importing its subpackage into the assistant.
-  const count = /(?:一?共|连记|连续)([一二两三四五六七八九十]|\d{1,2})[次周]/.exec(q)?.[1]
+  const count = /(?:共|连[记续着])([一二两三四五六七八九十]|\d{1,2})[次周]/.exec(q)?.[1]
   const total = count ? Number(count) || hours.indexOf(count.replace('两', '二')) : 0
   const body = topic.body.replace('选钟点', `选 ${agendaClock(selection.at)}`).replace('填名称和日期', `填名称，日期选第一次活动的${selection.day}`)
   return { ...topic, body: total >= 2 && total <= 52 ? body.replace('选总次数', `选「共 ${total} 次」`) : body }
@@ -307,7 +310,7 @@ function homeGuide(q: string) {
   if (/校历/.test(q) && /切回|回到|返回/.test(q) && /今天|本月/.test(q) && /下个?月|上个?月|翻月|日期|选日/.test(q))
     return article('calendar')
   if (/最近要做/.test(q) && /其他|另外|删|丢|只[有挂显见]|就一[条件]|没了/.test(q))
-    return article('personal-agenda', '最近要做')
+    return article(agenda, '最近要做')
   if (/江粤|首页|每日签到|校园火花|手册|本机/.test(q) && /点亮|签到/.test(q)
     && /点名|到过|出勤|考勤/.test(q) && !otherPerson.test(q) && !/代签|补签|签到码|(?:活动|课堂|上课|讲座)签到/.test(q)) {
     return article('daily-checkin', '不能代替')
@@ -715,24 +718,24 @@ export function productNavigation(q: string) {
   const activity = /活动帖/.test(q) || (/校园墙/.test(q) && /活动|讲座/.test(q))
   if (activity && /日程|记下/.test(q) && /[加放记存][入到进上下]/.test(q)
     && !/移出|改期|另改|取消|报名|发布|手机日历|代我|帮我|已加入/.test(q)) {
-    const topic = article('personal-agenda', '确认加入活动')
+    const topic = article(agenda, '确认加入活动')
     const wall = article('community-help')
     return topic && wall && { ...topic, route: wall.route, title: '校园 · 找到活动帖', body: `回到活动帖。${topic.body}` }
   }
   if ((/日程|待办|事项/.test(q) || /改回.{0,3}[没未]完成/.test(q)) && !/手机日历|任务|作业|活动报名|[帮替代]我|别人的|他人的/.test(q)) {
     if (/取消/.test(q) && !/活动帖|课程|课表|预约|报名/.test(q)) {
       if (/全部|整组|全都|所有|一[起并]/.test(q) && /重复|每周/.test(q))
-        return article('personal-agenda', '逐次操作', '不会自动同步')
+        return article(agenda, '逐次操作', '不会自动同步')
       if (cancelOnce.every(rule => rule.test(q)))
-        return article('personal-agenda', '确认取消', '不会自动同步')
+        return article(agenda, '确认取消', '不会自动同步')
     }
     if (/[点勾标].{0,5}完成|完成.{0,3}点错/.test(q) && /手滑|误点|不小心|改回|恢复|撤[销回]/.test(q)) {
-      const topic = article('personal-agenda', '误点「完成」')
+      const topic = article(agenda, '误点「完成」')
       return topic && { ...topic, title: '我的日程 · 恢复事项' }
     }
   }
   if (/手机日历/.test(q) && /江粤|活动|日程|事项/.test(q) && /改期|取消|另改|日期变|改.{0,6}时间|时间.{0,4}改|跟着变|自己变/.test(q) && !otherPerson.test(q))
-    return article('personal-agenda', '不会自动同步')
+    return article(agenda, '不会自动同步')
   if (/发布页|发活动|活动草稿|写.{0,4}活动/.test(q) && /活动/.test(q) && /没课|有空|空[档闲]/.test(q)
     && /[挑找选约]|时间|时段/.test(q) && !/报名|预约|已发布|日程|私人课表/.test(q)) {
     return article('common-availability', '找时间和教室', '按课表找', '资料不足', '带回活动草稿')

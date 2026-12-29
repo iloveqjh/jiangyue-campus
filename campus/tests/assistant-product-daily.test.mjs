@@ -52,6 +52,27 @@ test('活动改期和重复日程的本机与系统日历分开说明，时间�
   assert.notEqual(read('我只想换个手机日历应用，怎么处理？', now).product?.topicId, 'personal-agenda')
 })
 
+test('每周日程连着多次，按选择器显示明确的总次数', () => {
+  step('每周五下午三点半的排练连着五次，怎么在日程里一次加好？', '/pages/agenda/index', /周五.*15:30.*共 5 次.*保存事项/)
+})
+
+test('只改一次后追问已写入的日历，说明旧记录的处理方法', () => {
+  const route = '/pages/agenda/index'
+  let context = step('我的日程里每周一晚上八点开会共四次怎么填？', route, /周一.*20:00.*共 4 次/)
+  const move = '第二次挪到九点，其他还是八点，能只改这一次吗？'
+  assert.doesNotMatch(read(move, now, context).text, /09:00|21:00|已保存/)
+  const change = time => read(`只改这一次，挪到${time}`, now, context).text
+  for (const time of ['晚上九点', '几点', '零点', '0点', '十六点', '13点', '08:00'])
+    assert.doesNotMatch(change(time), /确认早晚/, time)
+  for (const time of ['1点', '两点半', '十点', '十一点', '十二点', '12点'])
+    assert.match(change(time), /确认早晚/, time)
+  context = step(move, route, /确认.*早晚.*当天事项.*编辑这次.*保存/, context)
+  for (const q of ['上次写进手机日历的那条会跟着变吗？', '原来系统日历里的时间也自动改了吗？'])
+    step(q, route, /不会自动同步.*旧记录.*另改或删除/, context)
+  for (const q of ['考试改期会自动改手机日历吗？', '怎么给手机日历换个主题？', '系统日历怎么取消提醒？', '换了新手机日历能同步吗？', '我室友的手机日历也跟着改吗？'])
+    assert.notEqual(read(q, now, context).product?.topicId, 'personal-agenda', q)
+})
+
 test('只改本周、只写这次、移出活动三种影响分开解释', () => {
   const path = '/pages/agenda/index'
   let context = step('我的日程里手快点成完成了，怎么恢复？', path, /原事项.*恢复/)
