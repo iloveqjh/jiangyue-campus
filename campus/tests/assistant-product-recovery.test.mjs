@@ -104,3 +104,37 @@ test('建表和看校历不用开通社区，换学期不等于覆盖原课', ()
   assert.match(old.text, /旧学期课程和调整会保留/)
   assert.match(backup.text, /课表设置.*本学期备份.*保存一份备份/)
 })
+
+test('站内通知读完仍在列表，删掉回复提醒也不删除评论', () => {
+  const [read] = ask('站内通知红点好多，能一次标成已读但都留着吗？')
+  assert.equal(read.product?.route, '/pages/messages')
+  assert.match(read.text, /一键已读.*仍留在列表/)
+  const [remove] = ask('原帖还要留着，我删掉那条回复通知会不会把评论也删了？')
+  assert.equal(remove.product?.route, '/pages/messages')
+  assert.match(remove.text, /删除通知无法恢复.*不会删除帖子或评论/)
+})
+
+test('回复框里只给一位同学看和只撤下自己墙上评价是不同操作', () => {
+  const [reply] = ask('给别人留言只想那位同学看见，回复框里选什么？')
+  assert.equal(reply.product?.route, '/pages/campus')
+  assert.match(reply.text, /仅我和.*核对名字.*私密发送/)
+  assert.match(reply.text, /本机.*不会送达/)
+  const [review] = ask('我想让评价还留在门店，校园墙那条不展示，怎么操作？')
+  assert.equal(review.product?.route, '/pages/profile')
+  assert.match(review.text, /取消墙上分享.*门店讨论保留/)
+  assert.match(review.text, /撤回评价.*门店和校园墙/)
+})
+
+test('申请是任务的第一步，不能把申请或发布者的邀请说成已接下', () => {
+  const text = '我在任务帖点了我想接，申请完就算我接到了吗？'
+  assert.equal(isCampusQuestion(text), true)
+  const [reply] = ask(text)
+  assert.equal(reply.product?.route, '/pages/campus')
+  assert.match(reply.text, /提交申请.*等发布者选人.*邀请接下.*确认接下.*才进入进行中/)
+})
+
+test('外部通知、他人的评价与无关申请不提供本人操作', () => {
+  for (const text of ['微信回复通知怎么删除？', '帮我把室友的站内通知一次标成已读', '删掉其他同学的校园墙评价只留在门店', '奖学金申请完就算拿到了吗？', '我想看别人给同学写的私密内容']) {
+    assert.ok(!ask(text)[0].product, text)
+  }
+})

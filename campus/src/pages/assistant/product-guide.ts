@@ -142,10 +142,11 @@ function studentAction(q: string) {
   if (/回(?:复|给)?我的私密(?:消息|回复)/.test(q))
     return messageTopic
   if ((/私密回复|私密发送|待选同学|仅双方可见/.test(q) && /选|怎么(?:发|私密回)|发送|设成/.test(q))
-    || (/帖子|楼主|留言/.test(q) && /只回[复给]|单独回|私下回/.test(q))) {
+    || (/帖子|楼主|留言/.test(q) && /只回[复给]|单独回|私下回/.test(q))
+    || (/回复框/.test(q) && /只想?[让给]?(?:那位|一位|一个|对方)(?:同学)?(?:看[见到]|可见)/.test(q))) {
     return privateTopic
   }
-  if (/通知/.test(q) && /删/.test(q) && /消息|评论通知|互动通知/.test(q) && !/微信|推送/.test(q) && !asksToMarkInboxRead(q))
+  if (/通知/.test(q) && /删/.test(q) && /消息|评论通知|互动通知|回复通知/.test(q) && !/微信|推送/.test(q) && !asksToMarkInboxRead(q))
     return messageTopic
   if (/收藏/.test(q) && /帖子|原帖/.test(q) && /换.{0,3}(?:机|手机|设备)|同步|跟过来/.test(q))
     return 'my-favorites'
@@ -191,8 +192,8 @@ function localWorkflow(q: string) {
     return 'assistant-search'
   if (/发帖|帖子|发动态|发布页/.test(q) && /(?:草稿|保存|仅).{0,5}本机/.test(q) && !/收藏|私密|评论|回复/.test(q))
     return 'publishing-messages'
-  if (!/推送|微信|手机|他人|别人的/.test(q)) {
-    if (/一键已读/.test(q) || (/消息|互动提醒/.test(q) && asksToMarkInboxRead(q))) {
+  if (!/推送|微信|手机|他人|别人的|(?:同桌|同学|[室舍]友|朋友|[他她])的(?:站内通知|消息|收件箱)/.test(q)) {
+    if (/一键已读/.test(q) || (/消息|互动提醒|站内通知/.test(q) && asksToMarkInboxRead(q))) {
       const inbox = guide.topics.find(item => item.id === messageTopic)
       if (inbox?.followUp?.markAllRead)
         return { id: inbox.id, body: inbox.followUp.markAllRead }

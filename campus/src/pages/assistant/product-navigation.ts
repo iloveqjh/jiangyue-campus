@@ -331,7 +331,7 @@ function communityGuide(q: string) {
   const task = taskStep(q)
   if (task)
     return taskGuide(task)
-  if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && /[按点选][啥什哪]|[在从去]哪[里儿]?报/.test(q) && !/比赛|班委|社团|奖学金/.test(q))
+  if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && /[按点选][啥什哪]|[在从去]哪[里儿]?报|申请[完后了].{0,8}(?:算|能|可以).{0,6}接[到下]/.test(q) && !/比赛|班委|社团|奖学金/.test(q))
     return article('community-help', '我想接', '确认接下')
   if (/私密(?:对话|回复|草稿)/.test(q) && !/微信|群聊|转发|举报人|举报者/.test(q)) {
     if (stayPrivate.test(q))
@@ -348,7 +348,7 @@ function communityGuide(q: string) {
     && !/帖|草稿|收藏|私密|评论|回复|反馈|投稿|课表|日程|资料/.test(q)) {
     return article('publishing-messages', '保存到本机')
   }
-  if (/评价/.test(q) && /校园墙|墙上/.test(q) && /[撤删]|取消|移除|不想分享/.test(q) && /我|自己|本人/.test(q) && !otherPerson.test(q))
+  if (/评价/.test(q) && /校园墙|墙上/.test(q) && /[撤删]|取消|移除|不想分享|不再?(?:展示|显示)/.test(q) && /我|自己|本人/.test(q) && !otherPerson.test(q))
     return article('shop-reviews')
   if (/本机社区身份|云端社区已开通/.test(q) && /显示|写着|分辨|算|共享|连上|连接/.test(q) && !/删除|清掉|注销|怎么开通/.test(q)) {
     const topic = article('community-access', '本机社区身份可用', '无需开通')
