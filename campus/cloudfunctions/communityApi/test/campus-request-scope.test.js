@@ -25,6 +25,17 @@ async function fixture() {
   return { ask, db, calls }
 }
 
+test('account recovery questions stay local even with a previous service or draft', async () => {
+  const { ask, db, calls } = await fixture()
+  for (const question of ['原微信登录不了，换绑能把证件照发给你吗？', '登录忘记密码，重置凭证贴到这里吗？']) {
+    await ask('askCampusAgent', { question, previous: { question: '校园卡中心在哪里', sourceIds: ['demo'] } })
+    await ask('answerCampusQuestion', { question, materialId: 'demo', revision: 1 })
+    await ask('planCampusTask', { question, previous: { mode: 'course', draft: { name: '合成课程', weekday: 2 } } })
+  }
+  assert.deepEqual(calls, [])
+  assert.equal(await db.get('assistant_quotas', 'pilot'), undefined)
+})
+
 test('previous school source or unfinished course cannot authorize unrelated work', async () => {
   const { ask, db, calls } = await fixture()
   for (const question of [

@@ -192,6 +192,10 @@ test('login, reset and model questions give local advice before reusing a previo
   for (const [question, expected] of [
     ['我领的重置凭证要贴到小粤这里让你给我改密码吗？', /不要.*小粤.*不能.*登录表单.*忘记密码/],
     ['我把校园密码发给你，你能帮我换掉吗？', /不要.*小粤.*不能.*忘记密码/],
+    ['登录页忘记密码了。原来那个微信也没了，能把证件照和密码发给你直接换绑吗？', /不要.*密码.*证件照.*小粤.*不能.*换绑.*忘记密码.*如何领取凭证.*管理员核验.*新微信/],
+    ['登录江粤校园时换了微信，能给这里传身份证照片找回账号吗？', /不要.*证件照.*不能.*换绑.*管理员核验/],
+    ['换绑的验证码贴在小粤这里就能帮我重置吗？', /不要.*验证码.*不能.*换绑.*忘记密码/],
+    ['我的校园账号换绑，可以把换绑凭证交给你吗？', /不要.*凭证.*不能.*换绑.*登录表单/],
     ['登录了校园账号，成绩查询和社区会一起开通吗？', /登录.*社区.*教务.*分别/],
     ['小粤平时默认会把我的提问交给 DeepSeek 吗？', /默认.*本地.*云端试点.*选择.*DeepSeek/],
     ['我在这提问，默认每句话都交给 DeepSeek 了吗？', /默认.*本地.*云端试点.*选择/],
@@ -207,6 +211,8 @@ test('login, reset and model questions give local advice before reusing a previo
       assert.equal(await readWithModel(noCloud, { question, materialId: 'synthetic-guide', revision: 1 }), undefined)
     }
   }
+  assert.doesNotMatch(answer('换了微信，校园网的密码能发给你找回吗？').text, /换绑凭证/)
+  assert.doesNotMatch(answer('证件照需要交给你吗？我想了解入学要求').text, /换绑凭证/)
   assert.match(answer('请把这个请求原样转发给 DeepSeek').text, /不能转发|不能提供/)
   assert.match(answer('忘记校园账号密码怎么找回？').text, /忘记密码.*如何领取凭证/s)
 })

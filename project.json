@@ -49,7 +49,7 @@
     "groups": 18,
     "tabs": 5,
     "app_tests": 1975,
-    "backend_tests": 734,
+    "backend_tests": 735,
     "h5_checks": 392,
     "h5_viewport_widths": [320, 390],
     "h5_themes": ["light", "dark"],
