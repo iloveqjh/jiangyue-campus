@@ -1,6 +1,6 @@
 import type { CourseResource, CourseResourceGroup } from '../../types/course-resources'
 import type { CampusAnswer } from './answers'
-import { courseResourceTopics, isCourseResourceQuery, isPublicCourseResource, normalizeResourceQuestion } from '../../utils/course-resources'
+import { courseResourceTopics, isCourseResourceQuery, isPublicCourseResource, normalizeResourceQuestion, studyMinutes } from '../../utils/course-resources'
 import { searchCourseResources } from '../../utils/search'
 import { productAnswer } from './product-guide'
 import { discussionGuide } from './product-navigation'
@@ -13,6 +13,11 @@ const examScope = /全包|考试范围|(?:覆盖|包含|讲完).{0,10}(?:考试|
 const asksPresenter = /主讲|讲师|哪位|老师(?:是谁|叫什么)|谁来?[讲教]|作者|发布者/
 const verification = /核[实验]/
 const discussion = discussionGuide?.body ?? ''
+
+export function asksClassChoice(query: string) {
+  return /(?:上课|课堂|本班|我们班|我们老师|班里|本校|任课|这学期|老师(?:[会要让]|一定|到底|规定)).{0,12}(?:[用买订]|教(?![材得]))/.test(query)
+    && !/(?:想找|想看|想听|推荐).{0,14}(?:网课|视频)/.test(query)
+}
 
 function normalize(value: string) {
   return normalizeResourceQuestion(value.replace(/^演示\s*[·・]\s*/, ''))
@@ -62,11 +67,13 @@ function studyFollowUp(query: string) {
   const rest = query.replace(/^(?:快|马上)?(?:考试|期末)了?[,!。]?/, '')
     .replace(/^(?:课时?|视频|内容)?(?:太多|太长)?(?:[听看]不完|来不及),/, '')
     .replace(/^(?:[那请我只想要找还偏换改成为个练看再,]|有(?:没有)?|侧重|适合|来个)*/, '')
-  const detail = /^(?:这[条门个套位]?课?|它)?的?是?(?:哪位|谁讲|老师是谁|主讲|作者|来源|(?:目录里)?(?:已经?)?核[实验]|讲到|会讲|包括|覆盖|搜索词)/.test(rest)
+  const detail = /^(?:这[条门个套位]?(?:课|视频)?|它)?的?是?(?:哪位|谁讲|老师是谁|主讲|作者|来源|(?:目录里)?(?:已经?)?核[实验]|讲到|会讲|包括|覆盖|搜索词|[在去用]?(?:哪[个家]?|什么|啥)平台|平台|在哪[里儿]?能?[看听])/.test(rest)
     || (/^(?:[这它能]|光?看它|可以|全包|考试范围|同步|跟教材)/.test(rest) && (courseProgress.test(rest) || examScope.test(rest)))
   const practice = /^(?:精听|听力|阅读|真题)/.test(rest)
   const preference = /^(?:这门课?)?(?:有(?:没有)?)?(?:期末|考前)?(?:速成|冲刺|突击|复习|系统|零基础|从头学|轻松(?:一点)?|[一两二三四五六七八九十\d]个?小时)(?:版|网课|课程?|视频|资料)?(?:[这那][个种]|[的吗么呢?。!])*$/.test(rest)
-  const related = detail || practice || preference || !!levelOf(rest)
+  const timeLimit = studyMinutes(rest) && /^(?:现在|就|还)?(?:剩|最多|只能|能看)/.test(rest) && /复习|哪[版套]|[看听]完|来得及/.test(rest)
+  const style = /^听?(?:风格|讲得?|讲解)?(?:更|稍微|比较)?轻松(?:一?点|些)?(?:的|教程|课程?|视频)?(?:[吗么呢?。!]*$|,)/.test(rest)
+  const related = detail || practice || preference || timeLimit || style || !!levelOf(rest)
     || /^(?:配套|指定)?的?(?:教材|课本|讲义|笔记|课件|题库)|^(?:老师|学校)指定|他家|同一个老师|说错|长一点|短一点|太长/.test(rest)
   return { related, detail, practice }
 }
@@ -80,11 +87,6 @@ function mentionsAuthor(resource: CourseResource, query: string) {
       return short.length >= 2 && query.includes(short)
     })
   })
-}
-
-function hours(value: string) {
-  const count = /(\d+|[一两二三四五六七八九十])(?:个?小时|个钟)/.exec(value)?.[1]
-  return count ? Number(count) || '零一二三四五六七八九十'.indexOf(count.replace('两', '二')) : 0
 }
 
 function namedCourse(groups: CourseResourceGroup[], query: string) {
@@ -118,6 +120,9 @@ function resourceAnswer(group: CourseResourceGroup, resource: CourseResource | u
   }
   const course = /哪一?[门个]课|课程组/.test(query) || examScope.test(query) ? `课程组 · ${group.canonicalName}` : ''
   const credit = [...new Set([resource.source, resource.platform].filter(Boolean))].join(' · ')
+  const origin = /平台|在哪[里儿]?能?[看听]/.test(query)
+    ? resource.platform ? `目录标注的平台 · ${resource.platform}` : '目录未注明播放平台。'
+    : credit ? `来源 · ${credit}` : ''
   const presenter = resource.publisher ? `作者或发布者 · ${resource.publisher}` : asksPresenter.test(query) && resource.source === resource.platform ? '目录未注明主讲人。' : ''
   const status = resource.status === 'pending' ? '这条资源仍待核实。' : '目录标注为已核实。'
   const authority = /学校|校方/.test(query) && verification.test(query) ? '目录不能确认是否由学校核实。' : ''
@@ -127,7 +132,7 @@ function resourceAnswer(group: CourseResourceGroup, resource: CourseResource | u
     ? resource.description?.replace(/；[^；]*$/, clause => quickReview.test(clause) ? '。' : clause)
     : resource.description
   return {
-    text: [course, resource.title, description, scope, presenter, credit ? `来源 · ${credit}` : '', status + authority, help].filter(Boolean).join('\n'),
+    text: [course, resource.title, description, scope, presenter, origin, status + authority, help].filter(Boolean).join('\n'),
     sources: [{ ...source, id: `${source.id}:${resource.id}`, resourceId: resource.id, title: resource.title }],
   }
 }
@@ -146,15 +151,16 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
   const { related, detail, practice } = studyFollowUp(requested)
   const lastGroup = previousId ? groups.find(group => group.id === previousId) : undefined
   const negativeOnly = !requested && excluded && (quickReview.test(excluded) || structuredStudy.test(excluded) || verification.test(excluded)
-    || hours(excluded) || skillOf(excluded) || lastGroup?.resources.some(item => mentionsAuthor(item, excluded)))
-  const continuing = previousId && (related || negativeOnly)
+    || /轻松|培训/.test(excluded) || studyMinutes(excluded) || skillOf(excluded) || lastGroup?.resources.some(item => mentionsAuthor(item, excluded)))
+  const classChoice = asksClassChoice(requested)
+  const continuing = previousId && (related || negativeOnly || (classChoice && /[这那][本套个门]|哪[种门]语言/.test(requested)))
   const previous = continuing ? lastGroup : undefined
   const priorItem = previous?.resources.find(item => item.id === previousResourceId && !item.archived && isPublicCourseResource(item))
   if (continuing && previousResourceId && !priorItem && (detail || /他家|这门|这套|同一个老师/.test(query)))
     return { text: '上一条学习资料已无法核对，请重新查找课程。', sources: [] }
   if (!isCourseResourceQuery(query, groups) && !previous)
     return
-  if (courseResourceTopics(query).length && !previous && !/课|资源|资料|教材|讲解|视频|入门|基础|教程|学习|复习|练习|搜索词|有没有|想[找学看]|从零|从头/.test(query))
+  if (courseResourceTopics(query).length && !previous && !classChoice && !/课|资源|资料|教材|轻松|讲解|视频|入门|基础|教程|学习|复习|练习|搜索词|有没有|想[找学看]|从零|从头/.test(query))
     return
   const verifiedOnly = /[待未没]核[实验]/.test(excluded)
     || (/(?:已经?核[实验]|核[实验]过)的|只.{0,6}核[实验]/.test(requested) && !/是否|核[实验]过?的?[吗么]/.test(requested))
@@ -186,11 +192,13 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
   if (!group)
     return
 
-  if (/老师指定|学校指定|官方推荐|指定教材|(?:统一|必须|要求)(?:购?买|订购|用).{0,12}(?:教材|课本|本书|版本|[这那]本)/.test(query))
-    return { text: '现有目录不能确认学校或老师指定的教材、版本或网课，请以任课老师通知为准。', sources: [] }
-  if ((courseResourceTopics(query).length || /编程语言/.test(query)) && /(?:上课|课堂|本班|任课|我们老师|本校).{0,12}[用教]/.test(query))
-    return { text: '公开网课只供辅助学习，不能确认本班使用的编程语言，请核对任课老师的要求。', sources: [] }
   const prior = inherited?.id === group.id ? normalize(priorItem?.title ?? previousQuestion) : ''
+  if (/老师指定|学校指定|官方推荐|指定教材|(?:统一|必须|要求)(?:购?买|订购|用).{0,12}(?:教材|课本|本书|版本|[这那]本)/.test(query)
+    || (classChoice && !courseProgress.test(query) && /教材|课本|哪本书|[这那]本/.test(query))) {
+    return { text: '现有目录不能确认学校或老师指定的教材、版本或网课，请以任课老师通知为准。', sources: [] }
+  }
+  if (classChoice && (courseResourceTopics(query).length || /编程语言/.test(query) || courseResourceTopics(prior).length))
+    return { text: '公开网课只供辅助学习，不能确认本班使用的编程语言，请核对任课老师的要求。', sources: [] }
   if (detail && priorItem && prior && !verifiedOnly && !skillOf(requested) && !levelOf(requested))
     return resourceAnswer(group, priorItem, stableLinks, query)
 
@@ -203,27 +211,31 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
   const priorLevel = practice && prior ? levelOf(studyChoices(normalizeResourceQuestion(previousQuestion)).requested) ?? levelOf(prior) : undefined
   const level = levelOf(requested) ?? priorLevel
   const skill = skillOf(requested) ?? ((level || /真题/.test(requested)) && skillOf(prior))
-  const duration = hours(requested)
+  const duration = studyMinutes(requested)
   const compare = /比.+(?:小时|个钟).{0,12}?(完整|[长短全多少])/.exec(requested)?.[1]
   const moreComplete = compare === '完整' || compare === '全'
+  const timeLimit = duration && !compare && /只剩|就剩|还剩|只有|最多|以内|之内|不超过|来得及|[看听]得?完/.test(requested)
+  const longCourse = /长课|长篇/.test(requested)
+  const university = /(?:大学|高校)(?:老师|教师|教授)/.test(requested)
   const textbook = /教材|课本/.test(requested) && !courseProgress.test(requested)
   const video = /网课|视频|教程/.test(requested) && !textbook
   const pastPapers = /真题/.test(requested)
   const kind = /笔记|课件|题库|讲义/.exec(requested)?.[0]
   const avoidReview = quickReview.test(excluded)
   const avoidStructure = structuredStudy.test(excluded)
-  const avoidDuration = hours(excluded)
+  const avoidDuration = studyMinutes(excluded)
   const avoidSkill = skillOf(excluded)
   const avoidLevel = levelOf(excluded)
   const avoidLanguages = courseResourceTopics(excluded).filter(topic => !languages.includes(topic))
+  const avoidLightStyle = /轻松/.test(excluded)
   const preference = /轻松/.test(requested) || /培训/.test(excluded)
-    ? /轻松|替代讲解/
+    ? /轻松/
     : /长一点|全一点|按专题|更完整|更全/.test(requested) || moreComplete ? /更完整|按主题/ : undefined
   const wantsStructure = structuredStudy.test(requested) && !avoidStructure
   const wantsReview = quickReview.test(requested) && !avoidReview && (!wantsStructure || /冲刺|突击|速成/.test(requested))
   const candidates = group.resources.filter((item) => {
     const title = normalize(item.title)
-    const length = hours(title)
+    const length = studyMinutes(title)
     const itemSkill = skillOf(title)
     const itemLevel = levelOf(title)
     if (verifiedOnly && item.status !== 'verified')
@@ -249,7 +261,11 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
       return false
     if (level && level !== '四六级' && itemLevel !== '四六级' && itemLevel !== level)
       return false
-    if (duration && !compare && length !== duration)
+    if (longCourse && !/长课|长篇|课时较?[长多]/.test(title + (item.description ?? '')))
+      return false
+    if (university && !/大学|学院|高校/.test([item.source, item.publisher].join(' ')))
+      return false
+    if (duration && !compare && (timeLimit ? !length || length > duration : length !== duration))
       return false
     if (compare && !moreComplete && (!length || (/[短少]/.test(compare) ? length >= duration : length <= duration)))
       return false
@@ -260,6 +276,8 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
     const structured = !review && structuredResource.test(`${label} ${item.description ?? ''}`)
     if ((avoidReview && review) || (avoidStructure && structured))
       return false
+    if (avoidLightStyle && /轻松/.test(item.description ?? ''))
+      return false
     if (preference)
       return preference.test(item.description ?? '')
     if (wantsReview !== wantsStructure && !exact && !duration && !skill && !textbook && !kind)
@@ -267,20 +285,23 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
     return true
   })
   if (!candidates.length) {
+    if (timeLimit)
+      return { text: '按目录标注的时长，暂未找到能在这段时间内看完的资料。', sources: [] }
     const subject = [level, skill, pastPapers ? '真题' : ''].filter(Boolean).join('')
     const missing = textbook ? '教材' : kind || subject || (verifiedOnly ? '相关资料' : '符合这些条件的资料')
     return { text: `${group.canonicalName}的公开目录暂未收录${verifiedOnly ? '已核实的' : ''}${missing}。${discussion}`, sources: [] }
   }
   if (exact && candidates.includes(exact.resource))
     return resourceAnswer(group, exact.resource, stableLinks, query)
-  if (candidates.length > 1 && (verifiedOnly || excluded) && candidates.length < group.resources.length) {
+  const narrowed = candidates.length < group.resources.length && (verifiedOnly || excluded || longCourse || university || preference)
+  if (candidates.length > 1 && (timeLimit || narrowed)) {
     const choices = candidates.slice(0, 3)
     const sources = choices.flatMap(item => resourceAnswer(group, item, stableLinks, query)?.sources ?? [])
     const text = choices.map(item => `${item.title}（${item.status === 'verified' ? '已核实' : '待核实'}）`).join('\n')
     return { text, sources }
   }
   if (candidates.length === 1 && (named.length || language || skill || level || duration || textbook || pastPapers || kind
-    || excluded || verifiedOnly || preference || wantsReview !== wantsStructure || asksPresenter.test(requested) || verification.test(requested))) {
+    || longCourse || university || excluded || verifiedOnly || preference || wantsReview !== wantsStructure || asksPresenter.test(requested) || verification.test(requested))) {
     const filter = language && group.resources.filter(item => normalize(item.title).includes(language)).length === 1 ? language : undefined
     return resourceAnswer(group, candidates[0], stableLinks, query, filter)
   }

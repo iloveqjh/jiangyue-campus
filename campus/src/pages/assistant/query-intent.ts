@@ -6,6 +6,7 @@ import { tripFollowup } from './boarding'
 import { isCalendarQuestion } from './calendar-answers'
 import { localCampusChoice } from './campus-scope'
 import { contextualQuestion } from './evidence'
+import { asksClassChoice } from './learning-resources'
 import { localProductTopicFor, productFollowUpKind } from './product-guide'
 import { localTimetablePage, unclearProductChange } from './product-navigation'
 import { asksServiceCapability, serviceCapabilityFollowup } from './service-capability'
@@ -35,8 +36,11 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
     return true
   if (isCalendarQuestion(plain, previous?.sourceIds[0]) && (/[几哪吗呢么没吧]|多久|多长|上不上|说错|要不要|能确定|告诉我|发我/.test(plain) || (previous && /[\d一二三四五六七八九十][号日]/.test(plain))))
     return true
-  if ((isCourseResourceQuery(plain) && /[想吗呢么没找换]|帮我|只要|不要|别推|来个|只剩|就剩|有谁|谁来?[讲教]|哪[版位套本]|哪几[门套]|几小时|几个钟|核[实验]/.test(plain))
-    || (previous?.sourceIds.length === 1 && (previous.resourceId || isCourseResourceQuery(previous.question)) && /精听|听力|阅读|谁来?[讲教]|哪[版位]|核[实验]|讲到|全包|题型|不要|别推/.test(plain))
+  const course = isCourseResourceQuery(plain)
+  const followingCourse = previous?.sourceIds.length === 1 && (previous.resourceId || isCourseResourceQuery(previous.question))
+  if (((course || followingCourse) && (asksClassChoice(plain) || /哪[版套]|来得及|[看听]得?完/.test(plain)))
+    || (course && /[想吗呢么没找换]|帮我|只要|不要|别推|来个|只剩|就剩|有谁|谁来?[讲教]|哪[位本]|哪几[门套]|几小时|几个钟|核[实验]/.test(plain))
+    || (followingCourse && /轻松|平台|精听|听力|阅读|谁来?[讲教]|哪位|核[实验]|讲到|全包|题型|不要|别推/.test(plain))
     || (previous?.sourceIds.length === 1 && /太长|长一点|短一点|他家|这门课?|换成|换个/.test(plain))) {
     return true
   }

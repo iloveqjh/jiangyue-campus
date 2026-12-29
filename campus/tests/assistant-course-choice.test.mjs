@@ -1,0 +1,143 @@
+/* eslint-disable test/no-import-node-test -- Run with node --test. */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import './helpers/app-loader.mjs'
+
+const { createCampusTurnAnswerer } = await import('../src/pages/assistant/turns.ts')
+const { followUpContext } = await import('../src/pages/assistant/conversation.ts')
+const { isCampusQuestion } = await import('../src/pages/assistant/query-intent.ts')
+const { COURSE_RESOURCE_GROUPS } = await import('../src/data/course-resources.ts')
+const now = new Date('2026-12-27T12:00:00+08:00')
+
+test('转专业前问老师用哪种语言，不把目录收录当成本班安排', () => {
+  const ask = createCampusTurnAnswerer([])
+  const first = '想找黑马的C++入门网课'
+  const previous = followUpContext(first, ask(first, now))
+  for (const [q, context] of [
+    ['程序设计基础这学期老师一定用Python吧？我看公开资料有这个'],
+    ['老师这学期会教C++吗'],
+    ['那我们班上课就教这个吗？', previous],
+  ]) {
+    const answer = ask(q, now, context)
+    assert.match(answer.text, /不能确认.*语言.*任课/, q)
+    assert.deepEqual(answer.sources, [], q)
+    assert.ok(isCampusQuestion(q, context), q)
+  }
+  assert.match(ask('想看老师教得慢一些的Python网课', now).text, /公开学习资源/)
+})
+
+test('即使目录有已核实教材，也不能推定本班要买，找教材时仍能给出这本书', () => {
+  const math = COURSE_RESOURCE_GROUPS.find(row => row.id === 'advanced-math')
+  const book = { id: 'test-book', title: '合成微积分教材', type: 'textbook', status: 'verified', source: '合成出版社', searchKeyword: '合成微积分' }
+  const ask = createCampusTurnAnswerer([], undefined, [{ ...math, resources: [book] }], true)
+  const first = '高数教材有吗'
+  const answer = ask(first, now)
+  assert.equal(answer.sources[0]?.resourceId, book.id)
+  const previous = followUpContext(first, answer)
+  for (const [q, context] of [
+    ['高数的任课老师上课会用这本教材吗'],
+    ['那我们班这学期就买这本吗？', previous],
+  ]) {
+    const reply = ask(q, now, context)
+    assert.match(reply.text, /不能确认.*教材.*任课/, q)
+    assert.deepEqual(reply.sources, [])
+    assert.ok(isCampusQuestion(q, context))
+  }
+})
+
+test('按剩余时间挑片，只用当前目录明确标注的片长，找指定时长和时间上限分开', () => {
+  const ask = createCampusTurnAnswerer([])
+  for (const q of ['思修只剩一个多小时能看了，目录里哪套来得及？', '思修只有一个半小时来复习，能看完哪门？', '思修还剩九十分钟，能看完什么课？', '思修最多能看2小时，推荐哪套？']) {
+    const answer = ask(q, now)
+    assert.equal(answer.sources[0]?.resourceId, 'ideology-law-one-hour-review', q)
+    assert.match(answer.text, /1小时[\s\S]*待核实/)
+    assert.doesNotMatch(answer.text, /5小时/)
+    assert.ok(isCampusQuestion(q), q)
+  }
+  for (const q of ['有思修两小时版吗？', '思修只有半小时看完，推荐哪套？', '会计只有1.5小时复习，哪套看得完？']) {
+    assert.deepEqual(ask(q, now).sources, [], q)
+    assert.ok(isCampusQuestion(q), q)
+  }
+  const first = '思修有哪些复习资料？'
+  const previous = followUpContext(first, ask(first, now))
+  assert.equal(ask('我只剩两个小时，哪套来得及？', now, previous).sources[0]?.resourceId, 'ideology-law-one-hour-review')
+  assert.deepEqual(ask('换成大学物理还剩两个小时能看完吗？', now, previous).sources, [])
+  const group = COURSE_RESOURCE_GROUPS.find(g => g.id === 'ideology-morality-law')
+  const longer = group.resources.find(item => item.id === 'ideology-law-five-hour-review')
+  const removed = createCampusTurnAnswerer([], undefined, [{ ...group, resources: [longer] }], true)
+  assert.deepEqual(removed('思修只有两小时，哪套来得及？', now).sources, [])
+})
+
+test('大学讲师和长课要求依据来源、简介匹配，不能把无署名速成课或其他学校课程当成这门', () => {
+  const q = '管理学原理有没有大学老师讲的那种长课？'
+  const ask = createCampusTurnAnswerer([])
+  const answer = ask(q, now)
+  assert.equal(answer.sources[0]?.resourceId, 'management-zju-xing')
+  assert.match(answer.text, /浙江大学.*邢以群/)
+  assert.match(answer.text, /待核实/)
+  assert.doesNotMatch(answer.text, /本校推荐|指定网课|官方课程/)
+  assert.ok(isCampusQuestion(q))
+  assert.equal(ask('换成高数的长课呢？', now, followUpContext(q, answer)).sources[0]?.resourceId, 'advanced-math-songhao-tongji')
+  const group = COURSE_RESOURCE_GROUPS.find(g => g.id === 'principles-of-management')
+  const short = group.resources.find(item => item.id === 'management-exam-review')
+  const noSource = { ...short, id: 'long', title: '合成长课', description: '课时较多' }
+  const changed = createCampusTurnAnswerer([], undefined, [{ ...group, resources: [short, noSource] }], true)
+  assert.deepEqual(changed(q, now).sources, [])
+  assert.equal(changed('管理学长课有吗？', now).sources[0]?.resourceId, noSource.id)
+})
+
+test('九十分钟包含一小时三十分，时长未标注和超时的课不能混进结果', () => {
+  const resources = ['1小时30分钟系统课', '100分钟复习课', '系统课'].map((title, index) => ({
+    id: `part-${index}`,
+    title,
+    type: 'video-course',
+    status: 'verified',
+    source: '合成作者',
+    searchKeyword: title,
+  }))
+  const ask = createCampusTurnAnswerer([], undefined, [{ canonicalName: '合成课程', id: 'synthetic', aliases: [], resources }], true)
+  for (const q of ['合成课程有一个半小时版吗？', '合成课程有九十分钟的吗？', '合成课程只剩1小时35分钟，能看完哪些？'])
+    assert.deepEqual(ask(q, now).sources.map(row => row.resourceId), ['part-0'])
+  assert.deepEqual(ask('合成课程还剩80分钟，哪套来得及？', now).sources, [])
+})
+
+test('偏好只缩小到当前语言，换成另一门课或换语言时不再沿用旧筛选', () => {
+  const ask = createCampusTurnAnswerer([])
+  const q = '我想找Python入门视频，咱们那个学习资源从哪儿进？'
+  const previous = followUpContext(q, ask(q, now))
+  for (const follow of ['想看轻松点的，里面有谁讲的比较合适？', '想听讲得轻松一点的', '有风格轻松些的吗']) {
+    assert.ok(isCampusQuestion(follow, previous), follow)
+    const choice = ask(follow, now, previous)
+    assert.equal(choice.sources[0]?.resourceId, 'programming-fishc-python', follow)
+    const selected = followUpContext(follow, choice)
+    assert.equal(ask('换成高数的长课呢？', now, selected).sources[0]?.resourceId, 'advanced-math-songhao-tongji')
+    assert.equal(ask('我想看C++入门网课', now, selected).sources[0]?.resourceId, 'programming-heima-cpp')
+    assert.equal(ask('换成线性代数的轻松网课呢？', now, selected).sources.length, 0)
+  }
+  assert.equal(ask('不想看风格轻松的', now, previous).sources[0]?.resourceId, 'programming-heima-python')
+  const cpp = '我想看C++入门网课'
+  assert.deepEqual(ask('想看轻松点的', now, followUpContext(cpp, ask(cpp, now))).sources, [])
+  assert.deepEqual(ask('想找轻松点的运动项目', now, previous).sources, [])
+})
+
+test('平台根据选中的目录项回答，没有平台不猜，条目撤回后不能用同课其他视频补答', () => {
+  const group = COURSE_RESOURCE_GROUPS.find(g => g.id === 'programming-foundation')
+  const q = '我想看小甲鱼的Python入门课'
+  for (const platform of ['合成课堂', undefined]) {
+    const active = { ...group, resources: group.resources.map(item => ({ ...item, platform })) }
+    const ask = createCampusTurnAnswerer([], undefined, [active], true)
+    const first = ask(q, now)
+    const previous = followUpContext(q, first)
+    const follow = '这个在哪个平台能看'
+    const answer = ask(follow, now, previous)
+    assert.equal(answer.sources[0]?.resourceId, 'programming-fishc-python')
+    assert.match(answer.text, platform ? /平台.*合成课堂/ : /未.*平台/)
+    assert.doesNotMatch(answer.text, /哔哩哔哩|已验证可用/)
+    assert.match(answer.text, /待核实/)
+    const remaining = { ...active, resources: active.resources.filter(item => item.id !== previous.resourceId) }
+    const removed = createCampusTurnAnswerer([], undefined, [remaining], true)(follow, now, previous)
+    assert.deepEqual(removed.sources, [])
+    assert.match(removed.text, /无法核对/)
+    assert.doesNotMatch(removed.text, /黑马|合成课堂/)
+  }
+})

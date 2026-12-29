@@ -807,3 +807,47 @@ test('助手试点关闭时，放大镜仍能据原文回答问题并查询关�
   assert.equal(f.navigation.length, 2)
   await checkDetailAndReturn(f, page)
 })
+
+async function startStudyThread(f, entry, first) {
+  if (entry === '浮窗') {
+    const { home, page } = await floatQuestion(f, first)
+    return { page, lifecycle: home.hooks }
+  }
+  const page = entry === '查校园' ? f.mount(queryPage, await magnifier(f)) : f.mount(assistantPage)
+  page.hooks.onShow()
+  await settle()
+  await enter(page, first)
+  return { page, lifecycle: page.hooks }
+}
+
+for (const entry of ['查校园', '助手', '浮窗']) {
+  test(`${entry}按讲课风格选网课，从具体来源返回后追问平台，再换到另一门课`, async (t) => {
+    const f = fixture(t)
+    const { page, lifecycle } = await startStudyThread(f, entry, '我想找Python入门视频，咱们那个学习资源从哪儿进？')
+    await enter(page, '想看轻松点的，里面有谁讲的比较合适？')
+    const link = await sourceLink(page, '小甲鱼')
+    assert.ok(link)
+    await link.props.onClick()
+    await settle()
+    const target = f.navigation.at(-1)
+    assert.equal(target.pathname, '/pages/course-resources/index')
+    assert.equal(target.searchParams.get('course'), '程序设计基础')
+    assert.match(target.searchParams.get('q'), /小甲鱼.*Python/)
+    const count = f.navigation.length
+    lifecycle.onHide()
+    lifecycle.onShow()
+    await settle()
+    assert.equal(f.navigation.length, count)
+    for (const [q, expected] of [
+      ['这个在哪个平台能看', /平台.*哔哩哔哩/],
+      ['管理学有大学老师讲的长课吗', /浙江大学.*邢以群/],
+      ['思修只剩一个多小时能看了，目录里哪套来得及？', /1小时期末速成/],
+      ['程序设计基础这学期老师一定用Python吧？我看公开资料有这个', /不能确认.*语言/],
+    ]) {
+      await enter(page, q)
+      const body = (await page.nodes()).findLast(node => node.props?.class === (entry === '浮窗' ? 'compact-answer' : 'body'))
+      assert.ok(body, q)
+      assert.match(label(body), expected, q)
+    }
+  })
+}
