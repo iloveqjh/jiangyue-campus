@@ -1634,3 +1634,16 @@ test('从商场路线转问能否收银，不拿同名营业点或公交末班�
   assert.doesNotMatch(ask('另一家超市还开门吗？', when, prior).text, /昌大昌/)
   assert.doesNotMatch(createCampusTurnAnswerer([])('那家超市今晚还能结账吗？', when, prior).text, /昌大昌/)
 })
+
+test('到站、出站和简称来校的说法都按始发地查，人已到校则重新确定去向', () => {
+  for (const q of ['刚到恩平高铁站，来咱们学校选哪边？', '在高铁站来咱学校得坐什么方向？', '我到了恩平站，来我们学校要坐哪个方向？', '刚从恩平站出来去咱学校，看哪边的车？', '到恩平站了来学校坐哪趟车？', '已经到恩平高铁站，怎么来南粤？', '刚到恩平高铁站，来校看哪边？', '恩平站来我们学校公交怎么坐？']) {
+    const result = ask(q, when)
+    assert.equal(isCampusQuestion(q), true, q)
+    assertSource(result, realBusId)
+    assert.match(result.text, /东门站下车.*西门车站方向/, q)
+    assert.doesNotMatch(result.text, /高铁站方向|三号门|望江府/)
+  }
+  assert.match(ask('已经到学校，能坐哪路公交到恩平高铁站？', when).text, /恩平高铁站方向/)
+  for (const q of ['合成北高铁站到学校坐哪边的车？', '从合成北站，坐907来我们学校选哪边？', '我到了合成北站，来我们学校坐哪边的车？'])
+    assert.doesNotMatch(ask(q, when).text, /西门车站方向|恩平高铁站方向/, q)
+})
