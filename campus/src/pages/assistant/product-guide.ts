@@ -306,7 +306,7 @@ export function localProductTopicFor(question: string) {
   const q = question.normalize('NFKC').replace(/\s+/g, '').replace(/^另外(?=一门(?:我?自己|手[填动工]|个人).{0,5}课)/, '')
   if (unrelatedToLocalGuide(q))
     return
-  const page = productNavigation(q)
+  const page = /演示/.test(q) && leaveDemo.test(q) ? undefined : productNavigation(q)
   if (page)
     return page
   const operation = localWorkflow(q)
