@@ -1,4 +1,4 @@
-import type { FeedQuery, PostLifecycleInput, PostQuery, ReportInput } from '../repositories/community/contract'
+import type { FeedQuery, PostDeleteDecision, PostLifecycleInput, PostQuery, ReportInput } from '../repositories/community/contract'
 import type { CampusContext, CommunityComment, CommunityPost, CommunityReport, CommunityUser, PostInput, PostStatus, PostType } from '../types/community'
 import type { QueryPageState } from '../utils/pagination'
 import { defineStore } from 'pinia'
@@ -476,16 +476,16 @@ export const useCommunityStore = defineStore('community', () => {
   async function updatePost(id: string, input: PostInput, expectedRevision: number, expectedMediaAssetIds?: string[]) {
     return mutate(() => repository.updatePost(id, input, expectedRevision, expectedMediaAssetIds), acceptPostMutation)
   }
-  async function deletePost(id: string) {
+  async function deletePost(id: string, expected: PostDeleteDecision) {
+    const account = accountRevision.value
     try {
-      await mutate(() => repository.deletePost(id))
+      await mutate(() => repository.deletePost(id, expected), () => forgetPost(id))
     }
     catch (error) {
-      if (error && typeof error === 'object' && 'code' in error && error.code === 'DELETION_IN_PROGRESS')
+      if (account === accountRevision.value && error && typeof error === 'object' && 'code' in error && error.code === 'DELETION_IN_PROGRESS')
         forgetPost(id)
       throw error
     }
-    forgetPost(id)
   }
   async function setPostStatus(id: string, status: PostStatus) {
     acceptPostMutation(await mutate(() => repository.setPostStatus(id, status)))

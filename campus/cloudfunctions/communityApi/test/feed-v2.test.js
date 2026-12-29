@@ -366,3 +366,97 @@ test('review A06: pinned rows participate in the same final row recheck as ordin
   assert.equal(result.error.code, 'CONFLICT')
   assert.doesNotMatch(JSON.stringify(result), /合成校园分享/)
 })
+
+test('confirmed post deletion rejects the wrong state, restoration and re-trash inside the transaction', async () => {
+  const f = await fixture()
+  const postId = 'guarded'
+  await f.post(postId)
+  const remove = (expected, user) => f.call('deletePostIfCurrent', { postId, expected }, user)
+  const original = { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: null }
+  for (const expected of [undefined, {}, { ...original, editRevision: -1 }, { source: 'trash' }, { source: 'unknown', lifecycleRevision: 0 }])
+    assert.equal((await remove(expected)).error.code, 'INVALID_INPUT')
+  assert.equal((await remove(original, 'reader')).error.code, 'FORBIDDEN')
+  assert.equal((await remove({ source: 'trash', lifecycleRevision: 0 })).error.code, 'CONFLICT')
+  data(await f.change(postId, 'trash', 0))
+  const trash = { source: 'trash', lifecycleRevision: 1 }
+  assert.equal((await remove({ ...original, lifecycleRevision: 1 })).error.code, 'CONFLICT')
+  assert.equal((await remove(trash, 'admin')).error.code, 'FORBIDDEN')
+  data(await f.change(postId, 'restore', 1))
+  const restored = await f.db.get('posts', postId)
+  assert.equal((await remove(trash)).error.code, 'CONFLICT')
+  assert.equal((await f.call('deletePost', { postId })).error.code, 'CONFLICT')
+  assert.deepEqual(await f.db.get('posts', postId), restored)
+  data(await f.change(postId, 'trash', 2))
+  const again = await f.db.get('posts', postId)
+  assert.equal((await remove(trash)).error.code, 'CONFLICT')
+  assert.deepEqual(await f.db.get('posts', postId), again)
+  f.advance(100)
+  const fresh = { source: 'trash', lifecycleRevision: 3 }
+  assert.equal(data(await remove(fresh)), null)
+  const deleted = await f.db.get('posts', postId)
+  assert.equal(deleted.contentErased, true)
+  assert.equal(data(await remove(fresh)), null)
+  assert.deepEqual(await f.db.get('posts', postId), deleted)
+  assert.equal((await remove(fresh, 'reader')).error.code, 'FORBIDDEN')
+})
+
+test('legacy cleanup resumes only authorized tombstones and never erases a living post', async () => {
+  const f = await fixture()
+  const id = 'author-content'
+  const clean = actor => f.call('continueContentDeletion', { kind: 'post', id }, actor)
+  await f.post(id)
+  assert.equal(data(await clean()), false)
+  data(await f.change(id, 'trash', 0))
+  const original = await f.db.get('posts', id)
+  assert.equal(data(await clean()), false)
+  assert.equal((await clean('reader')).error.code, 'FORBIDDEN')
+  assert.deepEqual(await f.db.get('posts', id), original)
+  await f.db.set('posts', id, { ...original, visibility: 'hidden', moderationRevision: 1 })
+  assert.equal(data(await f.call('deletePostIfCurrent', { postId: id, expected: { source: 'trash', lifecycleRevision: 1 } })), null)
+  assert.equal(data(await clean()), true)
+  assert.equal((await clean('reader')).error.code, 'FORBIDDEN')
+})
+
+test('permanent deletion wins when restoration moderation finishes late', async () => {
+  const f = await fixture()
+  const postId = 'late-restore'
+  await f.post(postId)
+  data(await f.change(postId, 'trash', 0))
+  const slow = Promise.withResolvers()
+  f.setModeration(() => slow.promise)
+  const old = f.change(postId, 'restore', 1)
+  await tick()
+  const removing = await f.call('deletePostIfCurrent', { postId, expected: { source: 'trash', lifecycleRevision: 1 } })
+  slow.resolve('pass')
+  assert.equal(data(removing), null)
+  assert.equal((await old).error.code, 'NOT_FOUND')
+  assert.equal((await f.db.get('posts', postId)).content, '')
+})
+
+test('a restore between request arrival and the delete transaction invalidates the original decision', async () => {
+  const f = await fixture()
+  const postId = 'before-write'
+  await f.post(postId)
+  data(await f.change(postId, 'trash', 0))
+  const transaction = f.db.transaction
+  f.db.transaction = async (commit) => {
+    f.db.transaction = transaction
+    data(await f.change(postId, 'restore', 1))
+    return transaction(commit)
+  }
+  const deletion = await f.call('deletePostIfCurrent', { postId, expected: { source: 'trash', lifecycleRevision: 1 } })
+  assert.equal(deletion.error.code, 'CONFLICT')
+  assert.equal(data(await f.call('getPost', { postId })).lifecycleRevision, 2)
+})
+
+test('a matching delete decision does not bypass active task protection', async () => {
+  const f = await fixture()
+  const postId = 'busy-task'
+  await f.post(postId, { category: 'task', progressStatus: 'open' })
+  for (const status of ['confirming', 'in_progress', 'awaiting_completion']) {
+    await f.db.set('task_states', postId, { status })
+    const deletion = await f.call('deletePostIfCurrent', { postId, expected: { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: 'open' } })
+    assert.equal(deletion.error.code, 'CONFLICT')
+    assert.equal((await f.db.get('posts', postId)).visibility, 'active')
+  }
+})

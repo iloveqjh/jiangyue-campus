@@ -65,7 +65,7 @@ function gate() {
     return value
   } }
 }
-async function fixture(actor = 'A', transport, lifecycle = false) {
+async function fixture(actor = 'A', transport, lifecycle = false, trashUI = lifecycle) {
   const saved = device()
   const db = memoryDb()
   let now = Date.UTC(2026, 9, 26)
@@ -86,7 +86,7 @@ async function fixture(actor = 'A', transport, lifecycle = false) {
     const result = await call(actor, action, input)
     return transport ? transport(action, input, result) : result
   }, 'synthetic-private-ui-env')
-  Object.assign(repository, { feedV2Enabled: lifecycle, postLifecycleEnabled: lifecycle, postTrashEnabled: lifecycle })
+  Object.assign(repository, { feedV2Enabled: lifecycle, postLifecycleEnabled: lifecycle, postTrashEnabled: trashUI })
   globalThis.__campusTestCommunityRepository = repository
   setActivePinia(createPinia())
   const community = useCommunityStore()
@@ -385,7 +385,7 @@ test('late acknowledgement of a sent deletion cannot navigate away from another 
   const calls = []
   const f = await fixture('B', (action, input, result) => {
     calls.push({ action, input })
-    return action === 'deletePost' ? delayed.hold(result) : result
+    return action === 'deletePostIfCurrent' ? delayed.hold(result) : result
   })
   context.after(delayed.release)
   const current = await openDetail(f, context)
@@ -398,7 +398,7 @@ test('late acknowledgement of a sent deletion cannot navigate away from another 
   await showDetailAgain(current)
   delayed.release()
   await deleting
-  assert.deepEqual(calls.filter(item => item.action === 'deletePost').map(item => item.input.postId), [f.post.id])
+  assert.deepEqual(calls.filter(item => item.action.startsWith('deletePost')), [{ action: 'deletePostIfCurrent', input: { postId: f.post.id, expected: { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: null } } }])
   assert.deepEqual(f.navigations, [])
   assert.equal(current.view.post.value.id, replacement.id)
 })
@@ -415,7 +415,7 @@ test('normal post deletion still succeeds after its own cache invalidation', asy
 test('a deletion with a lost response can retry the original idempotent operation', async (context) => {
   let first = true
   const f = await fixture('B', (action, _input, result) => {
-    if (action === 'deletePost' && first) {
+    if (action === 'deletePostIfCurrent' && first) {
       first = false
       throw new Error('synthetic lost deletion response')
     }
@@ -1028,3 +1028,319 @@ for (const contradictory of [false, true]) {
     assert.equal(success(await f.call('A', 'listPosts')).items.some(item => item.id === f.post.id), false)
   })
 }
+
+for (const change of ['edit', 'status', 'archive', 'trash']) {
+  test(`detail deletion refreshes after a concurrent ${change} without queuing a new deletion`, async (context) => {
+    const f = await fixture('B', undefined, true, false)
+    f.post = success(await f.call('B', 'createPost', { category: 'help', content: '合成求助', clientRequestId: 'guarded-help' }))
+    const postId = f.post.id
+    const current = await openDetail(f, context)
+    current.view.authorMenu()
+    const menu = f.actionSheets.at(-1)
+    assert.ok(menu.itemList.includes('永久删除'))
+    const decision = pendingDetailModal(() => menu.success({ tapIndex: menu.itemList.indexOf('永久删除') }))
+    if (change === 'edit')
+      success(await f.call('B', 'updatePost', { postId, category: 'help', content: '已经更新的合成求助', expectedRevision: 0 }))
+    else if (change === 'status')
+      success(await f.call('B', 'setPostStatus', { postId, status: 'closed' }))
+    else
+      success(await f.call('B', 'changePostLifecycle', { postId, action: change, expectedRevision: 0, clientRequestId: 'other-window' }))
+    const before = await f.db.get('posts', postId)
+    await decision.confirm()
+    for (let i = 0; i < 20 && current.view.detailLoading.value; i++)
+      await tick()
+    assert.deepEqual(await f.db.get('posts', postId), before)
+    assert.deepEqual(f.repository.pendingContentDeletions(), [])
+    assert.deepEqual(f.navigations, [])
+    assert.ok(f.toasts.some(title => /已变|冲突/.test(title)))
+    if (change === 'trash') {
+      assert.equal(current.view.unavailable.value, true)
+      return
+    }
+    assert.equal(current.view.post.value.content, before.content)
+    assert.equal(current.view.post.value.status, before.progressStatus)
+    assert.equal(current.view.post.value.lifecycleRevision, before.lifecycleRevision)
+    await pendingDetailModal(() => current.view.deleteMine()).confirm()
+    assert.equal((await f.call('B', 'getPost', { postId })).error.code, 'POST_DELETED')
+    assert.deepEqual(f.navigations, ['back'])
+  })
+}
+
+test('legacy pending content entries can only resume committed work and do not block later cleanup', async () => {
+  const f = await fixture('B', undefined, true)
+  const other = success(await f.call('B', 'createPost', { category: 'dynamic', content: '合成回收内容', clientRequestId: 'trash' }))
+  success(await f.call('B', 'changePostLifecycle', { postId: other.id, action: 'trash', expectedRevision: 0, clientRequestId: 'trash-id' }))
+  const deleted = success(await f.call('B', 'createPost', { category: 'dynamic', content: '合成已删内容', clientRequestId: 'deleted' }))
+  success(await f.call('B', 'deletePost', { postId: deleted.id }))
+  const row = await f.db.get('posts', deleted.id)
+  await f.db.set('posts', deleted.id, { ...row, contentDeletion: { stage: 3 }, contentErased: false })
+  const records = [{ kind: 'post', id: f.post.id }, { kind: 'post', id: other.id }, { kind: 'comment', id: f.other.id }, { kind: 'post', id: deleted.id }]
+  const key = `nanyue:community:pending-delete:v1:synthetic-private-ui-env:${f.B.publicUserId}`
+  f.records.set(key, records)
+  await f.community.loadPost(f.post.id)
+  await f.community.continueContentDeletions()
+  assert.equal(success(await f.call('B', 'getPost', { postId: f.post.id })).content, f.post.content)
+  assert.equal(f.community.getPost(f.post.id).id, f.post.id)
+  assert.equal((await f.db.get('posts', other.id)).visibility, 'trashed')
+  assert.equal(success(await f.call('B', 'getComment', { commentId: f.other.id })).content, f.other.content)
+  assert.equal((await f.db.get('posts', deleted.id)).contentErased, true)
+  assert.deepEqual(f.community.pendingContentDeletes, [])
+  assert.deepEqual(f.repository.pendingContentDeletions(), [])
+  assert.match(f.community.ownDataError, /重新确认/)
+})
+
+test('a cloud request lost before commitment cannot erase a later edit on restart', async () => {
+  const f = await fixture('B')
+  const env = 'synthetic-restart'
+  const repo = createCloudCommunityRepository(async (action, input) => {
+    if (action.startsWith('deletePost'))
+      throw new Error('synthetic offline')
+    return f.call('B', action, input)
+  }, env)
+  await repo.initialize()
+  const id = f.post.id
+  await assert.rejects(repo.deletePost(id, { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: null }), /offline/)
+  assert.equal(repo.pendingContentDeletions().length, 1)
+  success(await f.call('B', 'updatePost', { postId: id, category: 'dynamic', content: '网络断开期间的新合成正文', expectedRevision: 0 }))
+  globalThis.__campusTestCommunityRepository = createCloudCommunityRepository((action, input) => f.call('B', action, input), env)
+  setActivePinia(createPinia())
+  const reopened = useCommunityStore()
+  await reopened.continueContentDeletions()
+  assert.equal(success(await f.call('B', 'getPost', { postId: id })).content, '网络断开期间的新合成正文')
+  assert.deepEqual(reopened.pendingContentDeletes, [])
+  assert.match(reopened.ownDataError, /重新确认/)
+})
+
+test('a missing guarded action never falls back to the legacy delete action', async () => {
+  const f = await fixture('B')
+  const calls = []
+  const repo = createCloudCommunityRepository((action, input) => {
+    calls.push(action)
+    return action === 'deletePostIfCurrent' ? { ok: false, error: { code: 'INVALID_INPUT' } } : f.call('B', action, input)
+  }, 'synthetic-legacy')
+  await repo.initialize()
+  await assert.rejects(repo.deletePost(f.post.id, { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: null }), { code: 'INVALID_INPUT' })
+  assert.deepEqual(calls, ['bootstrapCurrentUser', 'deletePostIfCurrent'])
+  assert.equal(success(await f.call('B', 'getPost', { postId: f.post.id })).content, f.post.content)
+  assert.deepEqual(repo.pendingContentDeletions(), [])
+})
+
+test('a delayed cleanup receipt does not consume a newer pending attempt for the same id', async (context) => {
+  const delayed = gate()
+  context.after(delayed.release)
+  const f = await fixture('B', (action, _input, result) => action === 'continueContentDeletion' ? delayed.hold(result) : result)
+  const key = `nanyue:community:pending-delete:v1:synthetic-private-ui-env:${f.B.publicUserId}`
+  const original = { kind: 'post', id: f.post.id }
+  f.records.set(key, [original])
+  const attempt = f.community.continueContentDeletions()
+  await delayed.ready
+  const replacement = { ...original, attempt: 'later-confirmation' }
+  f.records.set(key, [replacement])
+  delayed.release()
+  await attempt
+  assert.deepEqual(f.records.get(key), [replacement])
+  assert.equal(f.community.pendingContentDeletes.length, 1)
+  assert.equal(success(await f.call('B', 'getPost', { postId: f.post.id })).content, f.post.content)
+})
+
+test('a late account denial during cleanup cannot touch a new account or its pending ledger', async (context) => {
+  const delayed = gate()
+  context.after(delayed.release)
+  const f = await fixture('B')
+  let actor = 'B'
+  const env = 'synthetic-switch'
+  const repo = createCloudCommunityRepository((action, input) => action === 'continueContentDeletion'
+    ? delayed.hold({ ok: false, error: { code: 'ACCOUNT_REQUIRED' } })
+    : f.call(actor, action, input), env)
+  globalThis.__campusTestCommunityRepository = repo
+  setActivePinia(createPinia())
+  const store = useCommunityStore()
+  await store.initialize()
+  const key = user => `nanyue:community:pending-delete:v1:${env}:${user.publicUserId}`
+  const old = [{ kind: 'post', id: f.post.id }]
+  const current = [{ kind: 'comment', id: f.root.id }]
+  f.records.set(key(f.B), old)
+  f.records.set(key(f.C), current)
+  const attempt = store.continueContentDeletions()
+  await delayed.ready
+  actor = 'C'
+  await store.refreshCurrentUser()
+  delayed.release()
+  await attempt
+  assert.equal(store.currentUser.id, f.C.publicUserId)
+  assert.equal(store.accountState, 'active')
+  assert.equal(store.ownDataError, '')
+  assert.deepEqual(f.records.get(key(f.B)), old)
+  assert.deepEqual(f.records.get(key(f.C)), current)
+  await store.loadPendingContentDeletions()
+  assert.deepEqual(store.pendingContentDeletes, current)
+})
+
+test('a stale unauthorized pending entry cannot block a later owned cleanup', async () => {
+  const f = await fixture('B')
+  const key = `nanyue:community:pending-delete:v1:synthetic-private-ui-env:${f.B.publicUserId}`
+  const entries = [{ kind: 'comment', id: f.root.id }, { kind: 'comment', id: f.other.id }]
+  f.records.set(key, entries)
+  success(await f.call('B', 'deleteComment', { commentId: f.other.id }))
+  await f.community.continueContentDeletions()
+  assert.equal(success(await f.call('B', 'getComment', { commentId: f.root.id })).content, f.root.content)
+  assert.deepEqual(f.community.pendingContentDeletes, [])
+  assert.match(f.community.ownDataError, /重新确认/)
+})
+
+test('pending progress for a real multi-batch erasure survives a fresh cloud repository', async () => {
+  const f = await fixture('B')
+  const id = f.post.id
+  for (let i = 0; i < 160; i++)
+    await f.db.set('notifications', `batch-${i}`, { postId: id, postPreview: f.post.content })
+  await f.community.loadPost(id)
+  await assert.rejects(f.community.deletePost(id, { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: null }), { code: 'DELETION_IN_PROGRESS' })
+  assert.equal(f.community.getPost(id), undefined)
+  const pending = await f.db.get('posts', id)
+  assert.ok(pending.contentDeletion.after)
+  assert.equal(pending.content, '')
+  const repo = createCloudCommunityRepository((action, input) => f.call('B', action, input), 'synthetic-private-ui-env')
+  globalThis.__campusTestCommunityRepository = repo
+  setActivePinia(createPinia())
+  const store = useCommunityStore()
+  await store.loadPendingContentDeletions()
+  assert.equal(store.pendingContentDeletes.length, 1)
+  await store.continueContentDeletions()
+  assert.deepEqual(store.pendingContentDeletes, [])
+  assert.equal((await f.db.get('posts', id)).contentErased, true)
+  for (const row of f.db.collections.get('notifications').values())
+    assert.equal(row.postPreview, '')
+})
+
+test('a delayed rejected delete cannot discard a fresh pending confirmation for that post', async (context) => {
+  const delayed = gate()
+  context.after(delayed.release)
+  const f = await fixture('B', (action, _input, result) => action === 'deletePostIfCurrent' ? delayed.hold(result) : result)
+  const id = f.post.id
+  const original = { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: null }
+  success(await f.call('B', 'updatePost', { postId: id, category: 'dynamic', content: '另一个合成窗口已修改', expectedRevision: 0 }))
+  const stale = f.repository.deletePost(id, original)
+  await delayed.ready
+  const other = createCloudCommunityRepository((action, input) => {
+    if (action === 'deletePostIfCurrent')
+      throw new Error('hold pending marker')
+    return f.call('B', action, input)
+  }, 'synthetic-private-ui-env')
+  await other.initialize()
+  await assert.rejects(other.deletePost(id, { ...original, editRevision: 1 }), /hold pending marker/)
+  const pending = other.pendingContentDeletions()
+  assert.equal(pending.length, 1)
+  delayed.release()
+  await assert.rejects(stale, { code: 'CONFLICT' })
+  assert.deepEqual(other.pendingContentDeletions(), pending)
+  assert.equal(success(await f.call('B', 'getPost', { postId: id })).editRevision, 1)
+})
+
+for (const kind of ['post', 'comment']) {
+  for (const timing of ['early', 'late', 'lost']) {
+    test(`an uncommitted ${kind} cleanup result (${timing}) cannot cancel later committed progress`, async (context) => {
+      const f = await fixture('B')
+      const env = 'synthetic-overlap'
+      const request = gate()
+      const reply = gate()
+      context.after(request.release)
+      context.after(reply.release)
+      const target = kind === 'post' ? f.post : f.other
+      const preview = kind === 'post' ? 'postPreview' : 'preview'
+      for (let n = 0; n < 160; n++)
+        await f.db.set('notifications', `overlap-${n}`, { postId: f.post.id, commentId: f.other.id, [preview]: target.content })
+      const initial = createCloudCommunityRepository(async (action, input) => {
+        const deleting = ['deletePostIfCurrent', 'deleteComment'].includes(action)
+        if (deleting)
+          await request.hold()
+        const result = await f.call('B', action, input)
+        if (deleting && timing === 'lost')
+          throw new Error('synthetic lost response')
+        return result
+      }, env)
+      const other = createCloudCommunityRepository(async (action, input) => {
+        const result = await f.call('B', action, input)
+        if (action === 'continueContentDeletion')
+          return reply.hold(result)
+        return result
+      }, env)
+      await initial.initialize()
+      await other.initialize()
+      const removing = kind === 'post'
+        ? initial.deletePost(target.id, { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: null })
+        : initial.deleteComment(target.id)
+      const rejected = assert.rejects(removing, timing === 'lost' ? /synthetic lost response/ : { code: 'DELETION_IN_PROGRESS' })
+      await request.ready
+      const original = other.pendingContentDeletions()[0]
+      const checking = other.continueContentDeletion(original)
+      await reply.ready
+      if (timing === 'early') {
+        reply.release()
+        assert.equal(await checking, false)
+      }
+      request.release()
+      await rejected
+      reply.release()
+      assert.equal(await checking, false)
+      const reopened = createCloudCommunityRepository((action, input) => f.call('B', action, input), env)
+      await reopened.initialize()
+      const entries = reopened.pendingContentDeletions()
+      assert.equal(entries.length, 1)
+      assert.notEqual(entries[0].attempt, original.attempt)
+      const collection = kind === 'post' ? 'posts' : 'comments'
+      assert.ok((await f.db.get(collection, target.id)).contentDeletion)
+      assert.equal(await reopened.continueContentDeletion(entries[0]), true)
+      assert.equal((await f.db.get(collection, target.id)).contentErased, true)
+      assert.deepEqual(reopened.pendingContentDeletions(), [])
+      for (const [id, row] of f.db.collections.get('notifications')) {
+        if (id.startsWith('overlap-'))
+          assert.equal(row[preview], '')
+      }
+    })
+  }
+}
+
+test('a backend rollback cannot discard a previous unfinished deletion when a new attempt is refused', async () => {
+  const f = await fixture('B')
+  const id = f.post.id
+  const decision = { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: null }
+  for (let n = 0; n < 160; n++)
+    await f.db.set('notifications', `rollback-${n}`, { postId: id, postPreview: f.post.content })
+  await assert.rejects(f.repository.deletePost(id, decision), { code: 'DELETION_IN_PROGRESS' })
+  const rolledBack = createCloudCommunityRepository((action, input) => action === 'bootstrapCurrentUser'
+    ? f.call('B', action, input)
+    : { ok: false, error: { code: 'INVALID_INPUT' } }, 'synthetic-private-ui-env')
+  await rolledBack.initialize()
+  await assert.rejects(rolledBack.continueContentDeletion(rolledBack.pendingContentDeletions()[0]), { code: 'INVALID_INPUT' })
+  await assert.rejects(rolledBack.deletePost(id, decision), { code: 'INVALID_INPUT' })
+  assert.equal(f.repository.pendingContentDeletions().length, 1)
+  await f.community.continueContentDeletions()
+  assert.equal((await f.db.get('posts', id)).contentErased, true)
+  assert.deepEqual(f.community.pendingContentDeletes, [])
+})
+
+test('new offline confirmations cannot be replayed by an older reader of the v1 ledger', async () => {
+  const f = await fixture('B', undefined, true)
+  const env = 'synthetic-client-rollback'
+  const oldKey = `nanyue:community:pending-delete:v1:${env}:${f.B.publicUserId}`
+  const repo = createCloudCommunityRepository((action, input) => {
+    if (action.startsWith('delete'))
+      throw new Error('offline before commit')
+    return f.call('B', action, input)
+  }, env)
+  await repo.initialize()
+  const id = f.post.id
+  await assert.rejects(repo.deletePost(id, { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: null }), /offline/)
+  await assert.rejects(repo.deleteComment(f.other.id), /offline/)
+  success(await f.call('B', 'changePostLifecycle', { postId: id, action: 'trash', expectedRevision: 0, clientRequestId: 'bin' }))
+  await assert.rejects(repo.deletePost(id, { source: 'trash', lifecycleRevision: 1 }), /offline/)
+  success(await f.call('B', 'changePostLifecycle', { postId: id, action: 'restore', expectedRevision: 1, clientRequestId: 'restore' }))
+  success(await f.call('B', 'updatePost', { postId: id, category: 'dynamic', content: '不能由旧端删除的合成新帖', expectedRevision: 1 }))
+  success(await f.call('B', 'changePostLifecycle', { postId: id, action: 'trash', expectedRevision: 2, clientRequestId: 'bin-again' }))
+  assert.deepEqual(f.records.get(oldKey) ?? [], [])
+  assert.equal(repo.pendingContentDeletions().length, 2)
+  for (const pending of repo.pendingContentDeletions())
+    assert.equal(await repo.continueContentDeletion(pending), false)
+  assert.equal((await f.db.get('posts', id)).content, '不能由旧端删除的合成新帖')
+  assert.equal((await f.db.get('comments', f.other.id)).content, f.other.content)
+})

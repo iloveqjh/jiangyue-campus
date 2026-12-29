@@ -114,7 +114,8 @@ async function perform(item: TrashedPostSummary, action: 'restore' | 'delete') {
   const revision = state.revision
   const identity = community.accountRevision
   const operation = ++mutation
-  busyId.value = item.id
+  const { id, lifecycleRevision } = item
+  busyId.value = id
   const agreed = await confirm(action === 'restore' ? '恢复这条帖子？' : '永久删除这条帖子？', action === 'restore' ? '恢复前会重新检查内容，恢复后按原发布时间展示。' : '正文和关联评论将删除，之后无法恢复。', action === 'restore' ? '恢复' : '永久删除')
   if (!agreed || !current(revision, identity) || operation !== mutation) {
     if (operation === mutation)
@@ -125,22 +126,22 @@ async function perform(item: TrashedPostSummary, action: 'restore' | 'delete') {
     if (action === 'restore') {
       if (!checkRestore(item))
         return
-      await community.changePostLifecycle({ postId: item.id, action: 'restore', expectedRevision: item.lifecycleRevision, clientRequestId: clientRequestId() })
+      await community.changePostLifecycle({ postId: id, action: 'restore', expectedRevision: lifecycleRevision, clientRequestId: clientRequestId() })
     }
     else {
-      await community.deletePost(item.id)
+      await community.deletePost(id, { source: 'trash', lifecycleRevision })
     }
     if (!current(revision, identity) || operation !== mutation)
       return
-    state.items = state.items.filter(row => row.id !== item.id)
+    state.items = state.items.filter(row => row.id !== id)
     notice.value = action === 'restore' ? '帖子已恢复。' : '帖子已永久删除。'
     await refresh()
   }
   catch (error) {
-    if (active && operation === mutation) {
+    if (current(revision, identity) && operation === mutation) {
       const code = (error as { code?: string })?.code
       if (code === 'DELETION_IN_PROGRESS')
-        state.items = state.items.filter(row => row.id !== item.id)
+        state.items = state.items.filter(row => row.id !== id)
       notice.value = message(error)
       if (code === 'CONFLICT' || code === 'NOT_FOUND')
         await refresh()

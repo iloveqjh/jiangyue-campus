@@ -395,6 +395,7 @@ function deleteMine(current = post.value) {
   const scope = postActionScope(current)
   if (!scope.isCurrent())
     return
+  const expected = { source: 'detail' as const, lifecycleRevision: current.lifecycleRevision ?? 0, editRevision: current.editRevision ?? 0, status: current.status ?? null }
   uni.showModal({
     title: '永久删除这条帖子？',
     content: '删除后帖子和相关评论将无法访问，也无法恢复。',
@@ -403,15 +404,18 @@ function deleteMine(current = post.value) {
       if (!result.confirm || !scope.isCurrent())
         return
       try {
-        await store.deletePost(current.id)
+        await store.deletePost(current.id, expected)
         if (!scope.isSessionCurrent())
           return
         uni.showToast({ title: '帖子已删除', icon: 'success' })
         uni.navigateBack()
       }
       catch (error) {
-        if (scope.isSessionCurrent())
-          uni.showToast({ title: error instanceof Error ? error.message : '删除失败', icon: 'none' })
+        if (!scope.isSessionCurrent())
+          return
+        uni.showToast({ title: error instanceof Error ? error.message : '删除失败', icon: 'none' })
+        if (['CONFLICT', 'NOT_FOUND'].includes((error as { code?: string })?.code ?? ''))
+          await loadDetail()
       }
     },
   })

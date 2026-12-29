@@ -76,6 +76,10 @@ function server(initial = 'active') {
         state.status = 'absent'
       return response(current())
     }
+    if (action === 'continueContentDeletion') {
+      assert.deepEqual(input, { kind: 'post', id: 'synthetic-post' })
+      return response(true)
+    }
     if (action === 'deletePost' || action === 'deleteComment') {
       if (state.pendingContent-- > 0)
         return { ok: false, error: { code: 'DELETION_IN_PROGRESS' } }
@@ -466,6 +470,7 @@ test('single-content unfinished cleanup persists across reload and has a reachab
   await community.loadPendingContentDeletions()
   assert.deepEqual(community.pendingContentDeletes, [{ kind: 'post', id: 'synthetic-post' }])
   await community.continueContentDeletions()
+  assert.equal(remote.calls.at(-1).action, 'continueContentDeletion')
   assert.deepEqual(community.pendingContentDeletes, [])
   assert.deepEqual(second.pendingContentDeletions(), [])
 })
@@ -491,4 +496,22 @@ test('a known current user never cleans a different cached identity or its pendi
   assert.equal(records.has(owned), false)
   assert.deepEqual(records.get(other), { synthetic: 'theirs' })
   assert.equal(records.get(ledger), 'synthetic-other')
+})
+
+test('owner cache cleanup removes both pending ledger generations for only this account and environment', async () => {
+  const { records } = storage()
+  const repo = server().repository()
+  await repo.initialize()
+  const key = (v, env, id) => `nanyue:community:pending-delete:${v}:${env}:${id}`
+  for (const v of ['v1', 'v2']) {
+    records.set(key(v, environment, userId), [{ kind: 'post', id: 'mine' }])
+    records.set(key(v, environment, 'other'), [{ kind: 'post', id: 'other' }])
+    records.set(key(v, 'other-env', userId), [{ kind: 'post', id: 'other-env' }])
+  }
+  repo.clearOwnLocalCaches()
+  for (const v of ['v1', 'v2']) {
+    assert.equal(records.has(key(v, environment, userId)), false)
+    assert.equal(records.get(key(v, environment, 'other'))[0].id, 'other')
+    assert.equal(records.get(key(v, 'other-env', userId))[0].id, 'other-env')
+  }
 })

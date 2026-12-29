@@ -138,12 +138,17 @@ export function createCommunityAccount(repository: CommunityRepository, effects:
     }
     finally { ownDataBusy.value = false }
   }
+  function refreshPendingDeletions() {
+    const pending = repository.pendingContentDeletions()
+    pendingContentDeletes.value = pending.map(({ kind, id }) => ({ kind, id }))
+    return pending
+  }
   async function loadPendingContentDeletions() {
     const revision = accountRevision.value
     try {
       await initialize()
       if (revision === accountRevision.value)
-        pendingContentDeletes.value = repository.pendingContentDeletions()
+        refreshPendingDeletions()
     }
     catch (error) {
       if (revision !== accountRevision.value)
@@ -157,29 +162,39 @@ export function createCommunityAccount(repository: CommunityRepository, effects:
       return
     ownDataBusy.value = true
     ownDataError.value = ''
+    const revision = accountRevision.value
     try {
       await initialize()
-      pendingContentDeletes.value = repository.pendingContentDeletions()
-      while (pendingContentDeletes.value.length && shouldContinue()) {
-        const item = pendingContentDeletes.value[0]!
-        try {
-          if (item.kind === 'post') {
-            await repository.deletePost(item.id)
-            forgetPost(item.id)
+      if (revision !== accountRevision.value)
+        return
+      // Only continue the attempts present when the user chose to resume.
+      for (const item of refreshPendingDeletions()) {
+        if (!repository.continueContentDeletion)
+          throw apiError('FORBIDDEN')
+        while (revision === accountRevision.value && shouldContinue()) {
+          try {
+            const completed = await repository.continueContentDeletion(item)
+            if (revision !== accountRevision.value)
+              return
+            if (!completed)
+              ownDataError.value = '有内容未能确认删除，请回到原处重新确认。'
+            else if (item.kind === 'post')
+              forgetPost(item.id)
+            else
+              beginPublicRefresh()
+            refreshPendingDeletions()
+            break
           }
-          else {
-            await repository.deleteComment(item.id)
-            beginPublicRefresh()
+          catch (error) {
+            if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'DELETION_IN_PROGRESS')
+              throw error
           }
         }
-        catch (error) {
-          if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'DELETION_IN_PROGRESS')
-            throw error
-        }
-        pendingContentDeletes.value = repository.pendingContentDeletions()
       }
     }
     catch (error) {
+      if (revision !== accountRevision.value)
+        return
       ownDataError.value = message(error)
       throw error
     }

@@ -23,6 +23,9 @@ export interface PostLifecycleInput {
   clientRequestId: string
 }
 export interface PostLifecycleResult { revision: number, post?: CommunityPost }
+export type PostDeleteDecision = { source: 'trash', lifecycleRevision: number }
+  | { source: 'detail', lifecycleRevision: number, editRevision: number, status: PostStatus | null }
+export interface PendingContentDeletion { kind: 'post' | 'comment', id: string, attempt?: string, legacy?: boolean }
 export type PostDraftClosure = { status: 'closed' } | { status: 'published', postId: string }
 export interface TrashedPostSummary {
   id: string
@@ -68,7 +71,8 @@ export interface CommunityRepository {
   startOwnDataDeletion: () => Promise<OwnDataDeletionStatus>
   processOwnDataDeletion: () => Promise<OwnDataDeletionStatus>
   clearOwnLocalCaches: () => void
-  pendingContentDeletions: () => { kind: 'post' | 'comment', id: string }[]
+  pendingContentDeletions: () => PendingContentDeletion[]
+  continueContentDeletion?: (item: PendingContentDeletion) => Promise<boolean>
   updateProfile: (profile: CommunityProfile) => Promise<CommunityUser>
   listPosts: (query?: PostQuery) => Promise<Page<CommunityPost>>
   listFeedV2?: (query: FeedQuery) => Promise<FeedPage>
@@ -81,7 +85,7 @@ export interface CommunityRepository {
   createPost: (input: PostInput, requestId: string) => Promise<CommunityPost>
   closePostDraftRequest?: (requestId: string) => Promise<PostDraftClosure>
   updatePost: (id: string, input: PostInput, expectedRevision: number, expectedMediaAssetIds?: string[]) => Promise<CommunityPost>
-  deletePost: (id: string) => Promise<void>
+  deletePost: (id: string, expected: PostDeleteDecision) => Promise<void>
   setPostStatus: (id: string, status: PostStatus) => Promise<CommunityPost>
   createComment: (input: CommentInput, requestId: string) => Promise<CommunityComment>
   deleteComment: (id: string) => Promise<void>

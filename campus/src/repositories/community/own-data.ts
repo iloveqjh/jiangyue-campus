@@ -16,16 +16,20 @@ export function ownDataStatusDto(raw: unknown): OwnDataDeletionStatus {
   return { status: value.status as OwnDataDeletionStatus['status'], hasMore: value.hasMore, processed: value.processed as number | undefined, stage: value.stage as string | undefined }
 }
 
+export function pendingDeletionKey(environment: string, userId: string, version: 1 | 2) {
+  return `nanyue:community:pending-delete:v${version}:${environment}:${userId}`
+}
+
 export function ownCommunityCacheKeys(mode: BackendMode, environment: string, userId: string, keys: string[]) {
   const draft = postDraftKey(mode, environment, userId)
   const replies = `nanyue:reply-draft:v1:${encodeURIComponent(mode)}:${encodeURIComponent(userId)}:`
   const markers = `nanyue:community:cloud-marks:v1:${environment}:${userId}`
-  const pending = `nanyue:community:pending-delete:v1:${environment}:${userId}`
+  const pending = [pendingDeletionKey(environment, userId, 1), pendingDeletionKey(environment, userId, 2)]
   const reports = reportDraftPrefix(mode, environment, userId)
   const productFeedbackDraft = `nanyue:product-feedback:draft:v1:${[mode, environment, userId].map(encodeURIComponent).join(':')}:`
   return keys.filter(key => key === draft || key.startsWith(`${draft}:channel:`) || key.startsWith(replies) || key.startsWith(reports)
     || key.startsWith(productFeedbackDraft)
-    || (mode === 'cloud' && (key === pending || key === markers || key.startsWith(`${markers}:backup:`))))
+    || (mode === 'cloud' && (pending.includes(key) || key === markers || key.startsWith(`${markers}:backup:`))))
 }
 
 // Enumerate only keys belonging to this identity. Never clear all app storage:

@@ -177,3 +177,67 @@ test('real recovery page and store discard a pre-deletion list response', async 
   assert.deepEqual(opened.view.state.items, [])
   assert.equal(opened.community.accountState, 'deleting')
 })
+
+for (const afterRestore of ['keep', 'trash', 'delete']) {
+  test(`a stale recycle confirmation cannot delete after a second window chooses ${afterRestore}`, async (context) => {
+    const f = await localFixture(['target'])
+    const snapshot = f.records.get(COMMUNITY_STORAGE_KEY)
+    snapshot.trashedPosts.target.comments.push({ id: 'note', authorId: 'me', postId: 'target', content: '保留这条合成回复', createdAt: post('target').createdAt })
+    const other = createLocalCommunityRepository(undefined, f.options)
+    Object.assign(other, { feedV2Enabled: true, postLifecycleEnabled: true, postTrashEnabled: true })
+    const a = await page(f, context)
+    const b = await page({ repo: other }, context)
+    let confirm
+    globalThis.uni.showModal = input => confirm = input.success
+    const old = a.view.perform(a.view.state.items[0], 'delete')
+    globalThis.uni.showModal = input => input.success({ confirm: true })
+    await b.view.perform(b.view.state.items[0], 'restore')
+    assert.equal((await other.getPost('target')).commentCount, 1)
+    if (afterRestore !== 'keep')
+      await f.change('target', 'trash', 2)
+    if (afterRestore === 'delete') {
+      await b.view.refresh()
+      await b.view.perform(b.view.state.items[0], 'delete')
+    }
+    const before = structuredClone(f.records.get(COMMUNITY_STORAGE_KEY))
+    confirm({ confirm: true })
+    await old
+    const fresh = createLocalCommunityRepository(undefined, f.options)
+    assert.deepEqual(f.records.get(COMMUNITY_STORAGE_KEY), before)
+    assert.doesNotMatch(a.view.notice.value, /已永久删除/)
+    assert.equal(a.view.busyId.value, '')
+    if (afterRestore === 'trash') {
+      assert.equal(a.view.state.items[0].lifecycleRevision, 3)
+      assert.equal(before.trashedPosts.target.comments[0].content, '保留这条合成回复')
+      await a.view.perform(a.view.state.items[0], 'delete')
+      assert.match(a.view.notice.value, /已永久删除/)
+    }
+    assert.deepEqual(a.view.state.items, [])
+    if (afterRestore === 'keep') {
+      assert.equal((await fresh.getPost('target')).content, post('target').content)
+      assert.equal((await fresh.getComment('note')).content, '保留这条合成回复')
+    }
+    else {
+      await assert.rejects(fresh.getPost('target'), { code: 'POST_DELETED' })
+    }
+  })
+}
+
+test('a Local detail decision checks lifecycle, edit version and status at the write', async () => {
+  storage([])
+  const options = { lifecycle: true, trashRetentionMs: 60000 }
+  const first = createLocalCommunityRepository(undefined, options)
+  const second = createLocalCommunityRepository(undefined, options)
+  const item = await first.createPost({ type: 'help', content: '合成本机原帖' }, 'request')
+  const original = { source: 'detail', lifecycleRevision: 0, editRevision: 0, status: 'pending' }
+  await second.setPostStatus(item.id, 'closed')
+  await assert.rejects(first.deletePost(item.id, original), { code: 'CONFLICT' })
+  await second.setPostStatus(item.id, 'pending')
+  await second.updatePost(item.id, { type: 'help', content: '合成本机更新' }, 0)
+  await assert.rejects(first.deletePost(item.id, original), { code: 'CONFLICT' })
+  await second.changePostLifecycle({ postId: item.id, action: 'archive', expectedRevision: 0, clientRequestId: 'archive' })
+  await assert.rejects(first.deletePost(item.id, { ...original, editRevision: 1 }), { code: 'CONFLICT' })
+  assert.equal((await first.getPost(item.id)).content, '合成本机更新')
+  await first.deletePost(item.id, { ...original, lifecycleRevision: 1, editRevision: 1 })
+  await assert.rejects(second.getPost(item.id), { code: 'POST_DELETED' })
+})

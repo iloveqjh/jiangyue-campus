@@ -1,9 +1,9 @@
 import type { CommunityPost, CommunityUser, PostInput } from '../../types/community'
-import type { CommunityRepository, FeedQuery, OwnDataDeletionStatus, TrashedPostSummary } from './contract'
+import type { CommunityRepository, FeedQuery, OwnDataDeletionStatus, PendingContentDeletion, PostDeleteDecision, TrashedPostSummary } from './contract'
 import type { CloudTransport } from './runtime'
-import { CommunityApiError } from './contract'
+import { clientRequestId, CommunityApiError } from './contract'
 import { commentDto, count, notificationDto, object, pageDto, postDto, reportDto, reportTextIssueDto, taskDto, userDto } from './dto'
-import { clearOwnCommunityCaches, ownDataStatusDto } from './own-data'
+import { clearOwnCommunityCaches, ownDataStatusDto, pendingDeletionKey } from './own-data'
 import { apiError } from './runtime'
 
 export const COMMUNITY_ACTIONS = {
@@ -19,6 +19,8 @@ export const COMMUNITY_ACTIONS = {
   closePostDraftRequest: 'closePostDraftRequest',
   edit: 'updatePost',
   delete: 'deletePost',
+  deleteCurrent: 'deletePostIfCurrent',
+  cleanup: 'continueContentDeletion',
   status: 'setPostStatus',
   comments: 'listComments',
   commentDetail: 'getComment',
@@ -41,7 +43,7 @@ export const COMMUNITY_ACTIONS = {
   activate: 'activateMyCommunityAccount',
 } as const
 
-const identityBoundActions = new Set<string>([COMMUNITY_ACTIONS.profile, COMMUNITY_ACTIONS.feed, COMMUNITY_ACTIONS.probeFeed, COMMUNITY_ACTIONS.lifecycle, COMMUNITY_ACTIONS.recycle])
+const identityBoundActions = new Set<string>([COMMUNITY_ACTIONS.profile, COMMUNITY_ACTIONS.feed, COMMUNITY_ACTIONS.probeFeed, COMMUNITY_ACTIONS.lifecycle, COMMUNITY_ACTIONS.recycle, COMMUNITY_ACTIONS.delete, COMMUNITY_ACTIONS.deleteCurrent, COMMUNITY_ACTIONS.deleteComment, COMMUNITY_ACTIONS.cleanup])
 
 function postInput(input: PostInput) {
   const mediaAssetIds = (input as PostInput & { mediaAssetIds?: string[] }).mediaAssetIds
@@ -196,32 +198,67 @@ export function createCloudCommunityRepository(transport: CloudTransport, env: s
     accountState = status.status
     return status
   }
-  const pendingDeletionKey = () => `nanyue:community:pending-delete:v1:${env}:${user!.id}`
-  function pendingContentDeletions(): { kind: 'post' | 'comment', id: string }[] {
-    if (!user)
-      return []
-    const raw: unknown = uni.getStorageSync(pendingDeletionKey())
+  const deletionKey = (legacy = false) => pendingDeletionKey(env, user!.id, legacy ? 1 : 2)
+  function markersForDeletion(key: string): PendingContentDeletion[] {
+    const raw: unknown = uni.getStorageSync(key)
     if (raw === '' || raw === null || raw === undefined)
       return []
-    if (!Array.isArray(raw) || !raw.every(item => item && ['post', 'comment'].includes(item.kind) && typeof item.id === 'string' && item.id))
+    if (!Array.isArray(raw) || !raw.every(item => item && ['post', 'comment'].includes(item.kind) && typeof item.id === 'string' && item.id
+      && (item.attempt === undefined || typeof item.attempt === 'string'))) {
       throw new Error('本机内容删除进度读取异常，请重试；原记录未覆盖。')
-    return raw.map(item => ({ kind: item.kind, id: item.id }))
+    }
+    return raw
   }
-  async function deleteContent(kind: 'post' | 'comment', id: string) {
+  function saveDeletionMarkers(key: string, next: PendingContentDeletion[]) {
+    uni.setStorageSync(key, next)
+    if (JSON.stringify(uni.getStorageSync(key)) !== JSON.stringify(next))
+      throw new Error('本机删除进度保存失败，请重试。')
+  }
+  function settleMarker(key: string, entry: PendingContentDeletion, keep = false) {
+    const pending = markersForDeletion(key)
+    const current = pending.find(row => row.kind === entry.kind && row.id === entry.id)
+    if (current && current.attempt !== entry.attempt)
+      return
+    // A cleanup probe may have seen the target before the first write. Renew
+    // the attempt even when its earlier negative reply has not yet arrived.
+    const next = pending.filter(row => row.kind !== entry.kind || row.id !== entry.id)
+    if (keep)
+      next.push({ ...entry, attempt: clientRequestId() })
+    if (current || keep)
+      saveDeletionMarkers(key, next)
+  }
+  async function deleteContent(kind: 'post' | 'comment', id: string, expected?: PostDeleteDecision) {
     if (!user)
       throw apiError('ACCOUNT_REQUIRED')
-    const entry = { kind, id }
-    const pending = pendingContentDeletions()
-    const next = pending.some(item => item.kind === kind && item.id === id) ? pending : [...pending, entry]
+    // v1 clients replay a bare delete. Never expose a new intent in that ledger.
+    const key = deletionKey()
+    const identity = identityRevision
+    const session = sessionRevision
+    const entry = { kind, id, attempt: clientRequestId() }
+    const pending = markersForDeletion(key)
+    const other = pending.filter(item => item.kind !== kind || item.id !== id)
     try {
-      uni.setStorageSync(pendingDeletionKey(), next)
-      if (JSON.stringify(uni.getStorageSync(pendingDeletionKey())) !== JSON.stringify(next))
-        throw new Error('Deletion not saved')
+      saveDeletionMarkers(key, [...other, entry])
     }
     catch { throw new Error('未能保存删除进度，尚未发送删除请求。请检查本机存储后重试。') }
-    await call(kind === 'post' ? COMMUNITY_ACTIONS.delete : COMMUNITY_ACTIONS.deleteComment, kind === 'post' ? { postId: id } : { commentId: id })
-    const remaining = pendingContentDeletions().filter(item => item.kind !== kind || item.id !== id)
-    uni.setStorageSync(pendingDeletionKey(), remaining)
+    try {
+      if (kind === 'comment')
+        await call(COMMUNITY_ACTIONS.deleteComment, { commentId: id })
+      else if (expected === undefined)
+        await call(COMMUNITY_ACTIONS.delete, { postId: id })
+      else
+        await call(COMMUNITY_ACTIONS.deleteCurrent, { postId: id, expected })
+    }
+    catch (error) {
+      if (identity === identityRevision && session === sessionRevision) {
+        const rejected = error instanceof CommunityApiError && ['CONFLICT', 'NOT_FOUND', 'FORBIDDEN', 'INVALID_INPUT'].includes(error.code)
+        settleMarker(key, entry, !rejected || other.length !== pending.length)
+      }
+      throw error
+    }
+    if (identity !== identityRevision)
+      throw apiError('CONFLICT')
+    settleMarker(key, entry)
     if (kind === 'post')
       cachedPosts.delete(id)
   }
@@ -237,7 +274,29 @@ export function createCloudCommunityRepository(transport: CloudTransport, env: s
     postLifecycleEnabled: import.meta.env?.VITE_COMMUNITY_POST_LIFECYCLE_UI === '1',
     postTrashEnabled: import.meta.env?.VITE_COMMUNITY_POST_TRASH_UI === '1',
     localInteractions: { issue: () => markerIssue, retry: readMarkers, apply: remember, backup: backupMarkers, reset: resetMarkers },
-    pendingContentDeletions,
+    pendingContentDeletions: () => user
+      ? [...markersForDeletion(deletionKey(true)).map(row => ({ ...row, legacy: true })), ...markersForDeletion(deletionKey())]
+      : [],
+    async continueContentDeletion(entry) {
+      if (!user)
+        throw apiError('ACCOUNT_REQUIRED')
+      const key = deletionKey(entry.legacy)
+      const identity = identityRevision
+      const { kind, id } = entry
+      const completed = await call(COMMUNITY_ACTIONS.cleanup, { kind, id }).catch((error: unknown) => {
+        if (error instanceof CommunityApiError && error.code === 'FORBIDDEN')
+          return false
+        throw error
+      })
+      if (identity !== identityRevision)
+        throw apiError('CONFLICT')
+      if (typeof completed !== 'boolean')
+        throw apiError('INVALID_RESPONSE')
+      settleMarker(key, entry)
+      if (completed && kind === 'post')
+        cachedPosts.delete(id)
+      return completed
+    },
     async initialize() {
       setUser(userDto(await call(COMMUNITY_ACTIONS.bootstrap), true))
       readMarkers()
@@ -377,8 +436,8 @@ export function createCloudCommunityRepository(transport: CloudTransport, env: s
         ...(input.mediaAssetIds !== undefined && expectedMediaAssetIds && { expectedMediaAssetIds }),
       })))
     },
-    async deletePost(postId) {
-      await deleteContent('post', postId)
+    async deletePost(postId, expected) {
+      await deleteContent('post', postId, expected)
     },
     async setPostStatus(postId, status) { return remember(postDto(await call(COMMUNITY_ACTIONS.status, { postId, status }))) },
     async createComment(input, clientRequestId) {

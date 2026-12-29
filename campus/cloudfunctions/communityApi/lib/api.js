@@ -429,8 +429,29 @@ function createApi(db, options = {}) {
       })
       return withPostStore(saved, await shops.postReferences([saved]))
     },
-    async deletePost(input, user) {
-      const postId = id(record(input).postId)
+    async continueContentDeletion(input, user) {
+      const raw = record(input)
+      const kind = oneOf(raw.kind, ['post', 'comment'])
+      const targetId = id(raw.id)
+      // A device can have saved the marker before the initial request ever arrived.
+      const started = await db.transaction(async (tx) => {
+        const actor = await writeUser(tx, user)
+        const target = kind === 'post' ? await tx.get('posts', targetId) : await getComment(tx, targetId)
+        if (!target)
+          return false
+        owner(actor, target)
+        return target.visibility === 'deleted' && !!(target.contentDeletion || target.contentErased)
+      })
+      if (started)
+        await finishContentDeletion(db, user, kind, targetId, clock)
+      return started
+    },
+    async deletePostIfCurrent(input, user) {
+      return actions.deletePost(input, user, true)
+    },
+    async deletePost(input, user, guarded = false) {
+      const raw = record(input)
+      const postId = id(raw.postId)
       await db.transaction(async (tx) => {
         const post = await tx.get('posts', postId)
         if (!post)
@@ -438,10 +459,26 @@ function createApi(db, options = {}) {
         owner(await writeUser(tx, user), post)
         if (post.trash && post.authorUserId !== user.publicUserId)
           fail('FORBIDDEN', '只有作者可以永久删除回收内容。')
-        if (post.visibility === 'deleted' && post.contentErased)
+        // The first committed erasure already discarded both revisions. Retries
+        // must resume the original cursor, including a lost success response.
+        if (post.visibility === 'deleted' && (post.contentErased || post.contentDeletion))
           return
         if (!['active', 'hidden', 'trashed', 'deleted'].includes(post.visibility))
           fail('NOT_FOUND', '帖子不存在或不可见。')
+        const lifecycle = post.lifecycleRevision ?? 0
+        if (guarded || raw.expected !== undefined) {
+          const expected = record(raw.expected)
+          const source = oneOf(expected.source, ['trash', 'detail'])
+          const inScope = source === 'trash'
+            ? post.trash && ['hidden', 'trashed'].includes(post.visibility)
+            : visible(post) && revision(expected.editRevision) === (post.editRevision ?? 0) && expected.status === (post.progressStatus ?? null)
+          if (revision(expected.lifecycleRevision) !== lifecycle || !inScope)
+            fail('CONFLICT', '帖子已变化，请重新核对后再删除。')
+        }
+        else if (visible(post) && lifecycle !== 0) {
+          // Legacy clients cannot prove that an active post was not restored.
+          fail('CONFLICT', '请在新版中重新核对帖子后再删除。')
+        }
         await assertTaskPostMutable(tx, post, 'delete')
         const now = clock()
         await mediaPosts.erase(tx, post, now)

@@ -228,9 +228,16 @@ test('browser and native readers distinguish one removed attachment, a revoked o
   await f.repo.changePostLifecycle({ postId: post.id, action: 'trash', expectedRevision: 0, clientRequestId: 'scope-hide' })
   for (const port of ports)
     await assert.rejects(port.resolve(preview, signal), { code: 'POST_HIDDEN' })
-  await f.repo.changePostLifecycle({ postId: post.id, action: 'restore', expectedRevision: 1, clientRequestId: 'scope-restore' })
+  const restored = await f.repo.changePostLifecycle({ postId: post.id, action: 'restore', expectedRevision: 1, clientRequestId: 'scope-restore' })
   for (const port of ports) await port.resolve(preview, signal)
-  await f.repo.deletePost(post.id)
+  await assert.rejects(f.repo.deletePost(post.id), { code: 'CONFLICT' })
+  await assert.rejects(f.repo.deletePost(post.id, { source: 'trash', lifecycleRevision: 1 }), { code: 'CONFLICT' })
+  for (const port of ports) {
+    await port.resolve(preview, signal)
+    await port.resolve(original, signal)
+    await port.resolve(next, signal)
+  }
+  await f.repo.deletePost(post.id, { source: 'detail', lifecycleRevision: restored.revision, editRevision: restored.post.editRevision, status: null })
   for (const port of ports)
     await assert.rejects(port.resolve(preview, signal), { code: 'POST_DELETED' })
   await f.repo.startOwnDataDeletion()

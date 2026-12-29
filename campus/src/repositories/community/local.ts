@@ -1,5 +1,5 @@
 import type { CommentAudience, CommunityComment, CommunityPost, CommunityProfile, CommunityReport, CommunitySnapshot, CommunityUser, PostInput, PostStatus, TaskDetail } from '../../types/community'
-import type { CommunityRepository, OwnDataDeletionStatus, ReportInput } from './contract'
+import type { CommunityRepository, OwnDataDeletionStatus, PostDeleteDecision, ReportInput } from './contract'
 import type { TextModerationAdapter } from './moderation'
 import { COMMUNITY_USERS, seedCommunity } from '../../data/community'
 import { sameCampusContext } from '../../utils/campus-context'
@@ -502,12 +502,28 @@ export function createLocalCommunityRepository(moderation: TextModerationAdapter
       throw new CommunityApiError('CONFLICT', '任务已经进入协作流程，不能直接修改约定。请先结束或取消任务。')
   }
 
-  function deletePost(id: string) {
+  function deletePost(id: string, expected: PostDeleteDecision) {
     reloadSharedData()
     const trashedPosts = { ...data.value.trashedPosts }
-    const post = getPost(id) ?? trashedPosts[id]?.post
-    if (!post || post.authorId !== currentUser.value.id)
+    const active = getPost(id)
+    const post = active ?? trashedPosts[id]?.post
+    if (!post)
+      throw apiError('NOT_FOUND')
+    if (post.authorId !== currentUser.value.id)
       throw new Error('只能删除自己的帖子。')
+    const lifecycle = post.lifecycleRevision ?? 0
+    if (expected === undefined) {
+      if (active && lifecycle !== 0)
+        throw apiError('CONFLICT')
+    }
+    else {
+      const inScope = expected.source === 'trash'
+        ? !active
+        : expected.source === 'detail' && active && !trashedPosts[id] && !data.value.removedPosts?.[id]
+          && expected.editRevision === postRevision(post) && expected.status === (post.status ?? null)
+      if (expected.lifecycleRevision !== lifecycle || !inScope)
+        throw apiError('CONFLICT')
+    }
     if (post.type === 'task' && ['confirming', 'in_progress', 'awaiting_completion'].includes(post.status ?? 'open'))
       throw new CommunityApiError('CONFLICT', '请先取消任务，再删除帖子。')
     delete trashedPosts[id]
@@ -837,7 +853,7 @@ export function createLocalCommunityRepository(moderation: TextModerationAdapter
       await updatePost(id, input, expectedRevision, expectedMediaAssetIds)
       return projectPost(sharedPost(id)!)
     },
-    async deletePost(id) { deletePost(id) },
+    async deletePost(id, expected) { deletePost(id, expected) },
     async setPostStatus(id, status) {
       setPostStatus(id, status)
       return projectPost(getPost(id)!)
