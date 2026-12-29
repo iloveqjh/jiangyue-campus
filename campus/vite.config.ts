@@ -118,10 +118,11 @@ export default defineConfig(({ mode }) => ({
       renderChunk(code, chunk, output) {
         if (!chunk.fileName.endsWith('.js') || /\basync\b|__awaiter|regenerator/.test(code))
           return
-        // Limit module-level shortening to synchronous TS helpers. Keep Vue
-        // components and shared runtime chunks unchanged.
+        // The synchronous navigation helper bundles the product guide as JSON.
+        // Keep Vue components and shared runtime chunks unchanged.
         const format = output.format === 'cjs' && (chunk.fileName.startsWith('pages/assistant/') || chunk.fileName.startsWith('utils/'))
-          && chunk.moduleIds.length > 0 && chunk.moduleIds.every(id => id.endsWith('.ts'))
+          && chunk.moduleIds.length > 0
+          && chunk.moduleIds.every(id => id.endsWith('.ts') || id.endsWith('/cloudfunctions/communityApi/lib/campus-product-guide.json'))
           ? 'cjs'
           : undefined
         return transformWithEsbuild(code, chunk.fileName, { loader: 'js', format, minifyIdentifiers: true, charset: 'utf8', target: 'esnext' })
