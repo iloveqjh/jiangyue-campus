@@ -27,7 +27,7 @@ export const publicReplyChange = /[改转换切想][为回成到]?公开|(?:想�
 export const cancelOnce = [/取消/, /[这那]一?[次回天]|只.{0,6}(?:一次|今天|明天|[这本下]周)/]
 export const noBallot = [/[未没不]有?[答回填交]/, /默认|算|有空|能来|能到/]
 export const sharedInvite = /用同一[份个张条]?邀请|同一[份个张条]?邀请.{0,6}发|邀请(?!我).{0,12}(?:共用|群里|都用|[一几]份|所有人|每个人|都填)/
-export const noticeFact = /哪天|几[号点月]|什么时候|何时|截止[到日时]|报名(?:费|截止|入口|材料)|哪些材料|什么材料|要[带交]|怎么报名/
+export const noticeFact = /哪天|几[号点月]|什么时候|何时|截止(?:到|日(?!期?的)|时(?!间?的))|报名(?:费|截止|入口|材料)|哪些材料|什么材料|要[带交]|怎么报名/
 
 const timetable = article('timetable-occurrence')
 

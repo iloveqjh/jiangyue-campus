@@ -120,6 +120,22 @@ test('失物帖按本人刚选的身份收尾，问卡片挂失或恢复账号�
   }
 })
 
+test('有截止日是限定通知，问哪里看修改和追问首页条数不会被当成查日期', () => {
+  const q = '学生事务的比赛通知怎么标成最近关注？'
+  const first = followUpContext(q, answer(q, now))
+  for (const query of ['另一条有截止日的我已经加过，后来改了说明，在哪里看新版？', '有截止日期的学生事务通知我已关注，去哪里查看最新版本的修订？']) {
+    const revision = answer(query, now, first)
+    assert.equal(revision.product?.route, '/pages/messages', query)
+    assert.match(revision.text, /已关注事务有更新.*查看修订/)
+    const home = answer('以后关注两条，首页会并排出现两条吗？', now, followUpContext(query, revision))
+    assert.equal(home.product?.route, '/pages/index')
+    assert.match(home.text, /近期事务.*优先显示一条/)
+  }
+  for (const query of ['关注的通知最新版本，报名截止日改成几号了', '有截止日的通知后来改了，最新版本截止到几点', '我关注的课程通知去哪看修订']) {
+    assert.doesNotMatch(answer(query, now, first).text, /查看修订/, query)
+  }
+})
+
 test('先分清本机操作、演示身份和读取别人的记录', () => {
   for (const [question, topic] of [
     ['想备份本学期课表，调过的课程能留着吗？', 'timetable-semester'],
