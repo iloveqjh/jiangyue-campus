@@ -44,6 +44,12 @@ export function productTopicFor(question: string) {
   if (asksAboutReceivedPrivateReply(question) && !asksForOthersPrivateMessages(question))
     return guide.topics.find(topic => topic.id === messageTopic)
   const topic = findProductGuideTopic(question, guide)
+  // A topic-only reply cannot carry the member or publishing destination.
+  if (topic?.id === availabilityTopic || topic?.id === communityTopic) {
+    const local = productNavigation(question.normalize('NFKC').replace(/\s+/g, ''))
+    if (local?.id === topic.id && local.route !== topic.route)
+      return
+  }
   // New local workflows must not become model permissions, even if a student
   // types the whole article title or the old matcher sees a material correction.
   if (topic && !localOnly.has(topic.id) && !(topic.id === correctionTopic && appFeedback.test(question)))

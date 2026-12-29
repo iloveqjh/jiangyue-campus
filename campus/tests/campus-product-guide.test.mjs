@@ -322,8 +322,8 @@ test('站外回复与他人收件在本机、手册开关和直接云接口都�
 
 test('community workflow questions explain which action a student takes next', async () => {
   const directoryAnswer = createCampusTurnAnswerer(CAMPUS_SERVICE_MATERIALS)
-  const found = '拾到同学的一本书，认领消息发到哪个版块？'
-  const lost = '我的东西丢了，想发个寻物帖，发布的时候选哪一项？'
+  const found = '失物招领怎么发帖子？'
+  const lost = '寻物帖怎么发布？'
   const task = '跑腿任务我按了我想接，接下来还要对方挑人吗？'
   const publish = '校园动态草稿写完了，最后按哪个按钮提交？'
   const db = memoryDb()

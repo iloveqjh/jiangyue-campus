@@ -422,10 +422,18 @@ function communityGuide(q: string) {
   const lost = lostPostGuide(q)
   if (lost)
     return lost
-  if (/失物/.test(q) && /[捡拾][到了]|[丢掉][了的]/.test(q) && /[选挑]|类型/.test(q) && !/开门|招领处|在哪捡/.test(q)) {
-    const topic = article('community-help', '发帖点', '保存到本机', '共享版核对')
-    const publish = article('publishing-messages')
-    return topic && publish && { ...topic, route: publish.route, title: '发布失物帖' }
+  if (/失物|招领|寻物|认领消息/.test(q) && /[选挑]|类型|发到哪[个一]?[版板]块/.test(q)
+    && !/开门|招领处|在哪捡|[帮替代]我|挂失|银行|补办|代发/.test(q)) {
+    const picked = /[捡拾][到了]/.test(q)
+    const seeking = /[丢掉落][了的]/.test(q)
+    if (picked || seeking) {
+      const topic = article('community-help', '发帖点', '保存到本机', '共享版核对')
+      const publish = article('publishing-messages')
+      if (topic && publish) {
+        const body = picked === seeking ? topic.body : topic.body.replace(picked ? '自己丢了选「我在寻找」，' : '捡到别人的东西选「我捡到了」，', '')
+        return { ...topic, body, route: publish.route, title: '发布失物帖' }
+      }
+    }
   }
   if (/任务/.test(q) && /[没未]有?(?:[选挑]|邀请|确认)|(?:邀请|确认)[之以]?前/.test(q)
     && /分享|定向/.test(q) && /交接|联系方式|电话|手机号/.test(q) && !/查|[替帮代给]我|代发|他人|别人|对方的|[他她]的|\d{5}/.test(q)) {

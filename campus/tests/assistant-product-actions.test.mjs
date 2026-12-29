@@ -170,6 +170,37 @@ test('先问收到的邀请码时，直接进入成员填报，教室资料不�
   }
 })
 
+test('从发招领和寻物的口语找到发布，明确身份后只提示对应选项', () => {
+  for (const [q, yes, no] of [
+    ['拾到同学的一本书，认领消息发到哪个版块？', /我捡到了/, /我在寻找/],
+    ['我的东西丢了，想发个寻物帖，发布的时候选哪一项？', /我在寻找/, /我捡到了/],
+    ['捡了个钥匙扣，发招领的话在小程序里选哪一项？', /我捡到了/, /我在寻找/],
+    ['在图书馆拾到水杯，失物招领类型该选什么？', /我捡到了/, /我在寻找/],
+    ['我落了本书，发个寻物启事选哪项？', /我在寻找/, /我捡到了/],
+    ['自己丢了蓝牙耳机，发失物招领要挑什么类型？', /我在寻找/, /我捡到了/],
+  ]) {
+    const a = answer(q, now)
+    assert.equal(a.product?.route, '/pages/publish', q)
+    assert.match(a.text, /发布 → 失物.*特征和大致地点.*保存到本机.*同学看不到.*共享版.*发布到校园/)
+    assert.match(a.text, yes)
+    assert.doesNotMatch(a.text, no)
+    assert.doesNotMatch(a.text, /确认接下|标记已/)
+  }
+  for (const q of ['有人捡到了我的钥匙，招领处几点开门？', '捡了张银行卡，去哪里挂失，类型怎么选？', '我丢了校园卡，选择哪种补办方式？'])
+    assert.notEqual(answer(q, now).product?.route, '/pages/publish', q)
+})
+
+test('成员填报和按身份发失物帖已精确定位页面，不能让整篇手册覆盖入口', async () => {
+  for (const q of ['拾到同学的一本书，认领消息发到哪个版块？', '捡了个钥匙扣，发招领的话在小程序里选哪一项？', '我的东西丢了，想发个寻物帖，发布的时候选哪一项？', '室友发了个共同空档的邀请码，我在哪儿填自己的时间？']) {
+    let calls = 0
+    const reply = await askCampusAgent(() => {
+      calls++
+    }, q)
+    assert.equal(calls, 0, q)
+    assert.equal(reply, undefined, q)
+  }
+})
+
 test('先分清本机操作、演示身份和读取别人的记录', () => {
   for (const [question, topic] of [
     ['想备份本学期课表，调过的课程能留着吗？', 'timetable-semester'],
