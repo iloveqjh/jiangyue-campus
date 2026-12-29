@@ -124,7 +124,7 @@ export function numberedLines(value: string) {
 
 function lineNumber(value: string) {
   return numberedLines(value)[0]
-    || /(?:^|[，,搭坐乘等班趟上了买赶]|图[中里]|显示|[搭坐]上|[这那]辆|公交车?|[找查]不?到|(?:返校|回校|回学校)的?|[去到往][^，,。？！?]{2,18}的)([a-z]?\d{1,5}[a-z]?)(?=$|[，,。？！?去往从在到回能吗该用离]|还[剩差]|先往哪|真的?在|啥时候|前往|开往|哪[里儿个]|还有|要[在到]|就在|数到|看哪|[跟和与].{0,7}换乘|要?隔|多久|大概|平均|就要|的话|是?直接到|直达|[头首末尾始]班|最[早晚].{0,8}[发有上搭乘坐]车|已经|现在|预[计估]|的?旧?截图|要不要|可以|车费|票价|单程票|一趟|早高峰|晚高峰|给(?:大学生|学生)|是不是|的?(?:学生|会停|会开|能到|可到|是按|[有往过停]|发车|直接|方向|上车|下车|站牌|候车)|怎么|几点|几时|什么时候)/i.exec(value)?.[1]
+    || /(?:^|[，,搭坐乘等班趟上了买赶]|图[中里]|显示|[搭坐]上|[这那]辆|公交车?|[找查]不?到|(?:返校|回校|回学校)的?|[去到往][^，,。？！?]{2,18}的)([a-z]?\d{1,5}[a-z]?)(?=$|[，,。？！?去往从在到回能吗该用离]|了[，,还去到]|还[剩差]|先往哪|真的?在|啥时候|前往|开往|哪[里儿个]|还有|要[在到]|就在|数到|看哪|[跟和与].{0,7}换乘|要?隔|多久|大概|平均|就要|的话|是?直接到|直达|[头首末尾始]班|最[早晚].{0,8}[发有上搭乘坐]车|已经|现在|预[计估]|的?旧?截图|要不要|可以|车费|票价|单程票|一趟|早高峰|晚高峰|给(?:大学生|学生)|是不是|的?(?:学生|会停|会开|能到|可到|是按|[有往过停]|发车|直接|方向|上车|下车|站牌|候车)|怎么|几点|几时|什么时候)/i.exec(value)?.[1]
     || (departureEstimate(value) ? /\p{Script=Han}(\d{2,4})(?=$|[，,。？！?]|的?(?:截图|旧图|预计|发车))/u.exec(value)?.[1] : undefined)
 }
 
@@ -259,7 +259,7 @@ function busDisplay(question: string) {
 export function busArrivalText(route: Service, catching = false, stops = false) {
   const lookup = route.content.sections?.find(s => /^(?:怎样查车|查车方式|实时到站查询)$/.test(s.title))
   const caution = catching ? '线路发车时间不等于本站到站时间，无法保证你能上车。' : ''
-  const missing = stops ? '无法确认剩余站数。请对照车内报站或实时线路图。' : '无法确认还要等几分钟。'
+  const missing = stops ? '无法确认剩余站数。已上车可对照车内报站。' : '无法确认还要等几分钟。'
   return `${caution}当前资料没有实时车辆位置，${missing}${lookup?.text || '请查看运营方实时到站信息或现场站牌。'}`
 }
 
@@ -504,7 +504,9 @@ export function boardingAnswer(question: string, published: readonly CampusMater
       return { text: `去${names[0]}的公交资料无法确认门店的收银时间，请向门店核对。`, sources: [] }
   }
   const display = busDisplay(q)
-  const remaining = remainingStops(q) && (!!lastRoute || /公交/.test(q) || !!lineNumber(q))
+  const remaining = remainingStops(q)
+  if (remaining && !lastRoute && !/公交|查车/.test(q) && !lineNumber(q))
+    return { text: '未确认线路和当前位置，无法判断剩余站数。请核对实时线路图。', sources: [] }
   const tracking = remaining || (/查车(?:软件|应用|app)|公交(?:软件|app)/i.test(q) && /几站|到站|查车/.test(q))
   const lookupName = mapStop.test(q)
   const uncertainOrigin = nearestStop.test(q) || (unknownLocation.test(q) && (boardingSide.test(q) || (!!lastRoute && /不在学校|不在校内/.test(q))))

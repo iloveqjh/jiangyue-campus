@@ -1909,6 +1909,20 @@ test('同名目的地换线后站数只取当前有效原文，撤回、缺失�
   assert.match(named(q, when, previous(change, named(change, when, prior))).text, /坐2站/)
 })
 
+test('等车和乘车都给查询方法，说明参考车内报站的前提', () => {
+  for (const q of ['我等907已经20分钟了，现在离我还有几站', '907路还剩几站到学校？', '坐上907了，去高铁站还剩几站？', '坐上907了去商场还剩几站啊']) {
+    const a = ask(q, when)
+    assertSource(a, realBusId)
+    assert.match(a.text, /没有实时.*剩余站数.*已上车.*报站.*掌上公交/, q)
+    assert.doesNotMatch(a.text, /坐[14]站|请对照车内报站/, q)
+  }
+  for (const q of ['我到了高铁站，还有几站才到广州', '坐上998了，去高铁站还剩几个站']) {
+    const a = ask(q, when)
+    assert.doesNotMatch(a.text, /三号门|坐[14]站|907/, q)
+    assert.ok(!a.sources.some(s => s.sourceId === realBusId), q)
+  }
+})
+
 test('已在路上时不把全程站数当剩余站数，也不从已过站数自行相减', () => {
   const start = '坐907去恩平高铁站几站？'
   const prior = previous(start, ask(start, when))
