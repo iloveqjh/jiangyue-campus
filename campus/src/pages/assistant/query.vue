@@ -8,6 +8,7 @@ import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import CampusState from '../../components/CampusState.vue'
 import { courseResourceCatalog, courseResourceWorkshop, liveCourseResourceLinks } from '../../repositories/course-resources'
 import { materialProposalPage, materialProposalsEnabled } from '../../repositories/materials/proposal-entry'
+import { useCampusAccount } from '../../stores/campus-account'
 import { useMaterialsStore } from '../../stores/materials'
 import { isCourseResourceQuery } from '../../utils/course-resources'
 import { tickMaterialClock } from '../../utils/material-display'
@@ -17,10 +18,13 @@ import { followUpContext } from './conversation'
 import { needsLearningCatalog } from './learning-resources'
 import { productTopicFor } from './product-guide'
 import { isCampusQuestion } from './query-intent'
+import { resumableQuestion, useQueryReturn } from './query-return'
 import { createCampusTurnAnswerer } from './turns'
 import { createExactMaterialLookup, directoryQuery } from './unified-query'
 
 const materials = useMaterialsStore()
+const account = useCampusAccount()
+const queryReturn = useQueryReturn()
 const input = ref('')
 const searchField = ref<ComponentPublicInstance | HTMLElement>()
 const inputFocused = ref(false)
@@ -113,6 +117,7 @@ async function loadCourseResources() {
 }
 onLoad((options) => {
   if (typeof options?.q === 'string') {
+    queryReturn.clear()
     try {
       entryQuery = decodeURIComponent(options.q)
     }
@@ -122,6 +127,7 @@ onLoad((options) => {
   }
 })
 onShow(() => {
+  queryReturn.check()
   now.value = Date.now()
   stopClock()
   clock = setInterval(() => {
@@ -150,7 +156,11 @@ function leave() {
   opening.value = false
 }
 onHide(leave)
-onUnload(leave)
+onUnload(() => {
+  leave()
+  if (!input.value && queryReturn.available)
+    queryReturn.clear()
+})
 onScopeDispose(leave)
 
 // #ifdef H5
@@ -165,7 +175,9 @@ onMounted(() => {
 })
 // #endif
 
+watch(() => account.generation, clearQuery, { flush: 'sync' })
 watch(input, () => {
+  queryReturn.clear()
   cancelWork()
   answering.value = false
   queryNotice.value = ''
@@ -177,6 +189,16 @@ watch(input, () => {
 function clearQuery() {
   input.value = ''
   resetAnswer()
+}
+function resumeQuery() {
+  const pending = queryReturn.take()
+  if (!pending)
+    return
+  now.value = Date.now()
+  input.value = pending.question
+  submitted.value = pending.question
+  previousQuestion.value = pending.context ? { question: '', sourceIds: [], productContext: pending.context } : undefined
+  answering.value = true
 }
 async function submitQuery(value = input.value) {
   const query = value.trim().slice(0, 140)
@@ -240,7 +262,10 @@ function openProduct(link: ProductLink) {
     inputFocused.value = true
   }
   else if (link.isTab) {
-    uni.switchTab({ url: link.route })
+    queryNotice.value = ''
+    queryReturn.openTab(link.route, resumableQuestion(submitted.value), previousQuestion.value?.productContext, () => {
+      queryNotice.value = '功能页未能打开，请重试。'
+    })
   }
   else {
     uni.navigateTo({ url: link.route })
@@ -328,6 +353,9 @@ function openAcademic() {
       </view>
     </template>
     <template v-else>
+      <button v-if="queryReturn.available" class="secondary resume" @click="resumeQuery">
+        继续上次查询
+      </button>
       <text class="section-title">常见问题</text>
       <view class="examples">
         <button v-for="example in examples" :key="example" @click="submitQuery(example)">
@@ -366,6 +394,7 @@ button.ask[disabled] { opacity: 1; background: var(--ny-surface-tint); color: va
 .note, .matches, .directory, .more { margin-top: 24rpx; }
 .note, .meta { font-size: 13px; font-weight: 400; color: var(--ny-ink-secondary); line-height: 1.6; }
 .answer { margin-top: 16rpx; }
+.resume { margin-bottom: 16px; }
 .question { font-weight: 650; font-size: 30rpx; }
 .body { margin: 20rpx 0; font-size: 30rpx; line-height: 1.75; white-space: pre-line; }
 .source { width: 100%; overflow-wrap: anywhere; text-align: left; background: var(--ny-surface); color: var(--ny-purple); padding: 20rpx; margin-top: 10rpx; }

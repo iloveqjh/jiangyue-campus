@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
+import { createPinia, disposePinia } from 'pinia'
 import { h } from 'vue'
 import { byClass, compileComponent, dataModule, element, gate, renderer } from './helpers/media-component-renderer.mjs'
 import './helpers/app-loader.mjs'
@@ -60,11 +61,14 @@ async function mount(t, options, component = Resources) {
   globalThis.HTMLElement = class {}
   const root = element('root')
   const app = renderer.createApp(component)
+  const pinia = createPinia()
+  app.use(pinia)
   app.component('scroll-view', { setup: (_, { slots }) => () => h('view', slots.default?.()) })
   app.component('picker', { setup: (_, { slots }) => () => h('view', slots.default?.()) })
   const page = app.mount(root).$
   t.after(() => {
     app.unmount()
+    disposePinia(pinia)
     setCourses([])
     delete globalThis.document
     delete globalThis.HTMLElement

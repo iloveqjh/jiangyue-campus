@@ -264,12 +264,13 @@ async function checkDetailAndReturn(f, page, lifecycle = page.hooks) {
 }
 
 async function magnifier(f) {
+  const count = f.navigation.length
   const home = f.mount(homePage)
   const trigger = (await home.nodes()).find(node => node.props?.class?.split?.(' ').includes('search-button'))
   assert.ok(trigger)
   await trigger.props.onClick()
-  assert.equal(f.navigation.length, 1)
-  const route = f.navigation[0]
+  assert.equal(f.navigation.length, count + 1)
+  const route = f.navigation.at(-1)
   assert.equal(route.pathname, queryPath)
   return Object.fromEntries(route.searchParams)
 }
@@ -445,6 +446,145 @@ test('查询页返回后可删掉上一句再追问乘车方向；点清空会�
   await clear.props.onClick()
   await enter(page, '应该上哪个方向的车？', '查询')
   assert.doesNotMatch(page.bindings.answer.text, /恩平高铁站方向/)
+})
+
+async function visitQuery(f, params) {
+  const page = f.mount(queryPage, params ?? await magnifier(f))
+  page.hooks.onShow()
+  await settle()
+  return page
+}
+
+async function leaveThroughGuide(f, question = '小粤的小窗怎么展开接着问？') {
+  const page = await visitQuery(f)
+  await enter(page, question, '查询')
+  const guide = await sourceLink(page, '产品手册')
+  assert.ok(guide)
+  await guide.props.onClick()
+  assert.equal(f.navigation.at(-1).pathname, assistantPath)
+  page.hooks.onUnload()
+}
+
+test('查校园从手册切到底栏，重开可主动接回手册追问，普通返回不再留存', async (t) => {
+  const f = fixture(t)
+  const first = await visitQuery(f)
+  await enter(first, '在校园墙点过星星的帖子在哪里找？')
+  await enter(first, '我找不到入口')
+  const answer = label((await first.nodes()).find(node => node.props?.class === 'body'))
+  assert.match(answer, /我的收藏/)
+  t.mock.method(uni, 'switchTab', ({ url, success }) => {
+    assert.equal(url, '/pages/profile')
+    first.hooks.onUnload()
+    success?.()
+  })
+  const writes = t.mock.method(uni, 'setStorageSync')
+  await (await sourceLink(first, '产品手册')).props.onClick()
+  const back = await visitQuery(f)
+  assert.equal(back.bindings.input, '')
+  assert.ok(!(await back.nodes()).some(node => label(node).includes('我找不到入口')))
+  const resume = await sourceLink(back, '继续上次查询')
+  assert.ok(resume)
+  const before = f.navigation.length
+  await resume.props.onClick()
+  assert.equal(label((await back.nodes()).find(node => node.props?.class === 'body')), answer)
+  assert.equal(back.bindings.input, '我找不到入口')
+  assert.equal(f.navigation.length, before)
+  assert.equal(writes.mock.callCount(), 0)
+  back.hooks.onUnload()
+  assert.equal(await sourceLink(await visitQuery(f), '继续上次查询'), undefined)
+})
+
+test('查校园重新输入或带新问题进入，原查询不再接回', async (t) => {
+  const f = fixture(t)
+  for (const params of [undefined, { q: encodeURIComponent('学校图书馆几点开门？') }]) {
+    await leaveThroughGuide(f)
+    const back = await visitQuery(f, params)
+    if (!params) {
+      assert.ok(await sourceLink(back, '继续上次查询'))
+      await enter(back, '学校图书馆几点开门？')
+    }
+    assert.ok(await sourceLink(back, '学校图书馆'))
+    await (await sourceLink(back, '清空')).props.onClick()
+    assert.equal(await sourceLink(back, '继续上次查询'), undefined)
+    back.hooks.onUnload()
+  }
+})
+
+test('查校园切底栏后，换号或超过五分钟不可继续，迟到点击也不恢复', async (t) => {
+  const f = fixture(t)
+  const { useCampusAccount } = await import('../src/stores/campus-account.ts')
+  const account = useCampusAccount()
+  const initial = Date.now()
+  const clock = t.mock.method(Date, 'now', () => initial)
+  for (const change of ['换号', '超时']) {
+    await leaveThroughGuide(f)
+    const back = await visitQuery(f)
+    const resume = await sourceLink(back, '继续上次查询')
+    assert.ok(resume)
+    if (change === '换号')
+      account.generation++
+    else
+      clock.mock.mockImplementation(() => initial + 300000)
+    await resume.props.onClick()
+    assert.equal(back.bindings.input, '')
+    assert.equal(await sourceLink(back, '继续上次查询'), undefined)
+    back.hooks.onUnload()
+  }
+})
+
+test('查校园含密码或凭据的输入可以跳转，但不提供恢复', async (t) => {
+  const f = fixture(t)
+  for (const label of ['密码', '凭据']) {
+    await leaveThroughGuide(f, `小粤的小窗怎么展开接着问？${label}是合成占位`)
+    const back = await visitQuery(f)
+    assert.equal(await sourceLink(back, '继续上次查询'), undefined)
+    back.hooks.onUnload()
+  }
+})
+
+test('查校园底栏跳转失败可重试，已放弃的跳转回执不复活原问题', async (t) => {
+  const f = fixture(t)
+  const page = await visitQuery(f)
+  await enter(page, '小粤的小窗怎么展开接着问？')
+  const guide = await sourceLink(page, '产品手册')
+  let request
+  t.mock.method(uni, 'switchTab', (options) => {
+    request = options
+  })
+  await guide.props.onClick()
+  request.fail?.()
+  assert.ok((await page.nodes()).some(node => node.props?.role === 'status' && label(node).includes('重试')))
+  assert.ok(await sourceLink(page, '产品手册'))
+  await guide.props.onClick()
+  await (await sourceLink(page, '清空')).props.onClick()
+  request.success?.()
+  assert.equal(await sourceLink(page, '继续上次查询'), undefined)
+  page.hooks.onUnload()
+  assert.equal(await sourceLink(await visitQuery(f), '继续上次查询'), undefined)
+})
+
+test('查校园切底栏回执到达前换号或另开查询，不把原问题留给新页面', async (t) => {
+  const f = fixture(t)
+  const { useCampusAccount } = await import('../src/stores/campus-account.ts')
+  let complete
+  t.mock.method(uni, 'switchTab', (options) => {
+    complete = options.success
+  })
+  for (const change of ['换号', '重开']) {
+    const page = await visitQuery(f)
+    await enter(page, '小粤的小窗怎么展开接着问？')
+    await (await sourceLink(page, '产品手册')).props.onClick()
+    page.hooks.onUnload()
+    if (change === '换号') {
+      useCampusAccount().generation++
+      complete?.()
+    }
+    const back = await visitQuery(f)
+    if (change === '重开')
+      complete?.()
+    assert.equal(await sourceLink(back, '继续上次查询'), undefined)
+    back.hooks.onUnload()
+  }
 })
 
 test('校园查询从手册返回能追问改课范围，清空或换成资料名即结束手册话题', async (t) => {
