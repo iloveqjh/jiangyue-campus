@@ -99,10 +99,25 @@ function scheduleGuide(q: string) {
   const setup = setupGuide(q)
   if (setup)
     return setup
-  if (/课表/.test(q) && /[停调改]过|[调停].{0,4}一[次回]|点成停课|停课了/.test(q) && /还原|恢复|撤销|改回|弄回/.test(q))
+  if (/校历/.test(q) && /社区/.test(q) && /[不没未].{0,5}开|需要开|要先开/.test(q) && /[看查进]|打开/.test(q))
+    return article('calendar', '无需开通社区', '查校园')
+  if (/课表|排课/.test(q) && /专业/.test(q) && /没[有我]|找不到|没找到|不在|未收录/.test(q) && /自己|手[动填]|从[零头]|空课表/.test(q))
+    return article('timetable', '我的课表', '先创建空课表', '添加个人课程')
+  if (/课表/.test(q) && /[停调改]过|[调改]错|[调停].{0,4}一[次回]|点成停课|停课了/.test(q) && /还原|恢复|撤销|改回|弄回/.test(q))
     return article('timetable-occurrence', '回原周', '只影响本机')
-  if (/本[机地]课表/.test(q) && /每周|每个?星期/.test(q) && /[换改].{0,6}(?:教室|节次|时间)/.test(q) && navigation.test(q))
-    return article('timetable-occurrence', '我的课表', '编辑课程')
+  const alternate = /[单双]周/.test(q)
+  if ((/本[机地]课表/.test(q) || (alternate && /课/.test(q))) && /每周|每个?星期|[单双]周/.test(q)
+    && /[换改].{0,6}(?:教室|地点|节次|时间)/.test(q) && (navigation.test(q) || /一节节|每节|逐[一节次]/.test(q))) {
+    const topic = article('timetable-occurrence', '我的课表', '编辑课程')
+    if (!topic)
+      return
+    const field = /教室|地点/.test(q) ? '修改「上课地点」' : '核对星期和起止节次'
+    if (alternate) {
+      const body = `从「我的 → 我的课表」进入本机课程详情，点「编辑课程」，先看教学周次。只改部分周次时，先备份。若原课包含单周和双周，原课只保留不变的周次，点「保存课程」，再为变动的周次「添加个人课程」。若所有已选周次都要改，直接${field}再点「保存课程」。`
+      return { ...topic, body }
+    }
+    return { ...topic, body: topic.body.replace('核对教学周次', `${field}，核对教学周次`) }
+  }
   const newTerm = /[开建创][了好过]?一?个?新的?学期/.test(q)
   if (newTerm && /旧学期|原来的|[老新旧]表|课表|学期管理/.test(q) && /[切留清丢]|哪里|哪儿|在哪|怎么|覆盖/.test(q))
     return article('timetable-semester')

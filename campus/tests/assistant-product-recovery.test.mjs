@@ -82,3 +82,25 @@ test('星标不会接管站外内容、门店星级、聊天记录或他人收�
     assert.notEqual(next.product?.topicId, 'my-favorites', question)
   }
 })
+
+test('每周换地点、双周改时间与撤销一节课是三个不同的入口', () => {
+  const [room] = ask('本机课表的课每周都换教室，我要怎么改？')
+  assert.match(room.text, /编辑课程.*上课地点.*教学周次.*保存课程/)
+  const [even] = ask('这门课以后每个双周都要改时间，得一节节改吗？')
+  assert.match(even.text, /编辑课程.*单周和双周.*保留不变的周次.*添加个人课程.*节次.*保存课程/)
+  assert.doesNotMatch(even.text, /只改这一次/)
+  const [undo] = ask('我把一节课调错了，课表里在哪撤销？')
+  assert.match(undo.text, /回原周.*查看变更.*撤销本次调整.*确认撤销/)
+  for (const q of ['室友的课每个双周该去哪个教室', '这门课每双周上课在哪个教室？', '每周排练改时间要通知老师吗', '教务课表每双周都改时间，小粤能代改吗']) {
+    assert.doesNotMatch(ask(q)[0].text, /编辑课程/, q)
+  }
+})
+
+test('建表和看校历不用开通社区，换学期不等于覆盖原课', () => {
+  assert.match(ask('课表里面找不到对应专业，能自己从头排吗？')[0].text, /先创建空课表.*添加个人课程/)
+  const [calendar] = ask('没开通社区，可以看学校校历吗，怎么进？')
+  assert.match(calendar.text, /无需开通社区.*查校园.*校历/)
+  const [, old, backup] = ask('想提前安排下学期，本机课表怎么新建学期？', '原来那份会被清掉吗？', '那先留个备份怎么做？')
+  assert.match(old.text, /旧学期课程和调整会保留/)
+  assert.match(backup.text, /课表设置.*本学期备份.*保存一份备份/)
+})

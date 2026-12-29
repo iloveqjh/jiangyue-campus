@@ -414,8 +414,8 @@ function asksAboutPreviousSemester(q: string) {
   const earlier = target.replace(/^(?:原来|之前|上个?学期|旧)(?:[录填加建](?:进去|[入过好])?)?的?/, '')
   if (earlier === target)
     return false
-  const state = earlier.replace(/^课程?表?/, '')
-  return (!state && earlier !== state) || /^(?:(?:会不会|会)?(?:丢[失掉]?|没有?|不见|被?覆盖)了?|还在(?:不在)?|在哪|还有)$/.test(state)
+  const state = earlier.replace(/^(?:课程?表?|[那这]一?[份个张])/, '')
+  return (!state && earlier !== state) || /^(?:(?:会不会|会)?(?:丢[失掉]?|没有?|不见|被?(?:覆盖|清掉|清空))了?|还在(?:不在)?|在哪|还有)$/.test(state)
 }
 
 // A short follow-up inherits only a documented step in the current topic.
@@ -433,6 +433,8 @@ const articleSteps = {
   termHome: ['timetable-semester', /^(?:这样|[切换]回去|[切换]完|设为当前)?首页(?:的?课程?)?也?会?(?:跟着|自动|一起)?(?:变[化动]?|切换|改变)了?$/, '首页跟着切换'],
   oneLesson: [occurrenceTopic, [/只[换调改]|临时换/, /[这下本]周/, /[一这那][回次节堂]/], '我的课表', '只改这一次'],
   scope: [occurrenceTopic, /^(?:这样|改完|我?点了?确认,?)?会?把?(?:学校|教务|同班|其他同学|班里其他人|别人).{0,8}[改变][动了]?$/, '只影响本机'],
+  retainSemester: ['timetable-semester', [/(?:原来|上个?学期|之前|旧)/, /清掉|清空/], '旧学期课程和调整会保留', '切回时'],
+  backupSemester: ['timetable-semester', [/备份/, /[哪怎]|按钮|留[一下个]/], '本学期备份', '更新当前备份'],
   weekly: [occurrenceTopic, /(?:每周|每个?星期|以后都).{0,5}(?:换教室|改时间|改课|调课)/, '编辑课程'],
   time: [agendaTopic, /全天.{0,3}怎么[关办改]|几点.{0,6}一整天/, '全天'],
   editOnce: [agendaTopic, [/每周|重复|这条|事项/, /只.{0,6}(?:这周|本周|这次|这一次)/, /[调改]到|[改换]时间|编辑/], '编辑这次'],
@@ -495,7 +497,7 @@ const differentSubject = new Map([
   [privateTopic, /私密对话|投稿|评价|纠错|反馈|任务|资料|收藏|举报人|举报者|头像|昵称|课程|日程|课表|成绩/],
   [proposalTopic, /任务|申请|请假|报名|评价|发帖|校园墙|回复|课表|日程|纠错|反馈|[替帮代]我|(?:同学|[室舍]友|别人|他人|[他她])的/],
   ['timetable', /成绩|考试|报名|教务|申请|[室舍]友的|同学的|哪门课|上什么课|几节课|学号/],
-  ['timetable-semester', /成绩|考试|报名|教务|申请/],
+  ['timetable-semester', /成绩|考试|报名|教务|申请|草稿|资料|日程|消息|照片|反馈|文件|联系人|设备|同学|[室舍]友/],
   [availabilityTopic, /报名|选修|选课|网课|注册|助学|招新|班委|选举|评选|任务/],
   [communityTopic, /课表|日程|校历|成绩|学号|奖学金|助学|社团|社联|事务|竞赛|比赛|办证|学生证|证件|请假/],
 ])
