@@ -457,6 +457,62 @@ test('追问初末班时丢弃否认的到站意思，区分当时截图与固�
   assert.match(ask('高铁站方向的907路九点半还有吗', when).text, /21:20/)
 })
 
+test('只说上某路车也核对校外起点，换人追问不得沿用校园上车点', () => {
+  const first = '我从学校上这趟车，到高铁站一共几站？'
+  const ride = '从学校去高铁站坐907要坐几站？'
+  const answer = ask(first, when, previous(ride, ask(ride, when)))
+  assert.match(answer.text, /高铁站方向.*坐1站/)
+  for (const q of [
+    '从青榕广场去恩平高铁站，在哪儿上907？',
+    '从青榕广场去恩平高铁站，在哪儿上907路？',
+    '我朋友从校外的杏林公园去高铁站，他在哪上907？',
+    '从合成车站到高铁站，哪里坐907',
+    '我在校外的杏林公园，在哪上907去高铁站',
+    '我在广场，在哪上907去商场？',
+    '从青榕广场去恩平高铁站，在哪儿上公交？',
+    '从青榕广场去高铁站从哪上',
+    '我在青榕广场要去恩平高铁站，搭907应该在哪上？',
+    '我朋友在杏林公园去高铁站，他在哪上907？',
+    '我在校外的杏林公园，怎么搭上去高铁站的车？',
+  ]) {
+    for (const context of [undefined, previous(first, answer)]) {
+      const reply = ask(q, when, context)
+      assert.doesNotMatch(reply.text, /三号门|让.*字牌|坐1站/, q)
+      assert.match(reply.text, /没有确认从你说的出发地/, q)
+    }
+  }
+  assertBoarding(ask('从学校去恩平高铁站，在哪儿上907？', when))
+  assertBoarding(ask('从学校去高铁站在哪里上907啊？', when))
+  assert.doesNotMatch(ask('从青榕广场去高铁站，在哪上998？', when).text, /三号门|907/)
+})
+
+test('从宿舍或驿站出来问走到坐车的地方，需要步行段和真实候车点', () => {
+  for (const q of ['我从宿舍出来，想走到坐907的地方，路怎么走呀', '从驿站出来，走到搭907的地方怎么走？']) {
+    const a = ask(q, when)
+    assertBoarding(a)
+    assert.match(a.text, /驿站.*往右.*三号门[\s\S]*右手.*让/, q)
+    assert.match(a.text, /站牌.*不同/, q)
+  }
+  for (const q of ['我从宿舍出来，想走到坐998的地方，路怎么走呀', '从校外的宿舍出来，走到坐907的地方怎么走？'])
+    assert.doesNotMatch(ask(q, when).text, /三号门|让.*字牌/, q)
+})
+
+test('在学校编号门外等车可以查方向，不把同名校外门或站牌当上车点', () => {
+  for (const q of ['我在学校三号门外等907去昌大昌，车头看哪个方向？', '我在校园三号门外等907路去昌大昌，车头看哪个方向？']) {
+    const a = ask(q, when)
+    assertSource(a, realBusId)
+    assert.match(a.text, /西门车站.*方向[\s\S]*坐4站.*望江府/, q)
+    assert.doesNotMatch(a.text, /没有确认从你说的出发地/, q)
+  }
+  for (const q of ['我在三号门外等907去高铁站，要坐几站？', '刚出学校三号门，去高铁站的907靠哪边等啊']) {
+    const a = ask(q, when)
+    assertBoarding(a)
+    assert.match(a.text, /高铁站方向.*坐1站/, q)
+  }
+  for (const q of ['我在合成三号门外等907去高铁站，要坐几站？', '我在学校东门外等907去高铁站，要坐几站？', '我在学校十一号门外等907去高铁站，要坐几站？', '刚出学校十一号门，去高铁站的907靠哪边等啊', '校外青榕广场三号门外等907去高铁站怎么坐', '我在学校三号门外等998去高铁站，要坐几站？'])
+    assert.doesNotMatch(ask(q, when).text, /坐1站|让.*字牌/, q)
+})
+
 test('起点在校外时，省略逗号也不能从校门起算或指去校内候车点', () => {
   for (const q of [
     '我在合成医院去高铁站走到哪能搭907',
