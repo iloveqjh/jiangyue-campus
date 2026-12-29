@@ -457,7 +457,7 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
   if (!named.length && /公交|巴士|[乘坐上]车|车票/.test(q))
     return
   // A generic alias like 驿站 must not turn another operator's name into a match.
-  const operator = /^(?:请问|换成|改问|那)?(?!学校|校园|校内|快递|今天|明天|现在)([^我去到在问找取]{2})(?:驿站|快递站)/.exec(q)?.[1]
+  const operator = /^(?:请问|[换改][成问到去]|那)?(?!学校|校园|校内|快递|今天|明天|现在)([^我去到在问找取]{2})(?:驿站|快递站)/.exec(q)?.[1]
   if (operator && !named.some(row => [row.content.name, ...(row.content.aliases ?? [])].some(name => name.includes(operator))))
     return { text: '未查到这家驿站，请核对名称。', sources: [] }
   const anchored = named.length > 0 || express.test(q) || canteen.test(q)

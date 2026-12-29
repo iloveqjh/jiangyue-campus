@@ -26,7 +26,7 @@ import { answerCourseResourceQuestion } from './learning-resources'
 import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
 import { localTimetablePage, taskStep, unclearProductChange } from './product-navigation'
 import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
-import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup } from './service-hours'
+import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup, pickupPeriod } from './service-hours'
 
 export interface CampusAnswer {
   text: string
@@ -389,6 +389,12 @@ function examRegistrationDeadline(q: string) {
   return /截止|最迟|最后/.test(q) && /(?:四六级|[四六]级|cet-?[46])(?:考试)?报名/.exec(q)?.[0]
 }
 
+function requestedBrand(item: CampusMaterial | undefined, q: string) {
+  const brand = item?.kind === 'service' && /^(?:学校)?(.{2,4}?)(?:校园)?(?:快递驿站|小卖部)$/.exec(item.content.name)?.[1]
+  if (brand && q.includes(brand) && !/取件|快递|驿站|小卖部|[买卖](?:零食|东西|日用品)/.test(q))
+    return brand
+}
+
 function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly CourseResourceGroup[], stableResourceLinks: boolean, resourcesUnavailable: boolean) {
   const search = createCampusSearch(published, groups, stableResourceLinks)
   const byId = new Map(published.map(item => [item.id, item]))
@@ -495,15 +501,28 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     const matchingResults = (term: string) => search(term, now).filter(result => !line || matchesTransitLine(byId.get(result.sourceId), line))
     const registration = examRegistrationDeadline(q)
     let results = matchingResults(registration || question)
+    // A prefix like 学校 is not enough to distinguish two services sharing a name.
+    const brand = results.length === 1 && requestedBrand(byId.get(results[0]!.sourceId), q)
+    if (brand) {
+      const shared = matchingResults(brand).filter(r => requestedBrand(byId.get(r.sourceId), q) === brand)
+      if (shared.length > 1)
+        results = shared
+    }
     // A course or a seminar mentioned in the question has its own deadline.
     if (registration) {
       results = results.filter(result => result.type === 'student-affair' && result.relevance >= 2)
       if (!results.length)
         return { text: '学习资料不能确认本次报名截止时间，请核对学校当期考试报名通知。', sources: [] }
     }
+    let period = ''
     if (!results.length && !line && campusPickupTime(q)) {
-      const stops = published.filter(row => row.kind === 'service' && row.content.category === 'express')
+      const prior = previousService?.capability === 'hours' ? previousService : undefined
+      const stops = published.filter(row => row.kind === 'service' && row.content.category === 'express' && (!prior?.choices || prior.choices.includes(row.id)))
       results = stops.flatMap(row => reference(row) ?? [])
+      if (prior?.choices && !results.length)
+        return { text: '刚才的选项里已无法核对驿站资料，请重新查询。', sources: [] }
+      if (prior?.choices)
+        period = pickupPeriod(q, prior.subject, previousQuestion)
       if (results.length > 1)
         return { text: '你想去哪个驿站取件？', sources: results.slice(0, 4) }
     }
@@ -543,9 +562,9 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
       const subjects = q.replace(/请问|本学期|现在|请帮我|今天|支持|可以|在哪儿|在哪里|在哪|还能|有没有|怎么|如何|报名吗|[吗？?，,。]/g, ' ').split(/\s+/)
       for (const word of subjects.filter(t => t.length >= 2 && !/^(?:学校|校园)$/.test(t))) terms.add(word)
       for (const item of published) {
-        const brand = item.kind === 'service' && /^(?:学校)?(.{2,4}?)(?:校园)?(?:快递驿站|小卖部)$/.exec(item.content.name)?.[1]
-        if (brand && q.includes(brand) && !/取件|快递|驿站|小卖部|[买卖](?:零食|东西|日用品)/.test(q))
-          terms.add(brand)
+        const name = requestedBrand(item, q)
+        if (name)
+          terms.add(name)
         if (item.kind === 'service' && item.content.category === 'express' && /快递/.test(q) && q.includes(item.content.name.replace(/校园|驿站/g, '')))
           terms.add(item.content.name)
         const names = [materialTitle(item), ...(item.content.aliases ?? [])]
@@ -610,7 +629,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     const sources = results.filter(r => r.relevance === results[0]!.relevance).slice(0, 4)
     const hoursQuery = /几点|几时|打烊|营业|闭馆|[开关]门|[一二两三四五六七八九十\d]点|[取拿]快递的$/
     if (sources.length === 2 && sources.every(r => r.type === 'campus-service') && sources[0]!.title !== sources[1]!.title)
-      return { text: `你想问${sources[0]!.title}还是${sources[1]!.title}？`, sources, serviceContext: hoursQuery.test(q) ? { capability: 'hours', subject: q } : undefined }
+      return { text: `你想问${sources[0]!.title}还是${sources[1]!.title}？`, sources, serviceContext: hoursQuery.test(q) ? { capability: 'hours', subject: q, choices: sources.map(s => s.sourceId) } : undefined }
     if (sources.length > 1)
       return { text: '找到了几份可能相关的资料，请按地点、校区或事项选一份核对。', sources }
     const first = sources[0]!
@@ -623,7 +642,8 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     const changeVenue = item?.kind === 'service' && item.content.category !== 'transport' && previousQuestion
       && (previousService?.capability === 'hours'
         || (/呢[?。]*$|[取拿领](?:件|快递)(?:那个|的)/.test(q) && hoursQuery.test(previousQuestion)))
-    return { text: item ? sourceAnswer(item, changeVenue ? `${q}开放时间` : q, now) : first.snippet, sources }
+    const serviceContext = !previousSourceId && previousService?.capability === 'hours' && previousService.choices?.includes(first.sourceId) ? previousService : undefined
+    return { text: item ? sourceAnswer(item, changeVenue ? `${period}${q}开放时间` : q, now) : first.snippet, sources, serviceContext }
   }
 }
 

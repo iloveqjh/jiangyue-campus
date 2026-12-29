@@ -92,3 +92,53 @@ test('推车经过和借用推车是两件事，续借日期和续借次数不�
   const prior = step(dateOnly, '图书馆可以续借多少天', library, /续借两周/)
   step(dateOnly, '那最多续借几次', library, /没有写明.*续借次数/, prior)
 })
+
+test('省略驿站追问中间等候，只按当前资料中的时段计算，换事或撤回不借用', () => {
+  const context = step(ask, '驿站上午营业到几点', station, /12:40/)
+  const q = '我一点二十才走得开，那要等到几时'
+  const gap = step(ask, q, station, /13:20.*14:35.*1小时15分钟/, context)
+  const cart = step(ask, '有手推车可借吗', station, /没有写明.*推车/, gap)
+  step(ask, '给我个电话我自己问下', station, /合成热线甲/, cart)
+  const read = createCampusTurnAnswerer([revise(station, { openingText: '上午 09:00–13:00\n下午 14:10–17:40' })])
+  step(read, '我13:30下课，还得等多久？', station, /13:30.*14:10.*40分钟/, context)
+  assert.deepEqual(ids(createCampusTurnAnswerer([shop])(q, now, context)), [])
+  for (const other of ['去另一家超市一点半要等多久？', '我下午两点有比赛，要等到几时？'])
+    assert.ok(!ids(ask(other, now, context)).includes(station.id))
+})
+
+test('共同简称不能优先匹配带学校前缀的店，澄清后顺路取件沿用早晚，改口覆盖旧时段', () => {
+  const q = '学校青竹晚上最晚到几点'
+  const pair = ask(q, now)
+  assert.deepEqual(ids(pair).sort(), [station.id, shop.id].sort())
+  const direct = ask('学校青竹几点开？', now)
+  assert.deepEqual(ids(direct).sort(), [station.id, shop.id].sort())
+  assert.deepEqual(ids(ask('学校青竹小卖部几点开？', now)), [shop.id])
+  const previous = step(ask, '我想买零食的', shop, /22:15/, followUpContext(q, pair))
+  const change = '我还得顺路拿个快递，七点一刻能赶得上吗'
+  step(ask, change, station, /19:15.*时段已结束/, previous)
+  assert.doesNotMatch(ask(change, now, previous).text, /07:15|22:15/)
+  const short = step(ask, '小卖部', shop, /22:15/, followUpContext(q, pair))
+  assert.doesNotMatch(ask(change, now, short).text, /07:15/)
+  const morning = step(ask, '我指买零食的，早上几点开', shop, /07:10/, followUpContext(q, pair))
+  assert.doesNotMatch(ask(change, now, morning).text, /19:15/)
+  step(ask, '顺便领个包裹，明早九点半能取吗', station, /09:30.*时段内/, previous)
+  const other = { ...station, id: 'other', content: { ...station.content, name: '合成快递站', openingText: '07:00–23:00' } }
+  const revised = revise(station, { openingText: '08:00–20:20' })
+  step(createCampusTurnAnswerer([shop, revised, other]), change, station, /19:15.*时段内/, previous)
+  const gone = createCampusTurnAnswerer([shop, other])(change, now, previous)
+  assert.deepEqual(ids(gone), [])
+  assert.doesNotMatch(gone.text, /23:00|18:50/)
+  assert.deepEqual(ids(ask('改到星云驿站拿快递，七点一刻还开吗', now, previous)), [])
+})
+
+test('遇到放节假日、普通周六、晚到供餐的口语问句也进入问答，各取对应依据', () => {
+  const cafe = service('cafe', 'dining', '松溪奶茶店', ['奶茶店'], '工作日 09:15–20:15\n节假日 11:10–18:25')
+  const meal = service('meal', 'dining', '合成食堂', ['食堂'], '午餐约11:20–12:50\n晚餐约16:50–18:40', { notes: '晚到仍有可能买到饭，供应以现场为准。' })
+  const read = createCampusTurnAnswerer([cafe, meal])
+  const first = step(read, '奶茶店工作日几点开？', cafe, /09:15/)
+  const holiday = '那放节假日的话呢'
+  step(read, holiday, cafe, /节假日.*11:10/, first)
+  assert.doesNotMatch(read(holiday, now, first).text, /09:15/)
+  step(read, '奶茶店每周六都按节假日时间收工吗', cafe, /没有单列.*周六/)
+  step(read, '如果七点才回校，食堂晚上一定没饭了？', meal, /19:00.*已过[\s\S]*晚到仍有可能/)
+})

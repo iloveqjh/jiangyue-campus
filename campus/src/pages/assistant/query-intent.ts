@@ -46,6 +46,8 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
     return true
   if (questionWords.test(plain) || alternatives.test(plain) || questionEnding.test(plain) || request.test(plain) || asksServiceCapability(query, !!previous))
     return true
+  if (/(?:节假日|工作日|周末).{0,12}(?:时间|收工|打烊|营业|开放)[吗么呢]$|(?:[食饭]堂|[早午晚]饭).{0,16}(?:[没有]饭|吃[不得]上)[了吗么呢]*$/.test(plain))
+    return true
   if (/(?:[早午晚][餐饭]|(?:早上|中午|晚上)[那这一]顿|小卖部|[买卖]零食).{0,20}(?:时间呢|一早呢|早了?[么吗]|晚了?[么吗]|买得到吧)$/.test(plain))
     return true
   if (/[?？]\s*$/u.test(query) && implicitQuestion.test(plain))

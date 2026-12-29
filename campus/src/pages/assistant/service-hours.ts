@@ -125,6 +125,14 @@ function afterClock(q: string) {
 
 export function campusPickupTime(q: string) {
   return /^[去到在]?(?:学校|校内|校园)[取拿领](?:件|快递|包裹),?(?:会不会|会|是不是|还)?(?:正好|刚好)?(?:扑空|开门|营业|来得及)?[吗呢?。!]*$/.test(afterClock(q) ?? '')
+    || /^(?:[^校站店馆楼区,]{0,15}顺[路便带])?去?[取拿领](?:件|个?(?:包裹|快递)),?(?:[今明][早晚天])?(?:早上|上午|下午|晚上)?#(?:还|能|还能)?(?:赶得上|来得及|能取|能拿|开着)[吗呢?。!]*$/.test(q.replace(clockPattern, '#'))
+}
+
+export function pickupPeriod(q: string, subject: string, choice = '') {
+  const part = /早上|上午|下午|晚上|[今明][早晚]/g
+  const latest = part.test(choice) ? choice : subject
+  const parts = latest.match(part)
+  return parts?.length === 1 && !/不是|不问/.test(latest) && arrival(q)?.ambiguous && !/[今明][天早晚]/.test(q) ? parts[0]! : ''
 }
 
 // A short arrival question may reuse the meal, never a time or a conclusion.
@@ -144,6 +152,9 @@ export function listedServiceHours(schedule: string | undefined, q: string) {
   const meal = serviceMeal(q)
   if (meal && lines.every(line => /^[早午晚]餐/.test(line)))
     return lines.find(line => line.startsWith(meal)) || schedule
+  const days = q.match(/工作日|节假日/g)
+  if (days?.length === 1 && lines.length === 2 && lines.some(line => line.startsWith('工作日')) && lines.some(line => line.startsWith('节假日')))
+    return lines.find(line => line.startsWith(days[0]!))
   const shifts = q.match(/[早晚]班/g)
   if (shifts?.length === 1 && lines.length === 2 && lines[0]!.startsWith('上午') && lines[1]!.startsWith('下午'))
     return lines[shifts[0] === '早班' ? 0 : 1]

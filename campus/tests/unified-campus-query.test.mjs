@@ -321,17 +321,31 @@ for (const entry of ['查校园', '助手', '浮窗']) {
   test(`${entry}核对服务规则与联系电话，点原文仍是刚才的服务点`, async (t) => {
     const f = fixture(t)
     const station = CAMPUS_SERVICE_MATERIALS.find(row => row.content.category === 'express')
-    const rows = CAMPUS_SERVICE_MATERIALS.map(row => row === station ? { ...row, content: { ...row.content, phone: '合成业务热线' } } : row)
+    const rows = CAMPUS_SERVICE_MATERIALS.map((row) => {
+      if (row === station)
+        return { ...row, content: { ...row.content, name: '青竹校园快递驿站', aliases: ['驿站'], phone: '合成业务热线', openingText: '上午 09:00–12:30\n下午 14:55–19:45' } }
+      if (row.content.name.endsWith('小卖部'))
+        return { ...row, content: { ...row.content, name: '学校青竹小卖部', aliases: ['小卖部'], openingText: '营业时间 07:20–22:40' } }
+      return row
+    })
     globalThis.__campusTestMaterialsRepository = createLocalMaterialsRepository([], rows)
     const steps = [
       ['图书馆借的书能续借几回呀', /没有写明.*续借次数/],
       ['那里面有可以小组讨论的房间吗', /没有写明.*讨论/],
+      ['饭堂晚上七点一刻就一定没饭了？', /19:15.*已过[\s\S]*晚到/],
+      ['奶茶店工作日几点营业？', /工作日/],
+      ['那放节假日的话呢', /节假日/],
+      ['奶茶店每周六也按节假日的时间收工吗？', /没有单列.*周六/],
+      ['学校青竹几点开？', /驿站.*小卖部|小卖部.*驿站/],
+      ['买零食的那家', /07:20/],
+      ['顺便拿个快递，晚上八点赶得上吗？', /20:00.*已结束/],
+      ['我13:25才有空，那得等到几点？', /13:25.*14:55/],
       ['驿站能寄青鸟回家吗', /没有写明.*青鸟.*寄件/],
       ['纸箱太重了，有推车可以借吗', /没有写明.*推车/],
       ['给我个电话，我自己问一下', /合成业务热线/],
     ]
     const page = await askServiceSteps(f, entry, steps)
-    const link = await sourceLink(page, station.content.name)
+    const link = await sourceLink(page, '青竹校园快递驿站')
     assert.ok(link)
     await link.props.onClick()
     await settle()
