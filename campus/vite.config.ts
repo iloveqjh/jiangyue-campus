@@ -128,6 +128,16 @@ export default defineConfig(({ mode }) => ({
         return transformWithEsbuild(code, chunk.fileName, { loader: 'js', format, minifyIdentifiers: true, charset: 'utf8', target: 'esnext' })
       },
     },
+    {
+      name: 'wechat-compact-manifest',
+      apply: (_, env) => process.env.UNI_PLATFORM === 'mp-weixin' && env.command === 'build' && process.env.NODE_ENV === 'production',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        const app = bundle['app.json']
+        if (app?.type === 'asset' && typeof app.source === 'string')
+          app.source = JSON.stringify(JSON.parse(app.source))
+      },
+    },
     wotStyles(),
     {
       name: 'school-availability-public-data',
