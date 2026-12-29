@@ -465,8 +465,9 @@ function communityGuide(q: string) {
     && !/反馈|投稿|资料|申请|微信|[他她]的|别人[的说]/.test(q)) {
     return article('publishing-messages', '草稿已保存在本机', '只在当前设备可见', '发布到校园')
   }
-  if (/帖/.test(q) && !otherPerson.test(q) && !/微信|评论|回复|回收站|[帮替代]我/.test(q)) {
-    if (/我(?:自己)?(?:以前|之前|刚才|刚刚|原来|曾经)?(?:写完)?(?:发(?:出去|[过布的])|写过)/.test(q) && navigation.test(q)) {
+  const history = /(?:我|自己).{0,6}发过的(?:帖子?)?都?在(?:哪|什么地方)/.test(q)
+  if ((history || /帖/.test(q)) && !otherPerson.test(q) && !/微信|评论|回复|回收站|[帮替代]我|投稿|反馈|消息|邮件/.test(q)) {
+    if (history || (/我(?:自己)?(?:以前|之前|刚才|刚刚|原来|曾经)?(?:写完)?(?:发(?:出去|[过布的])|写过)/.test(q) && navigation.test(q))) {
       const topic = article('publishing-messages', '我的发布')
       const profile = article('my-favorites')
       return topic && profile && { ...topic, title: '我的 · 我的发布', route: profile.route }

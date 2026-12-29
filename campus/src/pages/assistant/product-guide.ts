@@ -150,7 +150,7 @@ function studentAction(q: string) {
     return messageTopic
   if (/收藏/.test(q) && /帖子|原帖/.test(q) && /换.{0,3}(?:机|手机|设备)|同步|跟过来/.test(q))
     return 'my-favorites'
-  if ((/回收站/.test(q) && /帖/.test(q)) || /(?:我|自己).{0,6}发过的(?:帖|都在|在哪)/.test(q))
+  if ((/回收站/.test(q) && /帖/.test(q)) || /(?:我|自己).{0,6}发过的帖/.test(q))
     return 'publishing-messages'
   if ((/社区/.test(q) && /开通|在哪开/.test(q) && /评论|发帖/.test(q))
     || (/数据与隐私/.test(q) && /删除|清掉/.test(q))) {
