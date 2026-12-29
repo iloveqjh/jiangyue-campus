@@ -343,7 +343,7 @@ function sourceAnswer(item: CampusMaterial, question: string, now: Date, field?:
     return facility || `这份资料没有明确说明${/充电宝|移动电源/.test(text) ? '是否提供充电宝' : '你问的设施或服务'}，请向服务点核实。`
   const clock = /[一二两三四五六七八九十\d]点|\d:\d{2}/.test(text)
   const asksServiceHours = /几点|时间|开门|关门|营业|开放|锁门|什么点|供[应餐]到|[早晚]班|一早|(?:早上|晚上|[上中下]午)呢[?。]*$/.test(text)
-    || (item.kind === 'service' && !transport && (clock || /还开|几时|何时|啥时|什么时候|打烊|收[摊档]|[开关][馆店]|开不开|闭馆|开着|[早午晚][餐饭][呢啊呀吗没?？]*$|开饭|供餐|有饭|能进|能去|还能买/.test(text)))
+    || (item.kind === 'service' && !transport && (clock || /还开|几时|何时|啥时|什么时候|多晚关|打烊|收[摊档]|[开关][馆店]|开不开|闭馆|开着|[早午晚][餐饭][呢啊呀吗没?？]*$|开饭|供餐|有饭|能进|能去|还能买/.test(text)))
   const days = weekendDays(text)
   if (item.kind === 'service' && !transport && (asksServiceHours || days.length)
     && (item.content.dataStatus === 'demo' || item.content.dataStatus === 'pending')) {
@@ -497,7 +497,8 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
           return { text: detailAnswer(item, 'phone'), sources: [source] }
         const room = previousService?.materialId === item.id && roomName.exec(previousService.subject)?.[0]
         const hint = room && !source.title.includes(room) ? `以下是${source.title}整体时段，无法据此确认${room}是否开放。\n` : ''
-        return { text: hint + sourceAnswer(item, `${meal || q}开放时间`, now), sources: [source] }
+        const serviceContext = previousService?.capability === 'hours' && previousService.choices?.includes(item.id) ? previousService : undefined
+        return { text: hint + sourceAnswer(item, `${meal || q}开放时间`, now), sources: [source], serviceContext }
       }
       if (!item || !source)
         return { text: '你想查哪个地点的开放时间？请告诉我地点名称，重名时也请注明校区。', sources: [] }
@@ -622,8 +623,11 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
         return { text: '还没有找到能确认这种证件用法的公开说明。请补充服务点或事项名称。', sources: [] }
       const venue = suggestedService(q, published)
       const proposed = venue && reference(venue)
-      if (proposed)
-        return { text: `你指的是「${proposed.title}」吗？请先确认店名。`, sources: [proposed], serviceContext: { capability: 'hours', subject: q, suggestedName: proposed.title } }
+      if (proposed && venue) {
+        const hours = /(?:多晚|几[点时])关/.test(q) && listedServiceHours(venue.content.openingText, q)
+        const text = hours ? `如果你问的是${proposed.title}，${hours}` : `你指的是「${proposed.title}」吗？请先确认店名。`
+        return { text, sources: [proposed], serviceContext: { capability: 'hours', subject: q, suggestedName: proposed.title } }
+      }
       if (/哪[儿里家]|地点|地方/.test(q) && /维修|修理|修.{0,3}[车机脑]/.test(q))
         return { text: '未查到校内维修点，请向校方核实。', sources: [] }
       if (resourcesUnavailable && /课程|学习|网课|教材|复习|练习/.test(q) && learning)

@@ -3,7 +3,7 @@ import type { SearchResult } from '../../types/search'
 import type { CampusAnswer } from './answers'
 import { normalizeSearchText } from '../../utils/campus-query'
 import { contextualQuestion } from './evidence'
-import { explainServiceHours, listedServiceHours } from './service-hours'
+import { explainServiceHours, listedServiceHours, openingDifference } from './service-hours'
 
 type Service = Extract<CampusMaterial, { kind: 'service' }>
 type Capability = 'print' | 'order' | 'delivery' | 'payment' | 'reservation' | '柜台' | keyof typeof policies
@@ -111,7 +111,7 @@ function recognize(q: string, venue?: Service): Capability | undefined {
 // Only discard an explicitly abandoned field. Keep named places, negated
 // factual questions and the ordinary request boundaries intact.
 export function currentServiceQuestion(q: string) {
-  return q.replace(/不[再是要想]?[问查]([^,。]{1,12}?)了?,(?=.)/, (clause, field: string) => {
+  return q.replace(/放假的?节日/g, '节假日').replace(/不[再是要想]?[问查]([^,。]{1,12}?)了?,(?=.)/, (clause, field: string) => {
     if (/[馆店堂站校楼]/.test(field))
       return clause
     return recognize(field) || askContact.test(field) || /^(?:位置|地址|地点)$/.test(field) ? '' : clause
@@ -155,19 +155,19 @@ export function servicePurpose(q: string) {
   if (/不[是问去用].{0,4}[取拿领买卖]/.test(q))
     return
   const pickup = /[取拿领](?:件|快递|包裹)(?:[这那]个|的)/.test(q)
-  const shopping = /[买卖](?:零食|东西|日用品)(?:的|[这那]家)/.test(q)
+  const shopping = /[买卖](?:零食|东西|日用品)(?:的|[这那][个家])/.test(q)
   if (pickup !== shopping)
     return pickup ? '驿站' : '小卖部'
 }
 
 export const confirmService = /^(?:对|是的?|没错|就是这家|就是这个)[啊呀。!]*$/
 
-// Suggest only a unique mix of two registered spellings. A single similar
-// name is insufficient, and a suggestion must never count as a selection.
+// Suggest only a unique mix of registered spellings or a common homophone
+// of a place-name suffix. A suggestion must never count as a selection.
 export function suggestedService(q: string, published: CampusMaterial[]) {
-  if (!/开|营业|关门|打烊|几点|几时/.test(q))
+  if (!/开|营业|关门|多晚关|打烊|几点|几时/.test(q))
     return
-  const term = /^(?:请问|改[去喝买问]|换成|换到|[那去喝买])?(\p{Script=Han}{3,8}?)(?=[,?。]|几点|几时|开放|营业|周末|什么时候|打烊)/u.exec(q)?.[1]
+  const term = /^(?:算了,?)?(?:请问|改[去喝买问]|换成|换到|我?先?去|[那喝买])?(\p{Script=Han}{3,8}?)(?=[,?。]|几点|几时|开放|营业|周末|什么时候|打烊)/u.exec(q)?.[1]
   if (!term || published.some(row => row.kind === 'service' && serviceNames(row).includes(term)))
     return
   const options = published.filter((row): row is Service => {
@@ -180,7 +180,7 @@ export function suggestedService(q: string, published: CampusMaterial[]) {
       if (differences.length === 1)
         positions.add(differences[0]!)
     }
-    return positions.size > 1
+    return positions.size > 1 || names.includes(term.replace(/[糖塘]$/, '堂').replace(/管$/, '馆'))
   })
   return options.length === 1 ? options[0] : undefined
 }
@@ -467,6 +467,16 @@ export function serviceCapabilityAnswer(question: string, published: CampusMater
   const rows = published.filter((row): row is Service => row.kind === 'service' && row.content.category !== 'transport')
   const choiceIds = prior?.choices
   const choices = choiceIds ? rows.filter(row => choiceIds.includes(row.id)) : []
+  // Compare only the two choices the student saw, resolving their schedules again.
+  if (prior?.capability === 'hours' && choiceIds && /比(?:它|这家|那个)[早晚]开门?(?:多久|多少分钟|几小时)/.test(q)) {
+    const local = /^(?:[好行],?)?那?(?:旁边|隔壁|边)?[买卖取拿领]/.test(q)
+    const purpose = local && servicePurpose(q)
+    const old = choices.find(row => row.id === previousId)
+    const peer = purpose && choices.find(row => row !== old && row.content.name.endsWith(purpose))
+    const text = old && peer && choices.length === 2 && openingDifference(peer.content, old.content)
+    const sources = choices.flatMap(row => reference(row) ?? [])
+    return text && sources.length === 2 ? { text, sources } : { text: '无法核对两处开门时间，请重新说明地点。', sources: [] }
+  }
   const reading = previous?.choices && studyChoice.test(q)
   const named = reading ? choices.filter(row => row.content.category === 'study') : candidates(q, rows)
   if (reading && named.length !== 1)

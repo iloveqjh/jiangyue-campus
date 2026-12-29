@@ -239,3 +239,65 @@ test('说明出发时间后再问两处谁先开门，按两处资料比较，�
   assert.doesNotMatch(result.text, /有座|可以自习/)
   assert.doesNotMatch(read('暑假早上八点，咖啡店和图书馆哪家先开？', now).text, /先开门/)
 })
+
+test('选定同品牌地点后可追问最早时段，比较只用原来两处的当前资料', () => {
+  const first = '京东几点打烊？'
+  const selected = '领件那个，晚上七点一刻去呢？'
+  const am = '明早第一趟过去，最早几点？'
+  const compare = '那边卖零食的那个比它早开多少分钟？'
+  const previous = followUpContext(first, ask(first, now))
+  const chosen = ask(selected, now, previous)
+  assert.deepEqual(ids(chosen), [pickup.id])
+  const prior = followUpContext(selected, chosen)
+  const morning = ask(am, now, prior)
+  assert.deepEqual(ids(morning), [pickup.id])
+  assert.match(morning.text, /09:10/)
+  assert.deepEqual(ids(ask('明早第一趟公交几点？', now, prior)), [])
+  const context = followUpContext(am, morning)
+  const both = ask(compare, now, context)
+  assert.deepEqual(ids(both).sort(), [shop.id, pickup.id].sort())
+  assert.match(both.text, /小卖部约07:20.{1,20}驿站09:10.{1,10}早开约1小时50分钟/)
+  const changed = sample('jd-shop', { openingText: '营业时间 09:25–21:00' })
+  const later = createCampusTurnAnswerer([changed, pickup])(compare, now, context)
+  assert.match(later.text, /09:25.{1,20}09:10.{1,10}晚开15分钟/)
+  const elsewhere = ask('松林市场卖零食那家比它早开多久？', now, context)
+  assert.doesNotMatch(elsewhere.text, /1小时50分钟|07:20/)
+  const other = { ...shop, id: 'new-shop' }
+  for (const replacement of [{ ...shop, state: 'withdrawn' }, sample('jd-shop', { dataStatus: 'pending' }), sample('jd-shop', { notes: '临时调整时段。' }), sample('jd-shop', { openingText: '上午 07:00–13:00\n下午 12:45–21:00' })]) {
+    const read = createCampusTurnAnswerer([replacement, pickup, other])
+    const answer = read(compare, now, context)
+    assert.deepEqual(ids(answer), [])
+    assert.doesNotMatch(answer.text, /07:20|1小时50分钟/)
+  }
+})
+
+test('店名末字同音时仅把唯一地点作为候选，改口时仍说明条件并重读营业时段', () => {
+  const counter = sample('yihetang', { ...tea.content, name: '合欢堂', aliases: ['奶茶'] })
+  const read = createCampusTurnAnswerer([counter, study])
+  const q = '我先去合欢糖，平常周四有多晚关？'
+  assert.equal(isCampusQuestion(q), true)
+  const first = read(q, now)
+  assert.deepEqual(ids(first), [counter.id])
+  assert.match(first.text, /如果.*合欢堂.*工作日.*20:45/)
+  assert.doesNotMatch(first.text, /19:30/)
+  const previous = followUpContext(q, first)
+  const correction = '我说错了，是放假的节日，那个点还开不？按七点四十算'
+  const revised = read(correction, now, previous)
+  assert.match(revised.text, /如果.*合欢堂.*节假日.*19:40.*结束[\s\S]*19:30/)
+  assert.doesNotMatch(revised.text, /20:45/)
+  assert.match(revised.text, /若指 07:40.*若指 19:40[\s\S]*以现场实际为准/)
+  assert.deepEqual(ids(read('换到松林小卖部，节假日晚上八点还开吗？', now, previous)), [])
+  const longer = { ...counter, content: { ...counter.content, openingText: '工作日 10:00–18:30\n节假日 11:15–20:20' } }
+  const changed = createCampusTurnAnswerer([longer])(correction, now, previous)
+  assert.match(changed.text, /19:40.*时段内/)
+  const copy = { ...counter, id: 'another' }
+  for (const entries of [[copy], [counter, copy], [{ ...counter, state: 'withdrawn' }]]) {
+    const current = createCampusTurnAnswerer(entries)
+    assert.deepEqual(ids(current(correction, now, previous)), [])
+  }
+  const exact = { ...copy, content: { ...copy.content, name: '合欢糖', aliases: [], openingText: '营业时间 10:00–17:30' } }
+  const named = createCampusTurnAnswerer([counter, exact])(q, now)
+  assert.deepEqual(ids(named), [exact.id])
+  assert.match(named.text, /17:30/)
+  assert.deepEqual(ids(read('我先去合欢村，平常周四有多晚关？', now)), [])
+})

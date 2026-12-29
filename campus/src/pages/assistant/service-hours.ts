@@ -184,13 +184,42 @@ function compareDays(q: string, slots: Slot[]) {
   return `${left.label} ${time(left.start)} 开始，比${right.label} ${time(right.start)}${difference}。`
 }
 
-export function explainServiceHours(service: CampusService, q: string) {
+function validSlots(service: CampusService, q: string) {
   const parsed = scheduleSlots(service, q)
   if (!parsed?.length || parsed.some(s => !s || s.start > (s.latestStart ?? s.start)
     || (s.latestStart ?? s.start) >= (s.earliestEnd ?? s.end) || (s.earliestEnd ?? s.end) > s.end)) {
     return
   }
-  const slots = parsed.filter((s): s is Slot => !!s)
+  return parsed.filter((s): s is Slot => !!s)
+}
+
+function orderedSlots(slots: Slot[]) {
+  slots.sort((a, b) => a.start - b.start)
+  return slots.length > 0 && !slots.some((s, i) => i && slots[i - 1]!.end > s.start)
+}
+
+export function openingDifference(place: CampusService, other: CampusService) {
+  function opening(s: CampusService) {
+    const slots = validSlots(s, '')
+    if (s.dataStatus === 'pending' || s.dataStatus === 'demo' || !slots || slots.some(slot => /餐|节假日|工作日/.test(slot.label)))
+      return
+    return orderedSlots(slots) ? slots[0] : undefined
+  }
+  const a = opening(place)
+  const b = opening(other)
+  if (!a || !b)
+    return
+  const delta = a.start - b.start
+  const label = (s: CampusService, slot: Slot) => s.name + (slot.approximate ? '约' : '') + time(slot.start)
+  const estimate = a.approximate || b.approximate ? '约' : ''
+  const difference = delta ? (delta < 0 ? '前者早开' : '前者晚开') + estimate + duration(Math.abs(delta)) : '登记时间相同'
+  return `按登记时段，${label(place, a)}，${label(other, b)}，${difference}。`
+}
+
+export function explainServiceHours(service: CampusService, q: string) {
+  const slots = validSlots(service, q)
+  if (!slots)
+    return
   const meal = serviceMeal(q)
   let condition = ''
   if (slots.some(slot => /节假日|工作日/.test(slot.label))) {
@@ -201,7 +230,7 @@ export function explainServiceHours(service: CampusService, q: string) {
     const days = [workday && '工作日', holiday && '节假日'].filter(Boolean)
     const comparisons = days.map((day) => {
       const result = explainSlots(slots.filter(slot => slot.label === day), q, meal)
-      return result && `若按${day}安排，${result}`
+      return result && `按${day}登记时段，${result}`
     })
     return comparisons.every(Boolean) ? comparisons.join('\n') : undefined
   }
@@ -221,8 +250,7 @@ function explainSlots(slots: Slot[], q: string, meal?: string) {
       return
     slots = slots.filter(slot => slot.label === meal)
   }
-  slots.sort((a, b) => a.start - b.start)
-  if (!slots.length || slots.some((s, i) => i && slots[i - 1]!.end > s.start))
+  if (!orderedSlots(slots))
     return
   const exact = slots.every(s => !s.approximate)
   if (exact && slots.length === 2 && /(?:中间|两班|间隔|歇|休息).{0,4}(?:多久|多长时间|多少分钟|几个小时)/.test(q)) {
