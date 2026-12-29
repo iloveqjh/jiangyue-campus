@@ -11,6 +11,33 @@ const { MAKEUP_SCHEDULES } = await import('../src/data/academic-schedule.ts')
 const ask = createCampusTurnAnswerer([])
 const clock = new Date('2026-12-27T12:00:00+08:00')
 
+test('询问补课依据和返校后首个周六时，定位到补课日，不能套用返校日', async () => {
+  for (const [day, q] of [
+    ['24', '10月24日补哪天的，有没有通知能看'],
+    ['17', '十月十七号按哪一天上？有公告吗'],
+    ['31', '十月三十一日补的是几号的，能看下通知吗？'],
+  ]) {
+    const expected = MAKEUP_SCHEDULES.find(row => row.actualDate === `2026-10-${day}`)
+    assert.equal(isCampusQuestion(q), true, q)
+    const result = ask(q, clock)
+    assert.ok(result.text.includes(expected.sourceDate.slice(5)), q)
+    assert.match(result.sources[0].metadata.join(' '), /2026 年中秋节、国庆节假期安排（演示）/)
+    assert.equal(searchResultDestination(result.sources[0]).url, `/pages/calendar/index?eventId=makeup-${expected.actualDate}`)
+  }
+  const start = '国庆学校几号开始放假'
+  const back = '放完假几号回来上课呢'
+  const before = ask(back, clock, followUpContext(start, ask(start, clock)))
+  assert.equal(before.sources[0].sourceId, 'return-to-class-2026')
+  const previous = followUpContext(back, before)
+  for (const q of ['回来第一个周六按哪天上', '返校后头个星期六照几号上呢？']) {
+    const answer = ask(q, clock, previous)
+    assert.match(answer.text, /10月10日.*10-02/, q)
+    assert.deepEqual(await recheckAssistantSource(answer.sources[0], () => true), { url: '/pages/calendar/index?eventId=makeup-2026-10-10' })
+  }
+  for (const q of ['10月24日补哪天的签到，有没有通知能看', '10月24日按哪天上交作业', '10月24号按哪天上班', '10月24号补哪天的作业', '10月24号我室友按哪天上'])
+    assert.equal(ask(q, clock).sources.some(row => row.sourceId.startsWith('makeup-')), false, q)
+})
+
 test('公开校历完整标题能回原文，重名只提供日期选项，不把普通关键词当问题', async () => {
   const { ACADEMIC_CALENDAR_EVENTS } = await import('../src/data/calendar.ts')
   const rows = ACADEMIC_CALENDAR_EVENTS.filter(row => !row.isDemo)
@@ -496,6 +523,20 @@ test('改口只给日号时沿用所问的一侧，连续纠正原课日期也�
   assert.match(ask(correction, clock, followUpContext(actual, ask(actual, clock))).text, /10月30日.*未列/)
   const september = '9月25日的课提前到哪天上'
   assert.match(ask('我问29号那次', clock, followUpContext(september, ask(september, clock))).text, /10月24日.*09-29/)
+})
+
+test('报到只是背景时优先打开开学典礼，分别查两天时仍有两个来源', () => {
+  for (const q of ['报到完还要去开学典礼，典礼定在几号', '新生报到结束后，开学典礼什么时候举行？', '报到以后开学典礼几点开始']) {
+    const result = ask(q, clock)
+    assert.equal(result.sources[0].sourceId, 'opening-ceremony-2026', q)
+    assert.match(result.text, /开学典礼.*9月13日/)
+    assert.doesNotMatch(result.text, /报到.*9月11日/)
+    if (q.includes('几点'))
+      assert.match(result.text, /未列.*时刻/)
+  }
+  const both = ask('新生报到完还有开学典礼，两项分别几号？', clock)
+  assert.deepEqual(both.sources.map(row => row.sourceId), ['freshman-registration-2026', 'opening-ceremony-2026'])
+  assert.deepEqual(ask('27级新生报到后开学典礼几号', clock).sources, [])
 })
 
 test('核对报到和典礼的日期分别给出两条校历，不套用到别的年级或学年', () => {

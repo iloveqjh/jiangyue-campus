@@ -20,7 +20,7 @@ const termStart = /正式(?:开课|上(?:第[一1][节堂])?课)|秋季.{0,14}�
 const examPeriod = /集中考试|考试周|期末(?:考试|.{0,14}周考(?![勤研证核])|考(?:定?在)?第?[几哪]周)/
 const schoolTerm = /开学典礼|报到|寒假|元旦/
 const schedule = /补课|调课|调休|上不上|停课|上课|补周|挪到|调到/
-const followUp = /^(?:那[么天]?|所以|说错了|回来|放完假)?[,，]?(?:我是?问)?(?:\d{1,2}[号日]|几号|哪天|什么时候|何时|多久|到(?:几号|哪一?天|什么时候)|恢复(?:正常)?(?:上课|教学)|放到|一共|放几天|第一个周|头个周|最后一个周|不用|[几哪]月[几哪]号)/
+const followUp = /^(?:那[么天]?|所以|说错了|(?:回来|返校|回校)后?|放完假)?[,，]?(?:我是?问)?(?:\d{1,2}[号日]|几号|哪天|什么时候|何时|多久|到(?:几号|哪一?天|什么时候)|恢复(?:正常)?(?:上课|教学)|放到|一共|放几天|(?:第一个|头个|最后一个)(?:周|星期|礼拜)|不用|[几哪]月[几哪]号)/
 const makeupCorrection = /^(?:我?(?:刚才?)?(?:[看说记搞]错|记岔)了?[,，]?)?[那我]?[想要是]?(?:[问查找看]|改成|换成)?(?:\d{1,2}月)?\d{1,2}[号日](?:那[次天个])?[呢呀啊吗?。!]*$/
 const relativeDays = ['前天', '昨天', '今天', '明天', '后天']
 
@@ -60,7 +60,9 @@ function asksMakeupDate(q: string) {
 export function asksMakeupSource(q: string, timetableOnly = false) {
   if (!timetableOnly && /借(?:用|了|的是)?(?:周|星期|礼拜)[一二三四五六日天几].{0,10}课/.test(q))
     return true
-  const phrase = /(?:[按照补](?:的是|的|是)?(?:原来)?|上原[来定])(?:哪一?天|几号|哪一?个(?:周|星期|礼拜)|(?:周|星期|礼拜)几)(?:的|那一?[份张])?(课程?表|课|上课|[呢呀啊吗?。!]*$)/.exec(q)
+  // An optional request for the source does not change the direction of a makeup date.
+  const base = q.replace(/[,，?？。](?:有(?:没有)?|有无|能(?:不能)?看下?|可以看下?)?(?:学校)?(?:通知|公告|通告|出处|依据)(?:能看|可以看|吗|呢)?[?？。!]*$/, '')
+  const phrase = /(?:[按照补](?:的是|的|是)?(?:原来)?|上原[来定])(?:哪一?天|几号|哪一?个(?:周|星期|礼拜)|(?:周|星期|礼拜)几)(?:的|那一?[份张])?(课程?表|课|上课|上?[呢呀啊吗?。!]*$)/.exec(base)
   return !!phrase && (!timetableOnly || (!!phrase[1]?.endsWith('表') && !/课程?表/.test(q.replace(phrase[0], ''))))
 }
 
@@ -400,6 +402,9 @@ export function answerCalendarQuestion(input: string, now: Date, previousId?: st
       if (/老生/.test(q) || (askedYear && !registration.startDate.startsWith(askedYear)))
         return unknown()
       const time = /几点/.test(q) ? '校历未列出具体时刻，请核对学校通知。' : ''
+      const afterRegistration = /报到(?:完|结束|[以之]?后).{0,14}开学典礼/.test(q)
+      if (afterRegistration && !suffix && !/分别|各[是自在]|同一天|相隔|之间|两[天项]|差几天/.test(q))
+        return answer(facts(event) + time, event)
       return answerOn(suffix ? registration.startDate.slice(0, 4) + suffix : undefined, facts(registration) + facts(event) + time, registration, event)
     }
   }
