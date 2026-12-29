@@ -457,6 +457,57 @@ test('追问初末班时丢弃否认的到站意思，区分当时截图与固�
   assert.match(ask('高铁站方向的907路九点半还有吗', when).text, /21:20/)
 })
 
+test('起点在校外时，省略逗号也不能从校门起算或指去校内候车点', () => {
+  for (const q of [
+    '我在合成医院去高铁站走到哪能搭907',
+    '我在合成医院，去高铁站走到哪能搭907',
+    '我在合成医院直接去高铁站坐907，要坐几站？',
+    '我现在在合成医院去高铁站坐哪路车？',
+    '我在合成医院去商场，907坐几站？',
+    '我在校外的宿舍去高铁站怎么搭907？',
+  ]) {
+    const result = ask(q, when)
+    assert.doesNotMatch(result.text, /三号门|让.*字牌|坐[14]站|望江府/, q)
+    assert.match(result.text, /没有确认从你说的出发地/, q)
+  }
+  for (const q of ['我在学校去高铁站走到哪能搭907', '从宿舍先往哪走才能去高铁站搭公交？', '我在学校直接去高铁站坐907，要坐几站？', '我在校园去高铁站坐907要几站', '我现在想去高铁站，907要坐几站？'])
+    assert.match(ask(q, when).text, /高铁站方向.*坐1站/, q)
+})
+
+test('人在宿舍或驿站先问怎么走去搭车，校外或换路线不借用校内地标', () => {
+  for (const q of [
+    '我人还在宿舍，先往哪走才能搭上去高铁站的车',
+    '我在宿舍，去高铁站坐907先往哪走？',
+    '我在宿舍，去高铁站要在哪等907？',
+    '在快递驿站，去高铁站坐907怎么走到上车点？',
+  ]) {
+    const a = ask(q, when)
+    assertBoarding(a)
+    assert.match(a.text, /驿站.*往右.*三号门/, q)
+    assert.match(a.text, /高铁站方向/, q)
+    assert.doesNotMatch(a.text, /没有确认.*出发地/, q)
+  }
+  for (const q of ['在校外的宿舍，去高铁站坐907先往哪走？', '我在合成同名驿站，先往哪走去高铁站坐907？', '在宿舍，去高铁站坐998怎么走？', '在宿舍，去合成医院坐907怎么走到上车点？'])
+    assert.doesNotMatch(ask(q, when).text, /三号门|让.*字牌/, q)
+})
+
+test('从校内直接出发改目的地，起点不含出行方式，方向和时段跟着改', () => {
+  const first = '从学校坐公交去昌大昌超市，该坐哪个方向，哪站下？'
+  const count = '坐几站就要下了'
+  const changed = '改主意了，还是从学校直接去高铁站，要坐几站'
+  const prior = previous(first, ask(first, when))
+  const answer = ask(count, when, prior)
+  assert.match(answer.text, /坐4站.*望江府/)
+  const trip = ask(changed, when, previous(count, answer))
+  assertSource(trip, realBusId)
+  assert.match(trip.text, /高铁站方向.*坐1站/)
+  assert.doesNotMatch(trip.text, /坐4站|望江府/)
+  const hours = ask('这个方向站牌上末班写的几点', when, previous(changed, trip))
+  assert.match(hours.text, /高铁站.*末班21:20/)
+  assert.doesNotMatch(hours.text, /22:00/)
+  assert.doesNotMatch(ask('从合成北站直接去高铁站坐907，要坐几站', when).text, /三号门|坐1站/)
+})
+
 test('从宿舍和驿站走到上车点，未知起点不能复用校内步行指引', () => {
   for (const q of ['从宿舍去坐907，哪个门有站牌', '从驿站去等907该怎么走']) {
     const a = ask(q, when)
