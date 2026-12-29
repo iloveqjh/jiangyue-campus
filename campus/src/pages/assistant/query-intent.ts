@@ -42,6 +42,8 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
   }
   if (/(?:下车|步行).{0,26}(?:米|公里)(?:多|远)?[吗么]|[坐开等走要](?:那么|这么)久[吗么]?$|车头.{0,8}哪(?:头|边)|站名.{0,6}下车|能上不[,，]|按站数/.test(plain))
     return true
+  if (/站(?:点|牌)?全名.{0,4}[搜查填]啥|车头.{0,6}写啥|(?:直达|直接到).{1,18}[吗么]$|车程[吗么]$/.test(plain))
+    return true
   if (questionWords.test(plain) || alternatives.test(plain) || questionEnding.test(plain) || request.test(plain) || asksServiceCapability(query, !!previous))
     return true
   if (/(?:[早午晚][餐饭]|(?:早上|中午|晚上)[那这一]顿|小卖部|[买卖]零食).{0,20}(?:时间呢|一早呢|早了?[么吗]|晚了?[么吗]|买得到吧)$/.test(plain))
