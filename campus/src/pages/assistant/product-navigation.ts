@@ -533,7 +533,7 @@ export function appFeedback(q: string) {
     && !external.test(q) && !/微信|相册|投影/.test(q)
 }
 
-function communityGuide(q: string) {
+function communityGuide(q: string, brokenLink = false) {
   const lost = lostPostGuide(q)
   if (lost)
     return lost
@@ -637,7 +637,7 @@ function communityGuide(q: string) {
     return article('my-messages', '站内通知')
   const hours = /(?:新的?)?(?:营业|开放|办公|服务|开门|关门)时[间段]/.exec(q)?.[0] ?? ''
   const reportHours = hours && /(?:告诉|告知|转告|报给)(?!我)|反馈|反映|纠错|报个?错/.test(q)
-  if ((reportHours || /资料|条目|校园服务/.test(q)) && /维护[者人]|维护的人|整理[者资的人]|(?:管理?|负责)资料的人|资料管理员|反馈|反映|纠错|报[个过了]?错|改错/.test(q)
+  if ((brokenLink || reportHours || /资料|条目|校园服务/.test(q)) && /维护[者人]|维护的人|整理[者资的人]|(?:管理?|负责)资料的人|资料管理员|反馈|反映|纠错|报[个过了]?错|改错/.test(q)
     && !appFeedback(q) && !/投稿|申请资料|我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
     if (/等待维护者处理|回[复执音]|回[了的]?(?:啥|什么)|进度|结果|是否收到|[已刚]提交/.test(q)) {
       if (otherPerson.test(q) || /[他她](?:提[交过]|报过)/.test(q))
@@ -648,7 +648,7 @@ function communityGuide(q: string) {
       return status
     }
     const changedHours = reportHours && (hours.startsWith('新') || /更新|变更|调整|[换改][了成动]/.test(q))
-    if (!changedHours && !/有变|变了|过期|不准|不对|对不上|不一样|不一致|有出入|写[错旧]|有[误错]/.test(q))
+    if (!brokenLink && !changedHours && !/有变|变了|过期|不准|不对|对不上|不一样|不一致|有出入|写[错旧]|有[误错]/.test(q))
       return
     // A correction needs an item id. The feedback page alone only lists receipts.
     const services = /公交|站牌|校园服务|校内设施/.test(q)
@@ -680,6 +680,8 @@ export function productNavigation(q: string) {
   if (keepsAccountOrInboxLocal(q))
     return
   if (/近期事务|学生事务|(?:[比竞]赛|活动|办事)通知/.test(q) && !external.test(q) && !noticeFact.test(q) && !otherPerson.test(q)) {
+    if (/加入近期|关注/.test(q) && /(?:算|等于|代表|意味).{0,6}报名/.test(q))
+      return article('student-affairs', '按原通知办理', '不等于报名')
     if (/取消关注|不再关注|移出近期/.test(q))
       return article('student-affairs', '移出近期')
     if (followedOnHome.every(rule => rule.test(q)) && !/隐藏|关闭|关掉|不显示/.test(q)) {
@@ -688,7 +690,7 @@ export function productNavigation(q: string) {
       return topic && home && { ...topic, route: home.route, title: '首页 · 近期事务' }
     }
   }
-  if (/学生事务|(?:[比竞]赛|活动|办事)(?:报名)?通知/.test(q) && !external.test(q.replace('浏览器', ''))) {
+  if (/学生事务|(?:[比竞]赛|活动|办事)(?:报名)?通知|[带有]截止(?:时间|日期|日)的?(?:正式)?通知/.test(q) && !external.test(q.replace('浏览器', ''))) {
     if (/原[文件话]|来源链接|通知链接|pdf/i.test(q) && !/多少|怎么定/.test(q) && !noticeFact.test(q.replace(/(?:报名)?截止(?:时间|日期|日)/g, ''))) {
       const topic = article('student-affairs', '原文打不开')
       const source = '在「学生事务」打开通知详情，点「查看来源」找到「信息来源与核验」。'
@@ -697,13 +699,20 @@ export function productNavigation(q: string) {
       if (/[点打]开|核对|查阅|看|入口|原文在哪/.test(q))
         return topic && { ...topic, body: `${source}有原文时点「阅读通知原文」，有链接可「复制来源链接」。都没有时请向发布方核实。` }
     }
-    if (!noticeFact.test(q) && /怎么|如何|哪里|想/.test(q) && /关注|加入近期/.test(q) && !/改|更新|修订|取消|不再|移出|消息|首页/.test(q)) {
+    if (!noticeFact.test(q.replace(/[带有]截止(?:时间|日期|日)/g, '')) && /怎么|如何|哪里|想|点哪/.test(q) && /关注|加入近期|[放加]到近期|出现在近期/.test(q) && !/改|更新|修订|取消|不再|移出|消息|首页/.test(q)) {
       const topic = article('student-affairs', '加入近期')
       return topic && { ...topic, body: `在「校园服务 → 学生事务」打开对应的通知详情。${topic.body}` }
     }
   }
+  const studyResource = /(?:学习|课程)资源/.test(q)
+  if (/链接/.test(q) && /失效|[打点]不开/.test(q) && (studyResource || /资料|查校园|维护/.test(q))
+    && /维护|反馈|纠错|反映/.test(q) && !external.test(q.replace('浏览器', ''))) {
+    if (studyResource)
+      return article('product-feedback')
+    return communityGuide(q, true)
+  }
   // The resource page copies either a web address or a platform search term.
-  if (/(?:学习|课程)资源/.test(q) && /搜索词|链接|网址|网页地址/.test(q) && /复制|[粘贴]|播放|打开|[从往到去]哪/.test(q)
+  if (studyResource && /搜索词|链接|网址|网页地址/.test(q) && /复制|[粘贴]|播放|打开|[从往到去]哪/.test(q)
     && !external.test(q.replace(/浏览器|网页/g, '')) && !/微信|通知|申请|投稿|发帖|下载/.test(q)) {
     const topic = article('learning-resources', '有链接可复制')
     if (topic) {

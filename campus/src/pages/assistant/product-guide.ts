@@ -79,6 +79,8 @@ export function unrelatedToLocalGuide(q: string) {
     || (/答复码|邀请码/.test(q) && /选课|注册|招新|教务|选举|腾讯会议/.test(q))
     || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
     || /(?:课程|[调停选补]课)通知/.test(q) || otherTaskApplication(q)
+    || (/链接/.test(q) && /微信|公众号|订单|交易|视频|电影/.test(q) && /维护|反馈|纠错/.test(q))
+    || (/近期|关注/.test(q) && /通知/.test(q) && /微信|公众号|学习通|钉钉|近期日程/.test(q))
     || /(?:微信|公众号)[首主]页/.test(q) || (/失物|[找领]回/.test(q) && /银行|挂失|补办/.test(q) && !/帖|发布/.test(q))
     || /招领处|失物处/.test(q)
     || (/微信|微博|抖音|公众号|小红书/.test(q) && /星标|点.{0,3}星|收藏的帖/.test(q))
@@ -486,7 +488,8 @@ const articleSteps = {
   read: [messageTopic, /进.{0,6}未读.{0,5}(?:没了|消失)/, '标记为已读'],
   unfollow: [affairTopic, /(?:不想|取消|不再)关注(?:这条)?了?$/, '移出近期'],
   follow: [affairTopic, [/截止|按钮|没找到|^(?:怎么|为什么)?不显示/, /加[入到]?近期/], '加入近期'],
-  revision: [affairTopic, [/^(?:要是|如果)?(?:[这那]条?|原来的|刚才的)?通知|事务|它|关注的|截止日|加过/, /改了?|修订|有更新/, /哪.{0,4}[看找]|新版|最新版本/], '查看修订'],
+  revision: [affairTopic, [/^(?:要是|如果)?(?:[这那]条?|原来的|刚才的)?通知|事务|它|关注的|已经?关注|截止日|加过/, /改了?|修订|有更新/, /哪.{0,4}[看找]|新版|最新版本/], '查看修订'],
+  brokenSource: [affairTopic, [/原文|链接/, /失效|[打点]不开|无法打开/, /反馈|反映|纠错|私下|告诉|维护/], '原文打不开'],
   showFollowed: [affairTopic, followedOnHome, '近期事务'],
   registered: [affairTopic, /^(?:我?(?:点了?)?(?:加入近期|关注)[了后]?,?)?[这样我就算已经是能了]*报上?名(?:(?:就算)?成功)?了?没?$/, '不等于报名'],
   contestPlace: [affairTopic, [/^(?:我?这样|我?(?:点了?)?(?:加入近期|关注))/, /(?:能|有了?|得到|算|获得|拿到)(?:参赛(?:名额|资格)|资格参赛)了?没?$/], '不等于报名'],
@@ -533,7 +536,7 @@ const differentSubject = new Map([
   ['my-favorites', /消息|聊天|好友|联系人|门店|评分|同学的|别人|[室舍]友|微信|课程|日程|资料|微博|抖音/],
   ['home-layout', /课程|课表|日程|推送|论文|文档|帖子|发帖|投稿|草稿|动作|动效|评价|图片|照片/],
   [agendaTopic, /(?:[室舍]友|同学|别人|他人|[他她])的(?:手机|系统)日历|课表|课程|[调上节门堂次的]课|教室|考试|预约|预订|报名|退订|任务|签到|打卡/],
-  [affairTopic, /课程|课表|调课|考试|推送|[替帮代]我|代办/],
+  [affairTopic, /交易通知|订单|课程|课表|调课|考试|推送|[替帮代]我|代办/],
   [occurrenceTopic, /日程|活动|预约|考试|报名|事项|开会/],
   ['learning-resources', /私密|私信|纠错|投稿|任务|申请/],
   [privateTopic, /私密对话|投稿|评价|纠错|反馈|任务|资料|收藏|举报人|举报者|头像|昵称|课程|日程|课表|成绩/],
@@ -650,6 +653,8 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
     const text = guideExcerpt(topic.body, ...markers)
     if (!text)
       return
+    if (kind === 'brokenSource')
+      return `在通知详情，${text}写明变化和时间再私密提交，未接通时不能送达。`
     if (kind === 'nextWeek')
       return `${text}下周仍按原来的教学周安排。`
     if (kind === 'leavePreview')

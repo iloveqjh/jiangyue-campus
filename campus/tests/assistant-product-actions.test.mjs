@@ -135,6 +135,28 @@ test('竞赛示例的报名截止不能当作真实比赛日，其他示例不�
   }
 })
 
+test('有截止日期的正式事务通知可加入近期，再问改版和打不开的原链接', () => {
+  const follow = '那要是有一条带截止时间的正式通知，想让它出现在近期，点哪个？'
+  const notice = answer(follow, now)
+  assert.equal(notice.product?.topicId, 'student-affairs')
+  assert.match(notice.text, /截止日期.*加入近期.*本机关注.*不等于报名/)
+  const context = followUpContext(follow, notice)
+  const revised = '我已经关注了，之后改过一版，上哪看修订？'
+  const message = answer(revised, now, context)
+  assert.equal(message.product?.route, '/pages/messages')
+  assert.match(message.text, /我的消息.*查看修订/)
+  const latest = followUpContext(revised, message)
+  const broken = '看到新通知了，但原文链接用浏览器也打不开，能私下告诉维护的人吗？'
+  const fix = answer(broken, now, latest)
+  assert.equal(fix.product?.route, notice.product.route)
+  assert.match(fix.text, /失效.*私密反映资料变化/)
+  assert.doesNotMatch(fix.text, /已收到|已提交/)
+  for (const q of ['我关注的课程通知上哪看修订？', '公众号也打不开原文链接，想反馈给老师', '我关注的考试通知改过了，上哪看修订？', '视频链接打不开了怎么反馈？', '交易通知的原文链接失效了，怎么反馈？'])
+    assert.notEqual(answer(q, now, latest).product?.topicId, 'student-affairs', q)
+  for (const q of ['课程通知有截止时间，怎么加入近期', '微信通知想让它出现在近期', '微信有截止时间的通知怎么加入近期', '带截止时间的通知怎么加入近期日程', '通知想加入近期，报名截止是几号？'])
+    assert.doesNotMatch(answer(q, now).text, /点后仅在本机关注/, q)
+})
+
 test('有截止日是限定通知，问哪里看修改和追问首页条数不会被当成查日期', () => {
   const q = '学生事务的比赛通知怎么标成最近关注？'
   const first = followUpContext(q, answer(q, now))
@@ -362,6 +384,49 @@ test('短追问引用当前手册，旧版与临近的新话题都不挪用原�
     const stale = { question: '', sourceIds: [], productContext: { ...productContext, revision: guide.revision - 1 } }
     assert.match(answer(question, now, stale).text, /手册已更新/, question)
   }
+})
+
+test('从通知加入近期后可核对报名、追踪修订和私密反映失效链接', () => {
+  for (const first of ['竞赛通知点了「加入近期」，就等于报名成功吗？', '比赛通知里我按了关注，这样算报名了吗？']) {
+    const one = answer(first, now)
+    assert.equal(one.product?.topicId, 'student-affairs')
+    assert.match(one.text, /按原通知办理.*本机关注.*不等于报名/s)
+    const second = '那通知有更新去哪看改了什么？'
+    const update = answer(second, now, followUpContext(first, one))
+    assert.match(update.text, /我的消息.*查看修订/)
+    const after = followUpContext(second, update)
+    const broken = answer('我复制到浏览器还是打不开，链接失效了，怎样单独和维护的人说？', now, after)
+    assert.equal(broken.product?.topicId, 'student-affairs')
+    assert.match(broken.text, /通知详情.*私密反映资料变化.*时间.*私密提交.*未接通时不能送达/)
+    assert.doesNotMatch(broken.text, /学习资源|校园墙/)
+    for (const q of ['订单的链接打不开，找谁纠错？', '课程交流群的链接失效了怎么告诉同学？', '我的公众号链接失效，找谁反馈？'])
+      assert.notEqual(answer(q, now, after).product?.topicId, 'student-affairs', q)
+  }
+  for (const q of ['活动通知写的报名截止到哪天？', '微信公众号关注比赛通知就算报名吗？', '帮我查比赛通知里的报名结果'])
+    assert.doesNotMatch(answer(q, now).text, /仅在本机关注/, q)
+})
+
+test('独立反映资料链接失效，从原条目私密纠错，不建议去校园墙求助', () => {
+  for (const q of [
+    '查校园的资料原文链接打不开，要怎么单独告诉维护者？',
+    '复制到浏览器也打不开，链接失效了，想私下跟维护的人说，在哪提？',
+    '这条资料的原文链接失效了，在哪里反馈？',
+    '链接失效了只想告诉维护者怎么做？',
+  ]) {
+    const result = answer(q, now)
+    assert.equal(result.product?.topicId, 'material-feedback', q)
+    assert.match(result.text, /资料详情.*核对线索.*私密提交.*未接通/, q)
+    assert.doesNotMatch(result.text, /校园墙|公开求助/, q)
+    assert.notEqual(result.product.route, '/pages/materials/feedback')
+  }
+  for (const q of ['学习资源里复制的链接打不开，想单独找维护的人反馈', '课程资源的链接失效了怎样反馈？']) {
+    const resource = answer(q, now)
+    assert.equal(resource.product?.route, '/pages/feedback/index')
+    assert.match(resource.text, /意见反馈.*仅存本机.*维护者收不到/)
+    assert.doesNotMatch(resource.text, /校园墙|资料详情/)
+  }
+  for (const q of ['电影链接失效了想跟维护的人说', '微信里的链接打不开，怎么跟公众号维护者说？', '订单原文链接失效了，想单独告诉维护者', '作业资料链接失效想私密反馈'])
+    assert.notEqual(answer(q, now).product?.topicId, 'material-feedback', q)
 })
 
 test('操作说明不能代替学校事实、其他平台或真实的办事结果', () => {
