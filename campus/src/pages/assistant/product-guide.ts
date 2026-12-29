@@ -307,7 +307,7 @@ export function localProductTopicFor(question: string) {
     if (topic?.id === 'academic-access' && /演示/.test(q) && leaveDemo.test(q))
       return { ...topic, title: '我的 · 演示课表与身份', route: '/pages/profile', body: guideExcerpt(topic.body, '虚构学生', '解绑演示身份') ?? topic.body }
     if (topic?.id === 'community-access' && /社区数据/.test(q) && clearCommunity.test(q))
-      return { ...topic, body: guideExcerpt(topic.body, '删除本人本机社区数据', '删除不可撤销') ?? topic.body }
+      return { ...topic, title: '数据与隐私 · 清理前核对', body: guideExcerpt(topic.body, '删除本人本机社区数据', '意见反馈和截图', '删除本人云端数据', '删除不可撤销') ?? topic.body }
     return topic
   }
   const topic = guide.topics.find(item => item.id === operation.id)

@@ -415,6 +415,11 @@ export function productNavigation(q: string) {
 // No page or item is selected. Asking for the missing target should not
 // manufacture a source card, a calendar event or a successful change.
 export function unclearProductChange(q: string) {
+  if (/[这那]一?[个条项]|它/.test(q) && /删/.test(q) && /恢复|找回|误删|手滑|不小心|删[掉除]?了/.test(q)) {
+    const remainder = q.replace(/不小心|手滑|误删|删[掉除]?|[这那]一?[个条项]|刚才|现在|怎么[办样]?|恢复|找回[来去]?|撤销|可以|[我把它了还能不吗啊呢呀,，?!。？！]/gu, '')
+    if (!remainder)
+      return '你误删的是哪一项？是帖子、通知、日程，还是其他内容？'
+  }
   if (!/[这那]一?[个条项]|它/.test(q) || !/[帮替给]我|[请想]把|能不能/.test(q))
     return
   // Discard only known time, pronoun and operation words. A named target

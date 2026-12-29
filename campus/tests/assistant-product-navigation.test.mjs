@@ -166,7 +166,7 @@ test('消息、收藏和社区的状态提示不表示平台代办或微信送�
   assert.match(opening.product.title, /怎么开通/)
   assert.match(opening.text, /查看并开通社区.*同意并开通社区/)
   const privacy = answer('显示本机社区身份可用，在数据与隐私里删除本机社区数据会影响课表吗？', now)
-  assert.deepEqual(privacy.product, opening.product)
+  assert.deepEqual(privacy.product, { ...opening.product, title: '数据与隐私 · 清理前核对' })
   assert.match(privacy.text, /删除本人本机社区数据.*课表.*保留.*不可撤销/)
   checkGuide('接任务让我先垫钱，平台会帮忙托管吗？', 'community-help', /代垫.*不提供支付或担保/)
 })
