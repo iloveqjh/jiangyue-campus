@@ -11,7 +11,7 @@ import { academicGuidance } from './academic-guidance'
 import { createCampusAnswerer } from './answers'
 import { localCampusChoice } from './campus-scope'
 import { productFollowUpAnswer, productFollowUpKind } from './product-guide'
-import { guideExcerpt } from './product-navigation'
+import { agendaEditTime, guideExcerpt } from './product-navigation'
 import { deskFollowup, servicePurpose } from './service-capability'
 import { followupClock } from './service-hours'
 
@@ -60,7 +60,15 @@ export function createCampusTurnAnswerer(directory: CampusMaterial[], access?: A
     }
     if (previous?.productContext) {
       const followUp = productFollowUpKind(question, previous.productContext)
-      return followUp ? productFollowUpAnswer(followUp, previous.productContext) : answer(question, now)
+      if (!followUp)
+        return answer(question, now)
+      const reply = productFollowUpAnswer(followUp, previous.productContext)
+      if (followUp === 'editOnce' && reply.product && previous.productContext.lastFollowUp !== followUp) {
+        const change = agendaEditTime(previous.question, question)
+        if (change)
+          reply.text = change + reply.text
+      }
+      return reply
     }
     if (previous && previous.sourceIds.length > 1) {
       // Clarifications may only select a record from the choices actually shown.

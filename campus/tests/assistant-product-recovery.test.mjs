@@ -153,6 +153,27 @@ test('刚发的帖子进了回收站，优先指向恢复操作，同时保留�
     assert.doesNotMatch(ask(q)[0].text, /我的回收站/)
 })
 
+test('单次改期沿用刚说清的时刻，先算时间再让本人核对保存', () => {
+  for (const [detail, move, start, expected] of [
+    ['我的日程里想定成晚上七点，不要全天，时间在哪里选？', '这是每周都有的事，只想下周那次提前一小时呢', '19:00', '18:00'],
+    ['日程每周五晚上八点半怎么设？', '只想改这一次，推迟两小时', '20:30', '22:30'],
+    ['新建事项要设为 09:10，全天怎么关，时间在哪选', '每周例会只想这周那次提前半小时', '09:10', '08:40'],
+  ]) {
+    const [first, edit] = ask(detail, move)
+    assert.ok(first.text.includes(start), detail)
+    assert.match(edit.text, /更多.*编辑这次.*保存/, move)
+    assert.ok(edit.text.includes(expected), move)
+    assert.doesNotMatch(edit.text, /已改|已保存|每周都改/, move)
+    assert.equal(edit.product?.route, '/pages/agenda/index')
+  }
+  const move = '每周都有，只想下周那次提前一小时'
+  for (const q of ['我的日程想选七点，全天怎么关？', '日程要么晚上七点要么晚上八点，时间在哪里选，全天要关吗', '日程想选 00:20，时间在哪里选，全天要关吗', '日程的手机日历提醒怎么开？'])
+    assert.doesNotMatch(ask(q, move)[1].text, /\d{2}:\d{2}/, q)
+  const q = '我的日程里想定成晚上七点，不要全天，时间在哪里选？'
+  for (const next of ['我想只改这周这一次，不是提前一小时，是改到下午三点', '提醒提前一小时，日程本身时间不变', '换成早上的课表，想只改这周的提前一小时'])
+    assert.doesNotMatch(ask(q, next)[1].text, /18:00/, next)
+})
+
 test('想看之前的学期就切已有课表，先核对当前学期再备份', () => {
   for (const q of ['以前那学期的课表还能切回来看不，在哪切？', '课表想换回前一个学期，怎么选？', '我想翻回之前那个学期的课表，在哪切', '本机课表怎么切回原学期？']) {
     const [old] = ask(q)

@@ -147,36 +147,68 @@ function scheduleGuide(q: string) {
     return article('timetable', '我的课表', '先创建空课表', '添加个人课程')
 }
 
-// Echo only an explicit weekday and an unambiguous time. A choice of dates,
-// a time range, or an unspecified morning/evening needs the student's input.
-function timedAgenda(q: string) {
-  if (!/日程|新建事项|待办|小程序.{0,5}记/.test(q) || /课表|课程|[节门堂]课|报名|预约|手机日历|活动帖/.test(q))
+const hours = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
+
+function agendaClock(minutes: number) {
+  return [Math.floor(minutes / 60), minutes % 60].map(v => String(v).padStart(2, '0')).join(':')
+}
+
+// Use only one explicit time. For example, 七点 alone does not imply 19:00.
+function agendaTime(q: string) {
+  q = q.normalize('NFKC').replace(/\s/g, '')
+  if (/或|还是|不确定|改[到成]|不是|不[想在要].{0,2}[早晚]|提前|推[迟后]|提醒/.test(q) || q.match(/[一二两三四五六七八九十\d](?:点|:\d\d)/g)?.length !== 1)
     return
-  if (!/每周|每个?(?:星期|礼拜)/.test(q)) {
-    if (/全天/.test(q) && /钟点|时间|几点/.test(q) && navigation.test(q))
-      return article('personal-agenda', '新建事项', '关掉「全天」', '保存事项')
-    return
-  }
-  const selection = /((?:周|星期|礼拜)[一二三四五六日天1-7])的?(上午|下午|早上?|晚上?)?(\d{1,2}|十[一二]?|[一二两三四五六七八九])(?:点(半|[0-5]?\d分?)?|:([0-5]\d))(?![\d一二三四五六七八九十刻])/u.exec(q)
-  const create = /一次.{0,6}[建记加录设]|连[记加]|重复.{0,4}[建记加]|[建记加].{0,6}几次/.test(q)
-  if (!selection && create)
-    return article('personal-agenda', '新建事项', '每周重复', '保存事项')
-  if (!selection || !(create || /[选填关设]|钟点|全天/.test(q)) || /或|还是|不确定|改[到成]|不是/.test(q) || q.match(/[一二两三四五六七八九十\d](?:点|:\d\d)/g)?.length !== 1)
+  const selection = /(?<![\d十])(?:((?:周|星期|礼拜)[一二三四五六日天1-7])的?)?(上午|下午|早上?|晚上?)?(\d{1,2}|十[一二]?|[一二两三四五六七八九])(?:点(半|[0-5]?\d分?)?|:([0-5]\d))(?![\d一二三四五六七八九十刻])/u.exec(q)
+  if (!selection)
     return
   const [, day, period, raw = '', minutes, digital] = selection
-  const hours = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
   const value = /^\d+$/.test(raw) ? Number(raw) : hours.indexOf(raw.replace('两', '二'))
   if (value < 0 || value > 23 || (period ? value === 0 || value >= 12 : value < 13 && !digital))
     return
-  const hh = String(period && /晚|下午/.test(period) ? value + 12 : value).padStart(2, '0')
-  const mm = (digital ?? (minutes === '半' ? '30' : minutes?.replace('分', '') ?? '00')).padStart(2, '0')
+  const hh = period && /晚|下午/.test(period) ? value + 12 : value
+  const mm = Number(digital ?? (minutes === '半' ? '30' : minutes?.replace('分', '') ?? '00'))
+  return { day, at: hh * 60 + mm }
+}
+
+// No agenda is read or changed. Keep the ordinary editing instructions if
+// either time is uncertain, the date changes or the user suggests alternatives.
+export function agendaEditTime(previous: string, question: string) {
+  if (/[不或另点]|还是|提醒|改[成到]|\d:|取消|整[周天]/.test(question))
+    return
+  const shift = /(提前|推迟|推后)([半一两二12])个?小时/.exec(question)
+  if (!shift || /提前|推迟|推后|小时|分钟|半个?钟/.test(question.replace(shift[0], '')) || /小时半/.test(question))
+    return
+  const start = agendaTime(previous)
+  if (!start)
+    return
+  const amount = shift[2] === '半' ? 30 : shift[2] === '一' || shift[2] === '1' ? 60 : 120
+  const at = start.at + (shift[1] === '提前' ? -amount : amount)
+  if (at >= 0 && at < 24 * 60)
+    return `如果原定 ${agendaClock(start.at)}，这次改到 ${agendaClock(at)}。`
+}
+
+function timedAgenda(q: string) {
+  if (!/日程|新建事项|待办|小程序.{0,5}记/.test(q) || /课表|课程|[节门堂]课|报名|预约|手机日历|活动帖/.test(q))
+    return
+  const selection = agendaTime(q)
+  if (!/每周|每个?(?:星期|礼拜)/.test(q)) {
+    if (!/全天/.test(q) || !/钟点|时间|几点/.test(q) || !navigation.test(q))
+      return
+    const topic = article('personal-agenda', '新建事项', '关掉「全天」', '保存事项')
+    return topic && selection ? { ...topic, body: topic.body.replace('选钟点', `选 ${agendaClock(selection.at)}`) } : topic
+  }
+  const create = /一次.{0,6}[建记加录设]|连[记加]|重复.{0,4}[建记加]|[建记加].{0,6}几次/.test(q)
+  if (!selection?.day && create)
+    return article('personal-agenda', '新建事项', '每周重复', '保存事项')
+  if (!selection?.day || !(create || /[选填关设]|钟点|全天/.test(q)))
+    return
   const topic = article('personal-agenda', '新建事项', '关掉「全天」', '每周重复', '保存事项')
   if (!topic)
     return
   // Mirror the agenda picker without importing its subpackage into the assistant.
   const count = /(?:一?共|连记|连续)([一二两三四五六七八九十]|\d{1,2})[次周]/.exec(q)?.[1]
   const total = count ? Number(count) || hours.indexOf(count.replace('两', '二')) : 0
-  const body = topic.body.replace('选钟点', `选 ${hh}:${mm}`).replace('填名称和日期', `填名称，日期选第一次活动的${day}`)
+  const body = topic.body.replace('选钟点', `选 ${agendaClock(selection.at)}`).replace('填名称和日期', `填名称，日期选第一次活动的${selection.day}`)
   return { ...topic, body: total >= 2 && total <= 52 ? body.replace('选总次数', `选「共 ${total} 次」`) : body }
 }
 
