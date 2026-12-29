@@ -19,8 +19,9 @@ const headway = /(?:固定|每)?隔[一二两三四五六七八九十百半\d]+�
 const catchPromise = /(?:担保|保证|肯定).{0,6}(?:赶上|搭上|坐上|上车|有车)/
 const payment = /支付|付款|付车费|微信|刷卡|扫码|投币|现金|乘车码/
 const payFollowup = /^(?:那么?|[上乘坐搭]车时?|车费|这[趟辆班]车|可以|能不能|[我能用])*(?:微信|支付宝|手机|乘车码|扫码|刷卡|投币|现金)(?:能不能|可以|直接|扫码?|刷卡|付钱|支付|付车费|付款|乘车|上车|[能用行吗呢么嘛不呀啊])*$/
-const shortFare = /^(?:那么?|这[趟班]车)?(?:站牌上?写的?)?(?:车票|车费|票价)?(?:[得是要收花钱呢呀啊吗？?。！!]|大概|多少|几块|几元|一人)+$/
-const campusDestination = /[去回到往](?:学校|校区|校园)(?=$|[，,。？?呀啊呢吗能咋要坐搭乘往哪该我]|怎么|在哪|方向|可以|[东西南北]门|宿舍|的?[a-z]?\d)/
+const shortFare = /^(?:[我他她们跟和]|准备|同学|室友|朋友)*[一二两俩三四五六七八九十\d]个?人[，,]?单程(?:一共|总共|准备|[要带备得花])*(?:几块钱?|几元|多少钱)[呢呀啊吗？?。！!]*$|^(?:那么?|这[趟班]车)?(?:站牌上?写的?)?(?:车票|车费|票价)?(?:[得是要收花钱呢呀啊吗？?。！!]|大概|多少|几块|几元|一人)+$/
+const compareTrip = /同一个?方向|方向(?:也?一样|相同|相反)/
+const campusDestination = /(?:来校|[来去回到往](?:我们?|咱们?)?的?(?:学校|校区|校园))(?=$|[，,。？?呀啊呢吗能咋要坐搭乘往哪该我]|怎么|在哪|方向|可以|[东西南北]门|宿舍|的?[a-z]?\d)/
 const stopAnnouncement = /(?:语音|自动|车上|司机|喇叭).{0,5}报站|报站.{0,4}[吗么呢]/
 const alternate = /另一个?方向|反方向/
 const sameDirection = /这(?:一?个|边)?方向|这边的方向/
@@ -45,6 +46,8 @@ const walkingDistance = /^(?:下了?车|下车后|然后|[那还要得再]|大�
 // place or a new route still has to match the current directory on its own.
 export function tripFollowup(question: string) {
   const q = normalizeSearchText(question.normalize('NFKC')).replace(/[？?！!。]+$/u, '')
+  if (/^下(?:车|的时候|车时|车的时候).{0,6}站名/.test(q) || compareTrip.test(q))
+    return true
   if ((fareWords.test(q) && shortFare.test(q)) || (/^(?:[那要能隔]|这[趟班]车|公交车?|车费|可以|多久|几分钟)/.test(q) && headway.test(q)))
     return true
   if (/^(?:那[么我]?|还|要|可以|能不能|下车(?:以后|之后|了|后)?)*(?:用?(?:微信|支付宝|现金|扫?乘车码|扫码|刷卡|投币)+|坐多久|走(?:路|几分钟|多远)?|几站下车|回来从哪站上车?|下车的?那?站全名|换?另[一条]+路(?:公交|车)?|从宿舍.*到上车点)(?:支付|乘车|[去是啊了呢吗么呀]|什么)*$/u.test(q))
@@ -92,7 +95,7 @@ export function matchesTransitLine(row: CampusMaterial | undefined, line: string
 // Stop before the clause asking where to board. Keep the complete place name so
 // an unknown station with a familiar suffix cannot be silently substituted.
 function destination(value: string) {
-  const travel = /(?:前往|开往|去(?!程)(?:的是)?|要到|从学校(?:[东西南北]门)?到)([^，,。？！?]+)/u.exec(value)
+  const travel = /(?:前往|开往|去(?!程)(?:的是)?|回(?=[^，,。？！?]{1,12}站)|要到|从学校(?:[东西南北]门)?到)([^，,。？！?]+)/u.exec(value)
     ?? /(?:^|我想|我要|坐车|乘车|搭车)到([^，,。？！?]+)/u.exec(value)
   if (!travel)
     return ''
@@ -118,7 +121,7 @@ function destination(value: string) {
 }
 
 function boardingOrigin(question: string) {
-  const from = /[从由](?!哪|什么)([^，,。？！?]{2,16}?)(?:发车|始发|出发|去往|前往|返校|上(?=车|[a-z]?\d)|[去回到坐搭乘]|的?(?:在?哪(?=[个儿里口等]|上车|候车)|在?什么(?:出口|站台|地方|位置)))/u.exec(question)?.[1]
+  const from = /[从由](?!哪|什么)([^，,。？！?]{2,16}?)(?:发车|始发|出发|去往|前往|返校|上(?=车|[a-z]?\d)|[来去回到坐搭乘]|的?(?:在?哪(?=[个儿里口等]|上车|候车)|在?什么(?:出口|站台|地方|位置)))/u.exec(question)?.[1]
   const at = /在(?!哪|什么)([^，,。？！?]{2,16}?)(?:的?(?:在?哪[里儿个边口站]|什么(?:地方|位置))[^，,。？！?]{0,6})?(?:能|可以?|应该?|要)?(?:上车|候车|等车)(?=$|[，,。？！?呀啊呢吗吧么]|对吗|好吗|可以吗)/u.exec(question)?.[1]
   const leaving = back.test(question) && /(?:从|在)([^，,。？！?]{2,16}?)(?:逛完|购物后?)?(?:出来|离开)[，,要去再回返]/.exec(question)
   if (leaving)
@@ -127,7 +130,7 @@ function boardingOrigin(question: string) {
   if (stationExit && back.test(question))
     return stationExit
   return from?.replace(/上车$|(?:拎|提)(?:着|了)?[^，,]{0,6}(?:袋|包|东西)[^，,]*$/u, '') ?? at ?? (campusDestination.test(question)
-    ? /[在到出]([^，,。？！?]{1,15}?站)(?:出来|了|下车|刚?出站|门外)?(?:[，,要坐想回去]|怎么)/.exec(question)?.[1]
+    ? /[在到出]([^，,。？！?]{1,15}?站)(?:出来|了|下车|刚?出站|门外)?(?:[，,要坐想回去来]|怎么)/.exec(question)?.[1]
     ?? /^([^，,。？！?]{1,15}站)(?:出来|出站|下车)/.exec(question)?.[1]
     : undefined)
 }
@@ -243,7 +246,7 @@ function smallNumber(word: string) {
 
 function tripPrice(route: Service, question: string) {
   const quote = fareText(route)
-  const group = /(?<![百十几\d.])([1-9]\d?|[一二两三四五六七八九十])[个名]?(?:人|大学生|学生|同学)/.exec(question)
+  const group = /(?<![百十几\d.])([1-9]\d?|[一二两三四五六七八九十])[个名]?(?:人|大学生|学生|同学)/.exec(question.replace(/俩(?=个?人)/, '两'))
   if (!group || (/^[一1]人$/.test(group[0]) && !/够/.test(question)))
     return quote
   // Only multiply a single, unconditional per-ride price. Preserve the reference
@@ -417,6 +420,7 @@ function schoolRoutes(q: string, published: readonly CampusMaterial[]) {
 export function boardingAnswer(question: string, published: readonly CampusMaterial[], reference: Reference, now: Date, previous?: CampusMaterial, previousQuestion = '', previousTrip?: TripContext): CampusAnswer | undefined {
   const { q: normalized, services } = schoolRoutes(normalizeSearchText(question.normalize('NFKC')), published)
   let q = normalized.replace(rejectedDestination, '')
+    .replace(/到了?学校(?=[，,].{0,12}去)/, '在学校')
   if (previousTrip && firstOrLastBus.test(q))
     q = q.replace(/^换成(?!去)/, '改去')
   const change = changedDestination.test(q) || rejectedDestination.test(normalized)
@@ -486,7 +490,7 @@ export function boardingAnswer(question: string, published: readonly CampusMater
   const place = leg?.[1] || mappedTo || (incoming || tracking || schedule || duration || paying || condition || (walkFrom && /到上车点|去[坐搭乘等]|等车的地方/.test(q)) ? '' : doorway || directStop || walkingTo || toward)
   const stops = /经停|先经过|途经|经不经过/.test(q)
   const correction = lastRoute && place && change
-  const journey = correction || ((place || line) && (walkFrom || rideDirection.test(q) || /怎么去|怎么[坐搭乘](?:公交|车)|坐几站|坐哪路|(?:[东西南北]门|号门).{0,4}[上有等]|车牌|站牌全名|哪块牌|牌子等|牌(?:底下|旁|下)|(?:地方|位置|原地|那[里儿边])等|宿舍|左手|右手|起点|始发|换乘/.test(q) || (boardingSide.test(q) && /等|排队|上车/.test(q)) || display || uncertainOrigin || directStop || sharedStop || stops))
+  const journey = correction || ((place || line) && (walkFrom || compareTrip.test(q) || rideDirection.test(q) || /怎么去|怎么[坐搭乘](?:公交|车)|坐几站|坐哪路|(?:[东西南北]门|号门).{0,4}[上有等]|车牌|站牌全名|哪块牌|牌子等|牌(?:底下|旁|下)|(?:地方|位置|原地|那[里儿边])等|宿舍|左手|右手|起点|始发|换乘/.test(q) || (boardingSide.test(q) && /等|排队|上车/.test(q)) || display || uncertainOrigin || directStop || sharedStop || stops))
   const returnJourney = incoming && (!!line || !!origin || rideDirection.test(q) || /怎么[坐搭走]|在哪.*下|上车|下车|哪路|站台|车站|几号出口|高铁站/.test(q))
   const walking = walkToStop.test(q)
   const tripDetail = leg || tracking || screenshot || condition || (walk && (line || followup)) || numberedArrival || fare || schedule || interval || paying || connection || duration || lookupName
@@ -517,7 +521,8 @@ export function boardingAnswer(question: string, published: readonly CampusMater
     // A subjectless turn can inherit only a still-published record. A new question
     // without a destination or route needs a clarification even in a tiny directory.
     const continuesTrip = /^(?:请问|那么?|我们?|应该|到底|可以|[要是从在到上该呀啊呢吗吧？?。！!]|哪个站|哪一站|哪[儿里边]?|等车?|公交车?|候车|乘车|上车)+$/u.test(q)
-    candidates = named.length ? named : candidates.filter(row => row.id === lastRoute?.id && (continuesTrip || followup))
+    const incomingRoutes = incoming && origin && !fromCampus ? candidates.filter(row => matchesPlace(row, origin) || matchingRailHeadings(row, origin).length === 1) : []
+    candidates = incomingRoutes.length ? incomingRoutes : named.length ? named : candidates.filter(row => row.id === lastRoute?.id && (continuesTrip || followup))
     if (!candidates.length)
       return { text: '你要去哪儿，或打算坐哪条线路？我可以按目的地或线路帮你找候车点。', sources: [] }
   }
@@ -731,6 +736,14 @@ export function boardingAnswer(question: string, published: readonly CampusMater
       return { text: `按原资料，车头方向相符。${ride}`, sources, tripContext }
     if (!ride.includes(display) && alternatives.some(s => s.text.includes(display)))
       return { text: `这辆先别上。“${display}”是另一方向。${ride}`, sources, tripContext }
+  }
+  if (compareTrip.test(q) && lastTrip?.returning && lastTrip.materialId === route.id && ride) {
+    const prior = tripDirections(route, lastTrip)
+    const signs = lineHours(route)
+    const current = signs.find(row => ride.includes(row.name))
+    const before = signs.find(row => prior.length === 1 && prior[0]!.includes(`往${row.name}方向`))
+    if (current && before && current !== before)
+      return { text: `与刚才来校的方向不同。${ride}`, sources, tripContext }
   }
   if (!walking && rideDirection.test(q) && !boarding.direction && (line || followup))
     return { text: '你准备去哪个目的地？我可以据此核对乘车方向和下车站。', sources, tripContext }

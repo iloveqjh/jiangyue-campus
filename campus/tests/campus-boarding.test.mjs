@@ -1459,3 +1459,50 @@ test('问能否直达门口时，给出已登记的下车后步行，不能把�
   assert.match(missing.text, /没有确认.*门口/)
   assert.doesNotMatch(missing.text, /星河站|7分钟|望江府|418米/)
 })
+
+test('亲友来校从车站出发，改从学校上车时再查去程，不能只看站名猜方向', () => {
+  for (const q of ['朋友刚到恩平站，来咱学校坐哪个方向？', '我在恩平高铁站，坐公交到我们学校该看哪个方向？', '从恩平站来学校，要坐哪路车？']) {
+    const answer = ask(q, when)
+    assertSource(answer, realBusId)
+    assert.match(answer.text, /南粤学院东门.*往西门车站方向/)
+    assert.doesNotMatch(answer.text, /高铁站方向|坐1站|让.*字牌/)
+    const stop = '下车时看什么站名？'
+    const result = ask(stop, when, previous(q, answer))
+    assertSource(result, realBusId)
+    assert.match(result.text, /东门站下车.*南粤学院东门/)
+    const out = ask('从学校回恩平高铁站，方向一样吗？', when, previous(stop, result))
+    assertSource(out, realBusId)
+    assert.match(out.text, /方向.*(?:相反|不同).*高铁站方向.*坐1站/s)
+  }
+  assert.match(ask('刚到学校，要坐公交去恩平高铁站，车头看哪个方向？', when).text, /高铁站方向.*坐1站/)
+  for (const q of ['从合成北高铁站来学校，907车头看哪个方向？', '在合成北高铁站，坐907去我们学校，车头朝哪？'])
+    assert.doesNotMatch(ask(q, when).text, /西门车站|高铁站方向|三号门/)
+})
+
+test('来校方向按当前原件核对，车站同名的其他线路不能代选', () => {
+  const bus = route('fictional-station', 628, '蓝色长亭')
+  bus.content.sections.push(
+    { title: '去白河高铁站', text: '乘628路，选择“白河高铁站方向”。' },
+    { title: '怎样返校', text: '在学院北门站下车。从白河高铁站出发时，选择往合成总站方向的车。' },
+  )
+  const q = '刚到白河高铁站，来我们学校乘哪个方向的车？'
+  assert.match(createCampusTurnAnswerer([bus])(q, when).text, /学院北门站.*合成总站方向/)
+  const second = { ...bus, id: 'other-line' }
+  const ambiguous = createCampusTurnAnswerer([bus, second])(q, when)
+  assert.equal(ambiguous.sources.length, 2)
+  assert.doesNotMatch(ambiguous.text, /合成总站方向/)
+  bus.content.sections.pop()
+  assert.doesNotMatch(createCampusTurnAnswerer([bus])(q, when).text, /合成总站方向|白河高铁站方向/)
+})
+
+test('返校后追问多人单程费用，保留单价条件和刚才的行程', () => {
+  const q = '在恩平高铁站坐907回学校，哪个方向？'
+  const before = previous(q, ask(q, when))
+  for (const [price, total] of [['他俩人，单程要备几块？', 4], ['3个人单程一共几块？', 6]]) {
+    const reply = ask(price, when, before)
+    assertSource(reply, realBusId)
+    assert.match(reply.text, new RegExp(`单程 2 元.*约 ${total} 元`))
+    assert.deepEqual(reply.tripContext, before.tripContext)
+  }
+  assert.doesNotMatch(ask('我们两个人买面包要几块？', when, before).text, /单程|约 4 元/)
+})
