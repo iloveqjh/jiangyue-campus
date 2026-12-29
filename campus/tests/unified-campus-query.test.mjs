@@ -465,6 +465,23 @@ async function leaveThroughGuide(f, question = '小粤的小窗怎么展开接�
   page.hooks.onUnload()
 }
 
+test('查校园把谁能看到或收到当作可见范围问题，普通词仍查目录', async (t) => {
+  const f = fixture(t)
+  const page = await visitQuery(f)
+  for (const [q, expected] of [
+    ['招领帖显示保存在本机，谁能看到？', /保存到本机.*同学看不到/],
+    ['寻物帖在本机试用里谁刷得到？', /保存到本机.*同学看不到/],
+    ['本机试用点了保存，帖子下的私密回复谁会收到？', /保存.*不会送达同学/],
+  ]) {
+    await enter(page, q, '查询')
+    assert.equal(page.bindings.showAnswer, true, q)
+    assert.match(page.bindings.answer.text, expected)
+    assert.equal(page.bindings.answer.product?.route, '/pages/campus')
+  }
+  await enter(page, '失物招领', '查询')
+  assert.equal(page.bindings.showAnswer, false)
+})
+
 test('查校园从手册切到底栏，重开可主动接回手册追问，普通返回不再留存', async (t) => {
   const f = fixture(t)
   const first = await visitQuery(f)

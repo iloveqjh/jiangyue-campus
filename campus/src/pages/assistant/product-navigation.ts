@@ -565,6 +565,14 @@ function communityGuide(q: string, brokenLink = false) {
   const task = taskStep(q)
   if (task)
     return taskGuide(task)
+  if (/本机试用|仅本机|存[在到]本机/.test(q) && /[看刷收][得不]?[见到]|送达|(?:谁|失主)可见/.test(q)
+    && !/草稿|收藏|举报|管理员|申请|反馈|投稿|课表|日程|资料|评价|微信|共享|不是在?本机|失败|长按|推送|通知/.test(q) && !publicReplyChange.test(q)) {
+    const reply = /私密|仅我和|回复|留言|评论/.test(q)
+    if (reply ? /帖|校园墙|私密回复/.test(q) : /招领|寻物|失主|(?:动态|求助帖).*(?:同学|别人|其他人|[室舍]友|全班)/.test(q)) {
+      const topic = reply ? article('private-reply', '本机试用') : article('community-help', '保存到本机')
+      return topic && { ...topic, title: '校园 · 本机试用提示' }
+    }
+  }
   if (/帖|留言|校园墙/.test(q) && /认领|失物|捡到|留言/.test(q)
     && /只想?.{0,5}[问回给].{0,5}(?:一[个人位]|这位|那位)|[只仅就][给让].{0,6}(?:一[个人位]|这位|那位).{0,4}(?:看|可见)/.test(q)
     && !/微信|群聊|私信|代发|帮我发|不想[只仅]/.test(q) && !publicReplyChange.test(q)) {
@@ -578,7 +586,7 @@ function communityGuide(q: string, brokenLink = false) {
   if (/私密(?:对话|回复|草稿)/.test(q) && !/微信|群聊|转发|举报人|举报者/.test(q)) {
     if (stayPrivate.test(q))
       return article('private-reply', '打开原帖', '待选同学', '本机试用')
-    if (/路过|旁人|普通同学|其他同学|其他人|管理员|举报/.test(q) && /看|读到|可见|核查/.test(q) && !publicReplyChange.test(q))
+    if (/路过|旁人|旁观|普通同学|其他同学|其他人|管理员|举报/.test(q) && /看|读到|可见|核查/.test(q) && !publicReplyChange.test(q))
       return article('my-messages', '私密回复限双方')
     if (publicReplyChange.test(q)) {
       // A reply inside a private thread cannot change audience, even after discarding a draft.

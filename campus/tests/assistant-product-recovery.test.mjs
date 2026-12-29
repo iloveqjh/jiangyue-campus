@@ -19,6 +19,49 @@ function ask(...texts) {
   })
 }
 
+test('失物帖和帖子下的私密留言，先按本机试用说明能否送达', async () => {
+  for (const [q, expected] of [
+    ['在本机试用里，我捡到把折叠伞，招领帖点了保存到本机，失主刷校园墙能看到吗？', /保存到本机.*同学看不到/],
+    ['我发的寻物帖只保存在本机，捡到东西的人能刷到吗？', /保存到本机.*同学看不到/],
+    ['帖子下我选的是私密，按钮却写保存，提示本机试用，这样对方收得到吗？', /本机试用.*保存.*不会送达同学/],
+    ['本机试用下私密回复点了保存，楼主会收到吗？', /本机试用.*保存.*不会送达同学/],
+  ]) {
+    assert.equal(isCampusQuestion(q), true, q)
+    const a = answer(q, now)
+    assert.match(a.text, expected)
+    assert.doesNotMatch(a.text, /维护者|已发送|自动同步|私密发送/)
+    assert.equal(a.product?.route, '/pages/campus')
+    let calls = 0
+    await askCampusAgent(() => {
+      calls++
+    }, q)
+    assert.equal(calls, 0)
+  }
+
+  const [, post] = ask('我怎么交意见反馈？', '招领帖点了保存到本机，失主能看到吗？')
+  assert.match(post.text, /保存到本机.*同学看不到/)
+  for (const q of ['被举报后管理员能不能看我私密回复原文？', '共享版校园墙里的私密回复，旁观的同学能看见吗？'])
+    assert.match(answer(q, now).text, /双方.*授权管理员可核查/)
+  for (const q of [
+    '意见反馈只保存到本机，维护者收到吗？',
+    '收藏的招领帖保存到本机，失主能看到我收藏了吗？',
+    '本机试用里评价提交审核以后，同学能看到吗？',
+    '不是在本机试用，发的私密回复点了保存，楼主能看到吗？',
+    '长按招领帖图片保存到本机，失主能看到吗？',
+    '本机试用里看不到以前同学的动态，是没开通吗？',
+  ]) {
+    assert.doesNotMatch(answer(q, now).text, /本机试用点「保存(?:到本机)?」/)
+  }
+  const [, switched] = ask('在私密对话里怎么改回公开？', '说的是本机试用里我捡到的招领帖，失主能看到吗？')
+  assert.match(switched.text, /保存到本机.*同学看不到/)
+  for (const q of ['本机试用里我发的求助帖全班刷得到吗？', '本机试用发了一条动态，其他同学能看见吗？']) {
+    const a = answer(q, now)
+    assert.equal(a.product?.route, '/pages/campus')
+    assert.match(a.product.title, /本机试用/)
+    assert.match(a.text, /保存到本机.*同学看不到/)
+  }
+})
+
 test('只取消重复事项中的一天，不动别的周，也不声称能代改系统日历', () => {
   const [first, change] = ask('日程设了每周五开组会，我只取消这周的，其他周不动怎么弄', '上周已经写到手机日历，后来我在江粤改了时间，原来那条跟着变吗？')
   const [, next] = ask('我的日程怎么建每周重复事项？', '只想把明天这一次取消，下周还要')

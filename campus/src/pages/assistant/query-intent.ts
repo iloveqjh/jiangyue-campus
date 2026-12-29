@@ -35,7 +35,7 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
   const owner = spokenScoreAudience(plain)
   if (owner === 'self' || owner === 'other' || examAudience(plain) || unclearProductChange(plain) || localTimetablePage(plain))
     return true
-  const action = /[吗么咋没呢吧?想]|[点按选][哪啥]|[要找]谁|不可访问|无法访问|访问不了|取消了|我[要把点]|说反|改口|会不会|[到完好]了$/.test(plain)
+  const action = /[吗么咋没呢吧?想]|[点按选][哪啥]|[要找]谁|谁(?:[能会]?[看刷收]得?[到见]|可见)|不可访问|无法访问|访问不了|取消了|我[要把点]|说反|改口|会不会|[到完好]了$/.test(plain)
   if (/想.{0,4}(?:收藏|关注)/.test(plain) || (action && localProductTopicFor(query)))
     return true
   if (isCalendarQuestion(plain, previous?.sourceIds[0]) && (/[几哪吗呢么没吧]|多久|多长|还是|上不上|说错|要不要|能确定|告诉我|发我/.test(plain) || (previous && /[\d一二三四五六七八九十][号日]/.test(plain))))
