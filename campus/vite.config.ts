@@ -118,9 +118,9 @@ export default defineConfig(({ mode }) => ({
       renderChunk(code, chunk, output) {
         if (!chunk.fileName.endsWith('.js') || /\basync\b|__awaiter|regenerator/.test(code))
           return
-        // Only the assistant's synchronous TS helpers need module-local names
-        // shortened. Keep Vue components and shared runtime chunks unchanged.
-        const format = output.format === 'cjs' && chunk.fileName.startsWith('pages/assistant/')
+        // Limit module-level shortening to synchronous TS helpers. Keep Vue
+        // components and shared runtime chunks unchanged.
+        const format = output.format === 'cjs' && (chunk.fileName.startsWith('pages/assistant/') || chunk.fileName.startsWith('utils/'))
           && chunk.moduleIds.length > 0 && chunk.moduleIds.every(id => id.endsWith('.ts'))
           ? 'cjs'
           : undefined
