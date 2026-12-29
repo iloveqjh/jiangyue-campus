@@ -255,7 +255,8 @@ function open(result: SearchResult) {
 function openDirectory(url: string) {
   uni.navigateTo({ url })
 }
-function openProduct(link: ProductLink) {
+const lostChannel = computed(() => /^(?:失物(?:招领)?|招领|寻物)$/.test(input.value.trim()))
+function openProduct(link: Pick<ProductLink, 'route' | 'isTab'>) {
   if (link.route === '/pages/assistant/query' || link.route === '/pages/search/index') {
     input.value = ''
     resetAnswer()
@@ -263,7 +264,7 @@ function openProduct(link: ProductLink) {
   }
   else if (link.isTab) {
     queryNotice.value = ''
-    queryReturn.openTab(link.route, resumableQuestion(submitted.value), previousQuestion.value?.productContext, () => {
+    queryReturn.openTab(link.route, resumableQuestion(submitted.value || input.value.trim()), previousQuestion.value?.productContext, () => {
       queryNotice.value = '功能页未能打开，请重试。'
     })
   }
@@ -341,6 +342,9 @@ function openAcademic() {
       </view>
       <CampusState v-if="resourceStatus === 'loading' && !materials.loading" title="正在核对学习资源" tone="loading" />
       <CampusState v-if="materials.loaded && !materials.error && !materials.loading && !materialMatches.length && !resourceMatches.length && resourceStatus === 'ready'" title="暂无匹配资料" description="试试更短的关键词，也可以直接提交一个问题。">
+        <button v-if="lostChannel" class="secondary" @click="openProduct({ route: '/pages/campus', isTab: true })">
+          去校园看失物
+        </button>
         <button v-if="materialProposalsEnabled" class="secondary" @click="openDirectory(materialProposalPage)">
           推荐资料
         </button>

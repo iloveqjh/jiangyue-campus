@@ -537,6 +537,10 @@ export function appFeedback(q: string) {
 }
 
 function communityGuide(q: string, brokenLink = false) {
+  if (/^(?:请问)?(?:在?校园墙)?(?:[从去在]?哪[里儿]?(?:能|可以)?查?看)?(?:失物(?:招领)?|招领|寻物)(?:帖子?|线索|频道|入口)?(?:在哪[里儿]?看?)?[?。!]*$/.test(q)) {
+    const topic = article('community-help', '看线索')
+    return topic && { ...topic, title: '校园 · 失物' }
+  }
   const lost = lostPostGuide(q)
   if (lost)
     return lost

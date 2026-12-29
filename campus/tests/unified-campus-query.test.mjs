@@ -134,6 +134,9 @@ function fixture(t, enabled = true) {
         const popup = rendered.find(node => node.type === bindings.WdPopup && node.props?.modelValue)
         if (popup?.children?.default)
           rendered.push(...popup.children.default().flatMap(walk))
+        const empty = rendered.find(node => node.props?.title === '暂无匹配资料')
+        if (empty?.children?.default)
+          rendered.push(...empty.children.default().flatMap(walk))
         return h('view')
       } }))
       return rendered
@@ -464,6 +467,45 @@ async function leaveThroughGuide(f, question = '小粤的小窗怎么展开接�
   assert.equal(f.navigation.at(-1).pathname, assistantPath)
   page.hooks.onUnload()
 }
+
+test('查校园从无匹配的失物关键词进入校园找线索，返回可以重看路径', async (t) => {
+  const f = fixture(t)
+  let wall = 0
+  t.mock.method(uni, 'switchTab', ({ url, success }) => {
+    assert.equal(url, '/pages/campus')
+    wall++
+    success?.()
+  })
+  const page = await visitQuery(f)
+  for (const word of ['失物', '失物招领', '招领', '寻物']) {
+    await enter(page, word, '查询')
+    await settle()
+    assert.equal(page.bindings.showAnswer, false, word)
+    const entry = await sourceLink(page, '去校园看失物')
+    assert.ok(entry, word)
+  }
+  assert.equal(wall, 0)
+  await (await sourceLink(page, '去校园看失物')).props.onClick()
+  assert.equal(wall, 1)
+  page.hooks.onUnload()
+  const back = await visitQuery(f)
+  await (await sourceLink(back, '继续上次查询')).props.onClick()
+  await settle()
+  assert.equal(back.bindings.input, '寻物')
+  assert.match(back.bindings.answer.text, /校园.*失物.*线索/)
+  for (const q of ['在校园墙哪里看失物帖？', '从哪看招领帖', '寻物帖在哪儿看', '失物入口在哪']) {
+    await enter(back, q, '查询')
+    assert.equal(back.bindings.showAnswer, true, q)
+    assert.equal(back.bindings.answer.product?.route, '/pages/campus', q)
+    assert.match(back.bindings.answer.text, /校园.*失物.*线索/)
+    assert.doesNotMatch(back.bindings.answer.text, /发帖点|提交申请|标记已/)
+  }
+  for (const q of ['失物招领处在哪', '失物招领处几点关门', '失物帖在哪里查看举报人', '从哪能看我自己发的失物帖？', '查看招领帖的私信去哪里？', '找回账号', '没人知道的目录输入']) {
+    await enter(back, q, '查询')
+    assert.equal(await sourceLink(back, '去校园看失物'), undefined, q)
+    assert.notEqual(back.bindings.answer.product?.title, '校园 · 失物', q)
+  }
+})
 
 test('查校园把谁能看到或收到当作可见范围问题，普通词仍查目录', async (t) => {
   const f = fixture(t)
