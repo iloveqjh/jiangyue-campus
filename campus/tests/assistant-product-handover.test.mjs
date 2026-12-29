@@ -90,6 +90,51 @@ test('尚在等待选人的申请可撤回，不能误导同学取消整项任�
     assert.doesNotMatch(ask(q, now, previous).text, /撤回申请|邀请接下/, q)
 })
 
+test('受邀尚未确认的协助人只能拒绝邀请，已接下或等待核对时退出协助', async () => {
+  for (const [q, invited] of [
+    ['我申请的任务已经收到邀请，但还没确认接下，临时没空怎么退出？', true],
+    ['楼主选中了我，任务现在接不了，怎么办？', true],
+    ['任务还在等我确认接下，临时有事该怎么拒绝？', true],
+    ['我已经确认接下跑腿任务了，突然有事怎么退出？', false],
+    ['我发现自己已接下任务，临时没空了怎么退出？', false],
+    ['我在协助的任务进行中，临时没空能取消申请吗？', false],
+    ['我报了任务完成，在等发布者确认，还能退出协助吗？', false],
+  ]) {
+    const result = ask(q, now)
+    assert.equal(result.product?.route, '/pages/campus', q)
+    assert.ok(isCampusQuestion(q), q)
+    assert.match(result.text, invited ? /现在接不了.*确认.*发布者.*重新开放/ : /无法继续，退出协助.*确认.*合作对象.*重新开放.*分享联系方式/, q)
+    assert.doesNotMatch(result.text, invited ? /撤回申请|退出协助/ : /撤回申请|现在接不了/, q)
+    assert.doesNotMatch(result.text, /已退出|已拒绝|取消任务|已经通知|核对并确认完成/, q)
+    await askCampusAgent(() => assert.fail(q), q)
+  }
+})
+
+test('协助阶段不明先澄清，后续按学生明确的阶段更新操作', async () => {
+  let previous
+  for (const [q, match] of [
+    ['我帮忙的任务不想接了，要怎么退出？', /等.*选人.*邀请.*已经接下.*？/],
+    ['我刚交了申请，还没被选中就没空了，怎么撤？', /撤回申请/],
+    ['收到邀请但没确认，现在又接不了怎么办？', /现在接不了/],
+    ['如果已经点了确认接下，怎么退出呢？', /无法继续，退出协助/],
+  ]) {
+    const reply = ask(q, now, previous)
+    assert.match(reply.text, match, q)
+    assert.equal(reply.product?.route, '/pages/campus', q)
+    assert.ok(isCampusQuestion(q, previous), q)
+    await askCampusAgent(() => assert.fail(q), q, previous)
+    previous = followUpContext(q, reply)
+  }
+  for (const q of ['我是发布者，想退出我的任务', '接到班委邀请了，不想去该怎么办？', '奖学金申请中途不想继续了', '帮我退出这个任务吧', '任务完成后能让对方自动退钱吗？'])
+    assert.doesNotMatch(ask(q, now, previous).text, /现在接不了|无法继续，退出协助/, q)
+  const closed = ask('我申请帮忙的任务已经完成，还能退出协助吗？', now)
+  assert.match(closed.text, /已完成.*无法再退出协助/)
+  assert.doesNotMatch(closed.text, /撤回申请|现在接不了|无法继续，退出协助/)
+  const waiting = ask('任务申请之后别人被选中了，我能撤回吗？', now)
+  assert.match(waiting.text, /撤回申请/)
+  assert.doesNotMatch(waiting.text, /现在接不了|无法继续，退出协助/)
+})
+
 test('完成协助不能当成自动打款，换到其他支付问题时不沿用任务', () => {
   for (const q of ['任务帖显示完成了，会自动给我报酬吗？', '我完成了跑腿任务，发布的人确认后就会打款吗？']) {
     const result = ask(q, now)

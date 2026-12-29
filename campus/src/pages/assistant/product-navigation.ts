@@ -184,16 +184,46 @@ const taskInstructions = {
   finish: ['核对并确认完成', '担保'],
   reward: ['担保'],
   withdraw: ['撤回申请'],
-}
+  decline: ['现在接不了'],
+  release: ['无法继续，退出协助'],
+  closedExit: ['无法再退出协助'],
+  exitStage: [],
+  ownerExit: [],
+} as const
 
 export function isTaskStep(step: string): step is keyof typeof taskInstructions {
   return Object.hasOwn(taskInstructions, step)
 }
 
+// The applicant, the invited student and the active helper have different buttons.
+// No personal task record is read here. Ask which stage is visible when unclear.
+function helperExit(q: string) {
+  if (!/撤|退出|取消申请|拒绝|没空|接不了|不想接|无法继续/.test(q)
+    || /联系方式|酬谢|付款|撤销.{0,4}通知/.test(q)) {
+    return
+  }
+  if (/已经?(?:结束|取消|确认完成|完成)/.test(q) && !/等.{0,6}确认|请对方确认/.test(q))
+    return 'closedExit'
+  if (/我(?:是|作为)?(?:任务)?(?:发布者|楼主)|我(?:发[的起]|发布|选[了中]|邀[了请])|对方接下/.test(q))
+    return 'ownerExit'
+  const waiting = /[没未]有?被?选[中上]|还没选[人我]|等.{0,4}选[人择]|[没未]有?收到邀请|(?:别人|其他同学)被选中/.test(q)
+  const unconfirmed = /[没未不]有?(?:点[过了]?)?(?:确认)?接下|还没确认(?!完成)|等[待着]?我?确认接下/.test(q)
+  const invited = /受邀|收到邀请|邀[请了]?我|选[中上]?了?我|被选中|等我确认|等待接任务的同学确认/.test(q)
+  const accepted = /进行中|报[了过]?(?:任务)?完成|等.{0,5}确认完成|请对方确认|[已刚]经?.{0,4}接[下了]|确认接下|接下[了以之]|接了.{0,5}任务|做到一半/.test(q)
+  if (accepted && !unconfirmed)
+    return 'release'
+  if ((invited || unconfirmed) && !waiting)
+    return 'decline'
+  if (waiting || /申请/.test(q))
+    return 'withdraw'
+  if (/任务|协助|跑腿/.test(q))
+    return 'exitStage'
+}
+
 // Sharing policy concerns the student's own details. A request for a number or
 // for someone to send it is a different action, even after a task question.
 export function taskStep(q: string, continuing = false) {
-  if (!continuing && !/任务|跑腿|帮忙|申请帮.{0,5}[带取搬送拿]/.test(q))
+  if (!continuing && !/任务|跑腿|帮忙|退出协助|申请帮.{0,5}[带取搬送拿]/.test(q))
     return
   if (external.test(q) || /比赛|社团|班委|奖学金|助学|请假|审批|教务|管理器|选课|报名费|退款|扣款|扣.{0,5}钱|[替帮代]我|名单|[他她]的|对方的|代发|\d{5}/.test(q))
     return
@@ -207,10 +237,11 @@ export function taskStep(q: string, continuing = false) {
   const compensation = /酬谢|报酬|代垫|垫[钱款付]/.test(q)
   if ((compensation && /完成|自动|结算|担保|平台|托管|转[给过]/.test(q)) || (/完成|确认/.test(q) && /钱|[付打]款|转账/.test(q)))
     return 'reward'
+  const leaving = helperExit(q)
+  if (leaving)
+    return leaving
   if (/(?:对方|[他她]|协助者|接单的).{0,6}完成|报[了过]?完成/.test(q) && /确认|核对|点|做[啥什]|[还要]得/.test(q))
     return 'finish'
-  if (/申请/.test(q) && /撤[回销]|取消申请|退出|没空/.test(q) && !/[已刚].{0,3}接[下了]|选中|进行中|完成|受邀/.test(q))
-    return 'withdraw'
   if (/我.{0,5}发[的了布起]|楼主/.test(q) && /申请|报名|来接/.test(q) && /[挑选]|怎么定|邀请|下一步|让.{0,6}接/.test(q))
     return 'owner'
 }
@@ -218,6 +249,10 @@ export function taskStep(q: string, continuing = false) {
 export function taskGuide(step: keyof typeof taskInstructions) {
   const topic = article('community-help', ...taskInstructions[step])
   if (topic) {
+    if (step === 'ownerExit')
+      return { ...topic, title: '校园 · 任务协助', body: '你想结束自己发布的任务，还是换一位同学协助？' }
+    if (step === 'exitStage' || ((step === 'decline' || step === 'release' || step === 'closedExit') && !topic.body.includes(taskInstructions[step][0])))
+      return { ...topic, title: '校园 · 任务协助', body: '你还在等发布者选人、刚收到邀请，还是已经接下任务了？' }
     const body = step === 'withdraw' ? topic.body.replace(/^.*?提交申请」，/, '回到任务帖。') : topic.body
     return { ...topic, body, title: '校园 · 任务协助' }
   }
