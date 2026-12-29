@@ -307,6 +307,11 @@ export function localProductTopicFor(question: string) {
       if (typeof body === 'string')
         return { ...topic, body }
     }
+    if (topic?.id === proposalTopic && /之前|以前|上次|交过|提交过/.test(q) && /哪|查看|进度/.test(q) && !/新投稿|重新|重投|再投|退回|撤回/.test(q)) {
+      const state = guideExcerpt(topic.body, '已收录才进目录')
+      if (state)
+        return { ...topic, title: '我的 · 投稿进度', body: `投稿开放时，打开「我的 → 我的投稿」。${state}` }
+    }
     if (topic?.id === 'academic-access' && /演示/.test(q) && leaveDemo.test(q))
       return { ...topic, title: '我的 · 演示课表与身份', route: '/pages/profile', body: guideExcerpt(topic.body, '虚构学生', '解绑演示身份') ?? topic.body }
     if (topic?.id === 'community-access' && /社区数据/.test(q) && clearCommunity.test(q))
@@ -477,7 +482,7 @@ const articleSteps = {
   reported: [privateTopic, [/举报|管理员/, /看|查阅|核查|可见|读到/], '举报'],
   proposalKind: [proposalTopic, /选哪类|选什么类|投稿类型/, '投稿开放时', '教程选'],
   proposalDraft: [proposalTopic, [/草稿/, /整理|生成/, /审核|送审|提交|收到|看[见到]/], '只生成草稿', '已收录才进目录'],
-  withdrawProposal: [proposalTopic, [/待审|还没审|还在审核/, /撤|取消/], '撤回投稿'],
+  withdrawProposal: [proposalTopic, [/待审|等审|还没审|还在审核/, /撤|取消/], '撤回投稿'],
   returnedProposal: [proposalTopic, [/退回/, /重投|再投|修改|原因|[看哪]|照片|附图/], '修改后重投'],
   note: [proposalTopic, [/备注/, /[看读]|可见|公开/], '仅审核'],
   review: [proposalTopic, /提交.{0,10}(?:目录|收录|公开)/, '待审核'],
@@ -609,7 +614,7 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
     if (kind === 'note')
       return `${text}公开简介另行填写，备注里也请勿填写私人信息。`
     if (kind === 'withdrawProposal')
-      return `${text}撤回后这条投稿会结束审核。`
+      return `投稿开放时，打开「我的 → 我的投稿」。${text}撤回后这条投稿会结束审核。`
     if (kind === 'returnedProposal')
       return `投稿开放时，打开「我的 → 我的投稿」。${text}`
     return text
