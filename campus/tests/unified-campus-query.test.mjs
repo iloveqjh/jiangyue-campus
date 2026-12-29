@@ -304,6 +304,37 @@ async function floatQuestion(f, question) {
   assert.equal(f.navigation.length, 0, '浮窗直接回答，等待打开来源或明确展开')
   return { home, widget, page, shellKey: homeShell.key }
 }
+test('首页浮窗打开本页工具卡时先让出首页，重开保留问题和草稿', async (t) => {
+  const f = fixture(t)
+  const tabs = []
+  t.mock.method(uni, 'switchTab', ({ url, success, complete }) => {
+    tabs.push(url)
+    success?.()
+    complete?.()
+  })
+  const question = '我把首页常用工具换了个顺序，怎么让它下次打开还这样？'
+  const { widget, page } = await floatQuestion(f, question)
+  assert.equal(page.bindings.answer.product?.route, '/pages/index')
+  const link = await sourceLink(page, page.bindings.answer.product.title)
+  const input = (await page.nodes()).find(node => node.type === 'input')
+  input.props['onUpdate:modelValue']('那换手机呢')
+  await link.props.onClick()
+  await settle()
+  assert.equal(widget.bindings.expanded, false)
+  assert.deepEqual(tabs, [])
+
+  const open = (await widget.nodes()).find(node => node.props?.['aria-label']?.includes('打开小粤校园助手'))
+  await open.props.onClick()
+  const again = await compactChild(f, widget)
+  assert.equal(again.bindings.conversation.current.question, question)
+  assert.equal(again.bindings.conversation.draft, '那换手机呢')
+  assert.match(again.bindings.answer.text, /保存首页/)
+  await enter(again, '我收藏的内容去哪看？')
+  assert.equal(again.bindings.answer.product?.route, '/pages/profile')
+  await (await sourceLink(again, again.bindings.answer.product.title)).props.onClick()
+  assert.deepEqual(tabs, ['/pages/profile'])
+})
+
 async function askServiceSteps(f, entry, steps) {
   const page = entry === '浮窗'
     ? (await floatQuestion(f, steps[0][0])).page

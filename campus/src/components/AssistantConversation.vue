@@ -95,6 +95,11 @@ async function ask(value: string) {
 function navigate(url: string, isTab = false) {
   if (opening.value || disposed || props.active === false)
     return
+  // The compact panel already covers Home. Switching to the same tab leaves it open.
+  if (props.compact && url === '/pages/index') {
+    emit('close')
+    return
+  }
   if (url === '/pages/assistant/index') {
     emit('expand')
     return
