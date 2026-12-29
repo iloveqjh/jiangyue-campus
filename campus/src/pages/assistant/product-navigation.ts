@@ -114,6 +114,26 @@ function quickTimetableEdit(q: string) {
   }
 }
 
+export function otherCourseOwner(q: string) {
+  return otherPerson.test(q) || /[他她你]自己|老师(?:自己|的课)|全班/.test(q)
+}
+
+export function outsideCourseEdit(q: string) {
+  return otherCourseOwner(q) || requestRecord.test(q) || external.test(q)
+    || /[替帮代]我|代改|申请|选课|请假|顺便|查(?!看变更)|哪间|哪个教室/.test(q)
+}
+
+function oneRoomChange(q: string) {
+  if (!/课程?表/.test(q) || /每次|以后都|所有|全部|照旧|不变/.test(q) || outsideCourseEdit(q))
+    return
+  if (/每周/.test(q) && !/[这那]一?[次回]|只.{0,6}一[节堂]/.test(q))
+    return
+  const changeRoom = /(?:[这那下]一?|一)[节堂]|本次课|临时/.test(q) && /[换改].{0,8}(?:教室|上课地点)|教室.{0,4}[换改]/.test(q)
+  const localChange = /本[机地]课表/.test(q) && /换教室|改[到为]|调课/.test(q) && /[那这]次|第.{1,2}次|一[节次回]|两次/.test(q)
+  if (localChange || (changeRoom && (navigation.test(q) || /记[一在进到下上]|标[注记]/.test(q))))
+    return article('timetable-occurrence', '我的课表', '只改这一次', '只影响本机')
+}
+
 // “看自己的本机课表” can describe a destination. Don't generalize this
 // exception to arbitrary record lookups, even when a user names the calendar.
 export function localTimetablePage(q: string) {
@@ -123,6 +143,12 @@ export function localTimetablePage(q: string) {
   const edit = /课程?表/.test(q) && quickTimetableEdit(q)
   if (edit)
     return edit
+  // A teacher can be the source of a change without owning the student's page.
+  if (/(?:^|[到在进从把给我])(?:自己|本人|我|本[机地])的?课程?表/.test(q) && !keepsAccountOrInboxLocal(q)) {
+    const move = oneRoomChange(q)
+    if (move)
+      return move
+  }
   const localPage = /(?:^|看着?|[进到在从开]|(?:我|自己|本人|个人|[这那当]一?[日天])的?)本[机地]课程?表/
   if (!localPage.test(q) || otherPerson.test(q) || requestRecord.test(q)
     || external.test(q) || /顺便|还想|另外|同时|再帮|电话|邮箱|住址/.test(q) || keepsAccountOrInboxLocal(q)) {
@@ -170,10 +196,9 @@ function scheduleGuide(q: string) {
   const edit = quickTimetableEdit(q)
   if (edit)
     return edit
-  const changeRoom = /(?:[这那下]一?|一)[节堂]|本次课|临时/.test(q) && /[换改].{0,8}(?:教室|上课地点)|教室.{0,4}[换改]/.test(q)
-  const localChange = /本[机地]课表/.test(q) && /换教室|改[到为]|调课/.test(q) && /[那这]次|第.{1,2}次|一[节次回]|两次/.test(q)
-  if ((localChange || (changeRoom && /课表/.test(q) && navigation.test(q) && !/照旧|不变|查看|怎么查/.test(q))) && !/每周|每次|以后都|所有|全部|老师的|替我|帮我改|全班|哪间|哪个教室/.test(q))
-    return article('timetable-occurrence', '我的课表', '只改这一次', '只影响本机')
+  const move = oneRoomChange(q)
+  if (move)
+    return move
   const switchBack = /[切换翻]回|回到|在哪[里儿]?切/.test(q) && !/日程|手机|界面|导[入出]|帮我/.test(q)
     && (earlierTimetable.test(q) || /上个?学期|前一个学期|[旧老原]学期|原[来先]的|旧课表/.test(q))
     && /课程?表|学期管理|新学期|排课|空表/.test(q)
@@ -193,8 +218,8 @@ function scheduleGuide(q: string) {
     return { ...backup, title: '课表设置 · 本学期备份' }
   const alternate = /[单双]周/.test(q)
   const weekly = /每周|每个?星期|[单双]周|以后都/.test(q) && /[换改调].{0,6}(?:教室|地点|节次|时间|(?:周|星期)[一二三四五六日天])/.test(q)
-  if (weekly && /课/.test(q) && (navigation.test(q) || /一节节|每节|逐[一节次]/.test(q))
-    && !/全班|老师的|[替帮代]我|校历|补课|调休|学校安排|申请|查看|怎么查|哪间|哪个教室/.test(q)) {
+  if (weekly && /课/.test(q) && (navigation.test(q) || /一节节|每节|逐[一节次]|(?:这样|这么|一样)(?:操作|[点改调])/.test(q))
+    && !outsideCourseEdit(q) && !/校历|补课|调休|学校安排/.test(q)) {
     const topic = article('timetable-occurrence', '我的课表', '编辑课程')
     if (!topic)
       return

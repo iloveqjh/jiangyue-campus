@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { appFeedback, asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, postRecovery, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskContactQuestion, taskGuide, taskStep, weekHint } from './product-navigation'
+import { appFeedback, asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherCourseOwner, otherTaskApplication, outsideCourseEdit, postRecovery, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskContactQuestion, taskGuide, taskStep, weekHint } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -22,7 +22,7 @@ const affairTopic = 'student-affairs'
 const localOnly = new Set([feedbackTopic, privateTopic, proposalTopic, 'shop-reviews'])
 const mixed = /顺便|另外(?![一两三四五六七八九十\d]+[条项件])|同时(?!段)|还想问|再帮我/
 
-type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
+type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo' | 'leaveChange' | 'otherCourse'
 type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'customWeeks' | 'group' | 'stuck' | 'unsupported' | keyof typeof articleSteps | NonNullable<ReturnType<typeof taskStep>>
 type FollowUpHint = string | { text: string, route?: string }
 export type ProductTopic = typeof guide.topics[number] & { followUp?: Partial<Record<FollowUpStep, FollowUpHint>> }
@@ -300,7 +300,8 @@ function localWorkflow(q: string) {
 }
 
 export function localProductTopicFor(question: string) {
-  const q = question.normalize('NFKC').replace(/\s+/g, '')
+  // “另外一门” can select another local course, without combining two requests.
+  const q = question.normalize('NFKC').replace(/\s+/g, '').replace(/^另外(?=一门(?:我?自己|手[填动工]|个人).{0,5}课)/, '')
   if (unrelatedToLocalGuide(q))
     return
   const page = productNavigation(q)
@@ -453,7 +454,7 @@ const articleSteps = {
   termFields: ['timetable-semester', [/开课日期|开课那天|教学周数|开课周一/, /填|选|输入|设置/], '开课周一'],
   termHome: ['timetable-semester', /^(?:这样|[切换]回去|[切换]完|设为当前)?首页(?:的?课程?)?也?会?(?:跟着|自动|一起)?(?:变[化动]?|切换|改变)了?$/, '首页跟着切换'],
   nextWeek: [occurrenceTopic, [/停了|停课|改完|调完/, /下(?:周|个?(?:星期|礼拜))|后[面续]/, /还|影响|会|正常/], '只影响本机'],
-  skipOnce: [occurrenceTopic, /这一?[次节堂].{0,4}(?:不上|停[了课])|这次.{0,3}取消/, '我的课表', '停这一次', '只影响本机'],
+  skipOnce: [occurrenceTopic, /[这那]一?[次节堂].{0,4}(?:不上|停[了课])|这次.{0,3}取消/, '我的课表', '停这一次', '只影响本机'],
   oneLesson: [occurrenceTopic, [/只[换调改]|临时换/, /[这下本]周/, /[一这那][回次节堂]/], '我的课表', '只改这一次'],
   scope: [occurrenceTopic, /^(?:这样|改完|我?点了?确认,?)?会?把?(?:学校|教务|同班|其他同学|班里其他人|别人).{0,8}[改变][动了]?$/, '只影响本机'],
   retainSemester: ['timetable-semester', [/(?:原来|上个?学期|之前|旧)/, /清掉|清空/], '旧学期课程和调整会保留', '切回时'],
@@ -545,7 +546,8 @@ const differentSubject = new Map([
 
 // Short steps inherit their subject from the current article. A new task goes back to the normal answerer.
 export function productFollowUpKind(question: string, context?: ProductContext): FollowUpKind | undefined {
-  const q = question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!.。！]+$/u, '').replace(/^(?:那么?|所以)[，,]?/u, '').replace(/干嘛$/, '做什么').replace(/[呢呀啊吗嘛]$/u, '')
+  const compact = question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!.。！]+$/u, '')
+  const q = compact.replace(/^(?:那么?|所以)[，,]?/u, '').replace(/干嘛$/, '做什么').replace(/[呢呀啊吗嘛]$/u, '')
   // A device alone can refer to the layout, but a named item on that device cannot.
   if (context?.topicId === 'home-layout' && /^我?(?:换[了成]?另?|用|另)一?[台部个]?新?(?:手机|平板|设备)(?:[以之]?后)?,?[也还能会]*(?:自动|跟着|一起)?(?:同步|变|一样|保留|跟过来)?$/.test(q))
     return 'deviceLayout'
@@ -572,27 +574,44 @@ export function productFollowUpKind(question: string, context?: ProductContext):
   }
   if (context?.topicId === 'timetable' && customWeeks(q))
     return 'customWeeks'
+  if (context?.topicId === occurrenceTopic) {
+    if (articleSteps.scope[1].test(q))
+      return 'scope'
+    if (otherCourseOwner(q) && articleSteps.weekly[1].test(q) && !/课表|教务|成绩|学号/.test(q))
+      return 'otherCourse'
+    if (outsideCourseEdit(q) || (/是不是|真的|到底|原因|(?:不上|停课)了?[吗么]/.test(compact) && !/[选点按]|怎么[改调填设]/.test(q)))
+      return
+    const asUsual = /照常|照旧|正常上|又要上/.test(q)
+    const reversal = asUsual && /怎么|如何|咋|[选点按]哪/.test(q) && !/其他周|后面几周|以后几周/.test(q)
+    const restore = /撤销|还原|恢复|改回/.test(q)
+    if ((reversal || restore) && /[没未].{0,4}(?:确认|保存)/.test(q))
+      return 'leaveChange'
+    const confirmed = /[点按]了?确认|(?:已经?|刚才?)(?:确认|确定|保存)|(?:确认|确定|保存)[了完过]/.test(q)
+    const savedLesson = confirmed && (asUsual || /[这那]一?[节堂]|原定/.test(compact))
+    if (asksToUndoChange(q) || (restore && /停课|停了|调课/.test(q)) || (savedLesson && (restore || reversal)))
+      return 'undo'
+  }
   for (const step in articleSteps) {
     if (!articleStep(step) || articleSteps[step][0] !== context?.topicId)
       continue
     if (step === 'proposalDraft' && /已提交|提交[了过完后]|[又再].{0,5}提交|点了.{0,3}提交/.test(q))
       continue
-    if (step === 'weekly' && /课表|教务|老师的|全班/.test(q))
+    if (step === 'weekly' && /课表|自己[加添填]|手[填动工]|个人课/.test(q))
       continue
     if ((step === 'revision' || step === 'showFollowed') && noticeFact.test(q))
       continue
     if ((step === 'editOnce' || step === 'restoreItem' || step === 'cancelOnce') && /(?:手机|系统)日历|活动帖/.test(q))
       continue
     const clues = articleSteps[step][1]
-    if (clues instanceof RegExp ? clues.test(q) : clues.every(rule => rule.test(q)))
+    // Keep the first character of “那节” when it names a particular lesson.
+    const subject = step === 'skipOnce' ? compact : q
+    if (clues instanceof RegExp ? clues.test(subject) : clues.every(rule => rule.test(subject)))
       return step
   }
   if (context?.topicId === messageTopic && asksToMarkInboxRead(q))
     return 'markAllRead'
   if (context?.topicId === 'calendar' && asksWhereToSeeSelectedDay(q))
     return 'selectedDate'
-  if (context?.topicId === occurrenceTopic && (asksToUndoChange(q) || (/停课|停了|调课/.test(q) && /撤销|还原|改回/.test(q))))
-    return 'undo'
   if (context?.topicId === 'timetable-semester' && asksAboutPreviousSemester(q))
     return 'personal'
   if (context?.topicId === availabilityTopic && /^我?(?:收到|拿到|有)了?(?:一份)?邀请码?,?(?:怎么填|在哪填|然后|怎么办|下一步|接下来|怎么用|往哪粘贴)?$/.test(q))
@@ -619,6 +638,8 @@ export function productFollowUpKind(question: string, context?: ProductContext):
 }
 
 function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
+  if (kind === 'leaveChange')
+    return '还没确认时，本机课表没有改动。点「返回」即可。'
   if (kind && isTaskStep(kind))
     return taskGuide(kind)?.body
   if (kind && articleStep(kind)) {
@@ -692,6 +713,8 @@ export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContex
   const topic: ProductTopic | undefined = guide.topics.find(item => item.id === context.topicId)
   if (!topic || context.revision !== guide.revision)
     return { text: '刚才引用的手册已更新。你想打开哪项功能？', sources: [] }
+  if (kind === 'otherCourse')
+    return { text: '本机课表只影响自己的安排，无法替别人改课。请对方在自己的设备上核对。', sources: [] }
   if (kind === 'found' && (context.lastFollowUp === 'lost' || context.lastFollowUp === 'pickedUp')) {
     const status = lostStatus(context.lastFollowUp === 'pickedUp')
     if (status)

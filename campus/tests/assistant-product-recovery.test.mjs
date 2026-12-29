@@ -4,6 +4,7 @@ import test from 'node:test'
 import './helpers/app-loader.mjs'
 
 const { createCampusTurnAnswerer } = await import('../src/pages/assistant/turns.ts')
+const { askCampusAgent } = await import('../src/pages/assistant/agent.ts')
 const { followUpContext } = await import('../src/pages/assistant/conversation.ts')
 const { isCampusQuestion } = await import('../src/pages/assistant/query-intent.ts')
 const answer = createCampusTurnAnswerer([])
@@ -335,6 +336,66 @@ test('选定具体课次后，换成停一次、检查下周和撤销分别回�
     const [, next] = ask('本机课表里怎么给一次课换教室？', q)
     assert.doesNotMatch(next.text, /停这一次.*确认停课/, q)
   }
+})
+
+test('老师通知临时换地点，学生在自己的本机表上改口、确认后撤销，再问另一门常规课', () => {
+  const inputs = [
+    '实验这周临时改教室了，我想在自己课表上记一笔',
+    '更正一下，那一堂课停了，还没动，点什么？',
+    '如果已经按了确认，又通知正常上课，该怎么恢复？',
+    '另外一门手填的课从下个月开始每周改时间，也是这样操作吗？',
+  ]
+  const results = ask(...inputs)
+  const [move, stop, undo, weekly] = results
+  assert.match(move.text, /原日期.*只改这一次.*确认调课.*只影响本机/)
+  assert.doesNotMatch(move.text, /查看变更|编辑课程|学业中心/)
+  assert.match(stop.text, /停这一次.*确认停课/)
+  assert.doesNotMatch(stop.text, /确认调课|撤销本次调整/)
+  assert.match(undo.text, /原周.*查看变更.*撤销本次调整.*确认撤销/)
+  assert.doesNotMatch(undo.text, /停这一次|删除课程/)
+  assert.match(weekly.text, /编辑课程.*教学周次.*不变的周次.*添加个人课程/)
+  assert.doesNotMatch(weekly.text, /只改这一次|确认调课|停这一次/)
+  assert.match(ask('我每周五都有课，这一次临时换教室，想在自己课表里记下')[0].text, /只改这一次/)
+  for (const [i, result] of results.entries()) {
+    const previous = i ? followUpContext(inputs[i - 1], results[i - 1]) : undefined
+    assert.equal(isCampusQuestion(inputs[i], previous), true, inputs[i])
+    assert.equal(result.product?.route, '/pages/timetable/index?source=legacy')
+    assert.equal(result.academicKind, undefined)
+  }
+})
+
+test('同样收到照常上课的更正，未确认只需返回，已确认才撤销', () => {
+  const start = '本机课表里怎么给一次课换教室？'
+  const pending = ask(start, '还没点确认停课，又说要照常上了，怎么恢复？')[1]
+  assert.match(pending.text, /返回/)
+  assert.doesNotMatch(pending.text, /查看变更|确认撤销|确认停课/)
+  const saved = ask(start, '先前那节不上了，我按了确认，现在通知照常上，要咋弄？')[1]
+  assert.match(saved.text, /原周.*撤销本次调整/)
+  assert.doesNotMatch(saved.text, /停这一次/)
+  assert.doesNotMatch(ask(start, '我按了确认，下周还是照常上吗？')[1].text, /撤销本次调整/)
+})
+
+test('课表操作不接管查记录、他人的课、核实停课或其他事项的确认', async () => {
+  const start = '本机课表里怎么给一次课换教室？'
+  const peer = '他自己加的课以后每周都换教室，也这么点吗？'
+  const [first, other] = ask(start, peer)
+  assert.match(other.text, /无法替别人改课/)
+  assert.equal(other.product, undefined)
+  await askCampusAgent(() => assert.fail('他人的安排应留在本机'), peer, followUpContext(start, first))
+  for (const q of [
+    '帮我查自己的课表，老师是不是临时换了教室？',
+    '舍友自己的课表临时换教室了，要怎么记一下？',
+    '教务记录里那节不上了，应该怎么选？',
+    '那节课不上了吗？',
+    '老师说那一节不上了，是真的吗？',
+    '我已经按了确认，又通知照常上课，怎么撤销活动报名？',
+  ]) {
+    assert.notEqual(ask(start, q)[1].product?.topicId, 'timetable-occurrence', q)
+  }
+  const [mine] = ask('查我的教务课表，老师临时换教室了吗')
+  assert.equal(mine.academicKind, 'timetable')
+  assert.match(mine.text, /无法读取你的个人教务记录/)
+  assert.doesNotMatch(ask('那节课不上了，我点什么')[0].text, /确认停课/)
 })
 
 test('想看之前的学期就切已有课表，先核对当前学期再备份', () => {
