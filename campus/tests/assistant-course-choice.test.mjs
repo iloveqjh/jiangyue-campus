@@ -141,3 +141,59 @@ test('平台根据选中的目录项回答，没有平台不猜，条目撤回�
     assert.doesNotMatch(removed.text, /黑马|合成课堂/)
   }
 })
+
+test('赶不上长课时按期末需求筛选，仍能明确要求长课', () => {
+  const ask = createCampusTurnAnswerer([])
+  for (const [q, id] of [
+    ['管理学来不及听长课，有按期末重点复习的吗？', 'management-exam-review'],
+    ['管理学长课我看不完了，只想考前冲刺，选哪门？', 'management-exam-review'],
+    ['高数系统长课来不及听了，有考前速成的没？', 'advanced-math-hou-exam'],
+    ['高数长课想慢慢听，有推荐吗？', 'advanced-math-songhao-tongji'],
+  ]) {
+    assert.equal(ask(q, now).sources[0]?.resourceId, id, q)
+    assert.ok(isCampusQuestion(q), q)
+  }
+})
+
+test('复习追问改时长、换学科后，按新课标注答复，不能当成老师划定的范围', () => {
+  const ask = createCampusTurnAnswerer([])
+  const start = '思修有没有讲得详细些的复习视频？'
+  const first = ask(start, now)
+  assert.equal(first.sources[0]?.resourceId, 'ideology-law-five-hour-review')
+  const long = followUpContext(start, first)
+  const next = '临时有事，只能空出九十分钟，换个短的行吗？'
+  const short = ask(next, now, long)
+  assert.equal(short.sources[0]?.resourceId, 'ideology-law-one-hour-review')
+  const previous = followUpContext(next, short)
+  const switchTo = '那会计学原理有没有类似的？'
+  const switched = ask(switchTo, now, previous)
+  assert.equal(switched.sources[0]?.resourceId, 'accounting-modeling-brother-review')
+  assert.match(switched.text, /5小时[\s\S]*待核实/)
+  const other = followUpContext(switchTo, switched)
+  for (const q of ['这就是老师划的考试重点吗？', '那按这个看就够了吗？']) {
+    assert.ok(isCampusQuestion(q, other), q)
+    const scope = ask(q, now, other)
+    assert.equal(scope.sources[0]?.resourceId, switched.sources[0].resourceId, q)
+    assert.match(scope.text, /不能保证.*任课/, q)
+    assert.doesNotMatch(scope.text, /思修|思想道德|保证通过/)
+  }
+})
+
+test('换一条时不借用未标时长的资料，换学科不继承原来的时限或已撤回的条目', () => {
+  const ask = createCampusTurnAnswerer([])
+  const q = '思修五小时复习课在哪看？'
+  const previous = followUpContext(q, ask(q, now))
+  const follow = '突然要开会，只能挤出七十分钟，换一条吧'
+  assert.ok(isCampusQuestion(follow, previous))
+  assert.equal(ask(follow, now, previous).sources[0]?.resourceId, 'ideology-law-one-hour-review')
+  for (const off of ['临时有事，只剩40分钟，换一条吧', '大学物理有没有类似的？', '图书馆还能待七十分钟吗？', '我有九十分钟，想换个自习室']) {
+    assert.ok(!ask(off, now, previous).sources.some(source => source.type === 'course-resource'), off)
+  }
+  const changed = COURSE_RESOURCE_GROUPS.map(group => ({
+    ...group,
+    resources: group.resources.filter(item => item.id !== previous.resourceId),
+  }))
+  const updated = createCampusTurnAnswerer([], undefined, changed, true)
+  assert.deepEqual(updated('老师划的范围都在这里吗？', now, previous).sources, [])
+  assert.deepEqual(ask('那管理学也有类似的，两小时以内能看完吗？', now, previous).sources, [])
+})

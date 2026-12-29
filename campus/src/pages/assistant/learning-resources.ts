@@ -10,7 +10,7 @@ const quickReview = /考前|期末|冲刺|突击|速成|快速复习|太长|短�
 const structuredStudy = /系统|零基础|从头|从零|没听懂|跟不上|补课|全程|全套|补(?:完整)?基础|基础补全|慢慢学|完整(?:一?点的?)?课/
 const structuredResource = /系统(?:课|学习|补课|梳理)|零基础|从头|全程/
 const courseProgress = /同步(?:网课|课程|教材)|教学进度|(?:老师|教师|课堂|教材|上课|本班).{0,12}(?:进度|同步|一致|一样|逐[章课]|逐单元)|(?:按|跟着?).{0,12}教材.{0,8}[教讲学]/
-const examScope = /全包|考试范围|(?:覆盖|包含|讲完).{0,10}(?:考试|考点|要考|题型)|(?:考点|要考|题型).{0,8}(?:全|覆盖|包含)|保证.{0,8}题型/
+const examScope = /全包|考试范围|(?:覆盖|包含|讲完).{0,10}(?:考试|考点|要考|题型)|(?:考点|要考|题型).{0,8}(?:全|覆盖|包含)|保证.{0,8}题型|[老教]师.{0,5}划.{0,4}(?:范围|重点|考点)|(?:看[这它]|[对跟]着看|按这个看).{0,4}就够/
 const asksPresenter = /主讲|讲师|哪位|老师(?:是谁|叫什么)|谁来?[讲教]|作者|发布者/
 const verification = /核[实验]/
 const discussion = discussionGuide?.body ?? ''
@@ -32,6 +32,7 @@ function studyChoices(query: string) {
   const requested: string[] = []
   const clauses = query.replace(/是不是|要不要|用不用/g, '是否')
     .replace(/([一两二三四五六七八九十\d]+(?:个?小时|个钟))版?(?:以外|之外)/g, ',不要$1,')
+    .replace(/(?:来不及|没空|没时间)[听看]((?:系统)?长[课篇])|((?:系统)?长[课篇])我?(?:[看听]不完|来不及[听看])/g, '不要$1$2,')
     .split(/[,。;!?]|(?=而是|改成|换成|只想|只要|我想)/)
   for (const clause of clauses) {
     if (!clause || /先(?:停|放一边|不看)/.test(clause))
@@ -66,18 +67,20 @@ function levelOf(text: string) {
 // A new subject must survive removing the conversational lead-in, even when
 // there are no resources for it in the current catalog.
 function studyFollowUp(query: string) {
-  const rest = query.replace(/^(?:快|马上)?(?:考试|期末)了?[,!。]?/, '')
+  const rest = query.replace(/^[啊唉]?(?:临时|突然)?(?:有事|要?开会|有会),/, '')
+    .replace(/^(?:快|马上)?(?:考试|期末)了?[,!。]?/, '')
     .replace(/^(?:课时?|视频|内容)?(?:太多|太长)?(?:[听看]不完|来不及),/, '')
     .replace(/^(?:[那请我只想要找还偏换改成为个练看再,]|有(?:没有)?|侧重|适合|来个)*/, '')
   const detail = /^(?:这[条门个套位]?(?:课|视频)?|它)?的?是?(?:哪位|谁讲|老师是谁|主讲|作者|来源|(?:目录里)?(?:已经?)?核[实验]|讲到|会讲|包括|覆盖|搜索词|[在去用]?(?:哪[个家]?|什么|啥)平台|平台|在哪[里儿]?能?[看听])/.test(rest)
-    || (/^(?:[这它能]|光?看它|可以|全包|考试范围|同步|跟教材)/.test(rest) && (courseProgress.test(rest) || examScope.test(rest)))
+    || (/^(?:[这它能]|光?看它|就?是|[老教]师|按这|可以|全包|考试范围|同步|跟教材)/.test(rest) && (courseProgress.test(rest) || examScope.test(rest)))
   const practice = /^(?:精听|听力|阅读|真题)/.test(rest)
   const preference = /^(?:这门课?)?(?:有(?:没有)?)?(?:期末|考前)?(?:速成|冲刺|突击|复习|系统|零基础|从头学|轻松(?:一点)?|[一两二三四五六七八九十\d]个?小时)(?:版|网课|课程?|视频|资料)?(?:[这那][个种]|[的吗么呢?。!])*$/.test(rest)
-  const timeLimit = studyMinutes(rest) && /^(?:现在|就|还)?(?:剩|最多|只能|能看)/.test(rest) && /复习|哪[版套]|[看听]完|来得及/.test(rest)
+  const similar = /类似|同类/.test(rest)
+  const timeLimit = studyMinutes(rest) && /^(?:现在|就|还)?(?:剩|最多|只能|能(?:挤出|空出|抽出|[花留用看听]))/.test(rest) && /复习|哪[版套]|[看听]完|来得及|换(?:另?一|个)?[条套版短]/.test(rest)
   const style = /^听?(?:风格|讲得?|讲解)?(?:更|稍微|比较)?轻松(?:一?点|些)?(?:的|教程|课程?|视频)?(?:[吗么呢?。!]*$|,)/.test(rest)
-  const related = detail || practice || preference || timeLimit || style || !!levelOf(rest)
+  const related = similar || detail || practice || preference || timeLimit || style || !!levelOf(rest)
     || /^(?:配套|指定)?的?(?:教材|课本|讲义|笔记|课件|题库)|^(?:老师|学校)指定|他家|同一个老师|说错|长一点|短一点|太长/.test(rest)
-  return { related, detail, practice }
+  return { related, detail, practice, similar }
 }
 
 // A follow-up can omit the course entirely. Recheck the catalog before reusing its source.
@@ -111,7 +114,7 @@ function namedCourse(groups: CourseResourceGroup[], query: string) {
 
 function scopeNote(group: CourseResourceGroup, query: string, resource?: CourseResource) {
   if (examScope.test(query))
-    return `${group.description || ''}公开资源不能保证覆盖本班全部考点和题型，请核对任课老师公布的范围。`
+    return `${group.description || ''}公开资料仅供辅助复习，不能保证覆盖本班全部考点和题型，请以任课老师划定的范围为准。`
   if (courseProgress.test(query))
     return `${group.description || ''}公开资源不能保证与本班教学进度一致，请以任课老师的安排为准。`
   const topic = /(?:讲到|教到|会讲到?|涉及|包括)([\p{Script=Han}a-z+]{2,16}?)[吗么呢?。!]*$/u.exec(query)?.[1]
@@ -161,15 +164,15 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
   if (/复制/.test(query) && /链接|网址|地址/.test(query))
     return
   const { requested, excluded } = studyChoices(query)
-  const { related, detail, practice } = studyFollowUp(requested)
+  const { related, detail, practice, similar } = studyFollowUp(requested)
   const lastGroup = previousId ? groups.find(group => group.id === previousId) : undefined
   const negativeOnly = !requested && excluded && (quickReview.test(excluded) || structuredStudy.test(excluded) || verification.test(excluded)
-    || /轻松|培训/.test(excluded) || studyMinutes(excluded) || skillOf(excluded) || lastGroup?.resources.some(item => mentionsAuthor(item, excluded)))
+    || /轻松|培训|长课|长篇/.test(excluded) || studyMinutes(excluded) || skillOf(excluded) || lastGroup?.resources.some(item => mentionsAuthor(item, excluded)))
   const classChoice = asksClassChoice(requested)
   const continuing = previousId && (related || negativeOnly || (classChoice && /[这那][本套个门]|哪[种门]语言/.test(requested)))
   const previous = continuing ? lastGroup : undefined
   const priorItem = previous?.resources.find(item => item.id === previousResourceId && !item.archived && isPublicCourseResource(item))
-  if (continuing && previousResourceId && !priorItem && (detail || /他家|这门|这套|同一个老师/.test(query)))
+  if (continuing && previousResourceId && !priorItem && (detail || similar || /他家|这门|这套|同一个老师/.test(query)))
     return { text: '上一条学习资料已无法核对，请重新查找课程。', sources: [] }
   if (!isCourseResourceQuery(query, groups) && !previous)
     return
@@ -196,7 +199,7 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
     .map(resource => ({ group, resource })))
   if (sameAuthor && !named.length)
     return { text: '现有目录无法确认同一作者的相关资料。', sources: [] }
-  const inherited = previous ? publicGroups.find(group => group.id === previous.id) : undefined
+  const inherited = previous && !similar ? publicGroups.find(group => group.id === previous.id) : undefined
   const group = exact?.group ?? matched ?? (named.length === 1 ? named[0]?.group : undefined) ?? inherited
   if (!group && groups.length && verifiedOnly) {
     const topic = /核[实验]过?的([\p{Script=Han}a-z+]{2,18}?(?:视频|课程|资料|教材|讲义|课件))/u.exec(requested)?.[1]
@@ -227,7 +230,7 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
   const duration = studyMinutes(requested)
   const compare = /比.+(?:小时|个钟).{0,12}?(完整|[长短全多少])/.exec(requested)?.[1]
   const moreComplete = compare === '完整' || compare === '全'
-  const timeLimit = duration && !compare && /只剩|就剩|还剩|只有|最多|以内|之内|不超过|来得及|[看听]得?完/.test(requested)
+  const timeLimit = duration && !compare && /只剩|就剩|还剩|只有|只能|最多|以内|之内|不超过|来得及|[看听]得?完/.test(requested)
   const longCourse = /长课|长篇/.test(requested)
   const university = /(?:大学|高校)(?:老师|教师|教授)/.test(requested)
   const textbook = /教材|课本/.test(requested) && !courseProgress.test(requested)
@@ -243,9 +246,9 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
   const avoidLightStyle = /轻松/.test(excluded)
   const preference = /轻松/.test(requested) || /培训/.test(excluded)
     ? /轻松/
-    : /长一点|全一点|按专题|更完整|更全/.test(requested) || moreComplete ? /更完整|按主题/ : undefined
+    : /长一点|全一点|按专题|更完整|更全|讲(?:解|得)(?:更|比较)?(?:详细|细)/.test(requested) || moreComplete ? /更完整|按主题|讲解较细/ : undefined
   const wantsStructure = structuredStudy.test(requested) && !avoidStructure
-  const wantsReview = quickReview.test(requested) && !avoidReview && (!wantsStructure || /冲刺|突击|速成/.test(requested))
+  const wantsReview = (quickReview.test(requested) || (similar && !!priorItem && courseResourceFocus(priorItem) === 'exam')) && !avoidReview && (!wantsStructure || /冲刺|突击|速成/.test(requested))
   const candidates = group.resources.filter((item) => {
     const title = normalize(item.title)
     const length = studyMinutes(title)
@@ -274,7 +277,8 @@ export function answerCourseResourceQuestion(question: string, groups: readonly 
       return false
     if (level && level !== '四六级' && itemLevel !== '四六级' && itemLevel !== level)
       return false
-    if (longCourse && !/长课|长篇|课时较?[长多]/.test(title + (item.description ?? '')))
+    const long = /长课|长篇|课时较?[长多]/.test(title + (item.description ?? ''))
+    if ((longCourse && !long) || (long && /长课|长篇/.test(excluded)))
       return false
     if (university && !/大学|学院|高校/.test([item.source, item.publisher].join(' ')))
       return false
