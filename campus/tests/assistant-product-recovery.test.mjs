@@ -109,6 +109,15 @@ test('探店同名分店要核对，修改送审、上次通过的公开版和�
   assert.doesNotMatch(ask('如何查看我的门店评价？', '我的资料投稿待审，大家能看到吗？')[1].text, /上次过审/)
 })
 
+test('投稿退回后看原回执、再投、附图和审核备注，不把私密文字当公开介绍', () => {
+  const [status, revise, photos, note] = ask('刚试用资料投稿，新店的稿子被打回来了，哪儿看原因', '看到了，想接着改，原回执还能保留吗', '那几张门面照会一块带过来吗', '给审核者的备注会公开成介绍吗')
+  assert.match(status.text, /我的投稿.*退回原因/)
+  assert.match(revise.text, /修改后重投.*作为新投稿.*原回执保留/)
+  assert.match(photos.text, /只带回文字.*重新选择.*无法附图/)
+  assert.match(note.text, /仅审核者可见.*公开简介另行填写/)
+  assert.doesNotMatch(ask('资料投稿怎么填', '想修改公众号上次投稿的回执')[1].text, /修改后重投/)
+})
+
 test('问清理本机社区数据时给出删除范围和风险，卡片指向核对页面', () => {
   for (const question of ['我想清掉本机社区数据，会删掉个人课表吗？', '怎么清理这台手机上的社区数据？']) {
     const [result] = ask(question)

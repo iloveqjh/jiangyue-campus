@@ -133,7 +133,7 @@ function studentAction(q: string) {
     return
   if (appFeedback.test(q))
     return feedbackTopic
-  if (/投稿/.test(q) && !/查.*通过/.test(q) && /想|如何|怎么|提交|草稿|退回|待审|撤回|第一步|备注|选哪类|类型/.test(q))
+  if (/投稿/.test(q) && !/查.*通过/.test(q) && /想|如何|怎么|提交|草稿|退回|打回|待审|撤回|第一步|备注|选哪类|类型/.test(q))
     return proposalTopic
   if (/推荐.{0,6}资料库/.test(q) && /讲义|教程|公开课/.test(q))
     return proposalTopic
@@ -496,7 +496,9 @@ const articleSteps = {
   proposalKind: [proposalTopic, /选哪类|选什么类|投稿类型/, '投稿开放时', '教程选'],
   proposalDraft: [proposalTopic, [/草稿/, /整理|生成/, /审核|送审|提交|收到|看[见到]/], '只生成草稿', '已收录才进目录'],
   withdrawProposal: [proposalTopic, [/待审|等审|还没审|还在审核/, /撤|取消/], '撤回投稿'],
-  returnedProposal: [proposalTopic, [/退回/, /重投|再投|修改|原因|[看哪]|照片|附图/], '修改后重投'],
+  keepReceipt: [proposalTopic, [/回执/, /改|重投|保留|留着/], '修改后重投'],
+  returnedProposal: [proposalTopic, [/[退打]回/, /重投|再投|修改|原因|[看哪]|照片|附图/], '修改后重投'],
+  retryPhotos: [proposalTopic, [/照片|图片|附图|张.{0,5}[照图]|相片/, /带[回过]|跟[来过]|重新选/], '照片需重新选择'],
   note: [proposalTopic, [/备注/, /[看读]|可见|公开/], '仅审核'],
   review: [proposalTopic, /提交.{0,10}(?:目录|收录|公开)/, '待审核'],
   localContact: [feedbackTopic, /仅(?:保存在|存)本机|保存到本机/, '维护者收不到'],
