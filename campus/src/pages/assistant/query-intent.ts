@@ -29,7 +29,7 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
     return true
   if ((previous?.productContext && productFollowUpKind(query, previous.productContext)) || (previous?.academicKind && academicFollowUpAudience(query)))
     return true
-  if (/[转换]专业|专业转[入出]|奖学金|报名示例/.test(plain) && /[吗吧]|够不够|想看/.test(plain))
+  if (/毕业证|学位证|[转换]专业|专业转[入出走]|奖学金|报名示例/.test(plain) && /[吗吧]|够不够|准不准|想看/.test(plain))
     return true
   if (examAudience(plain) || unclearProductChange(plain) || localTimetablePage(plain))
     return true

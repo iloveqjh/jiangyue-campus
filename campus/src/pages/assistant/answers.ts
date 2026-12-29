@@ -47,6 +47,8 @@ export interface CampusAnswer {
 export const peerLesson = /(?:同桌|室友|舍友|同学|朋友|别人|他人|[他她]).{0,12}(?:上(?:什么|啥|哪门|的)课|有(?:没有|什么)?课|第[一二三四五六七八九十\d]{1,2}节课?(?:在哪[儿里]?上?|几点上课?|什么课))[吗呢呀啊？！?。!]*$/
 export const ownLesson = /(?:我自己|自己|我|本人).{0,4}(?:今[天早晚]|明[天早晚]|后天|下周).{0,4}(?:上(?:什么|哪门|的)课|有(?:没有|什么)?课)/
 
+const transferThreshold = /^(?:请问)?(?:我想?)?(?:[转换]专业|从原专业转出去?)(?:至少|最低)?(?:需?要|得)多少绩点[呢呀啊?？]*$/
+
 function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer | undefined {
   if (asksForOthersPrivateMessages(query))
     return { text: '学生页面的私密回复只对参与双方可见。你可以在「我的 → 我的消息」查看自己的站内消息，校园助手无法读取他人的消息或私密回复。', sources: [] }
@@ -80,7 +82,7 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
     return { text: '个人联系方式请直接向本人索取。学校部门的公开联系方式可以按部门名称查询。', sources: [] }
   }
   const spoken = spokenScoreAudience(query)
-  if (spoken)
+  if (spoken && !transferThreshold.test(query))
     return academicGuidance(spoken === 'self', 'grades', access)
   if (ownLesson.test(query))
     return academicGuidance(true, 'timetable', access)

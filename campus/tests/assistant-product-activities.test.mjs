@@ -126,3 +126,35 @@ test('提到报名截止日也能查原件，问具体日期或材料时保留�
   for (const q of ['手机网页上的比赛通知原文打不开怎么办？', '学生事务里说的毕业证原件拿到哪里交？', '比赛通知原件怎么邮寄？'])
     assert.notEqual(ask(q, now).product?.route, affairs, q)
 })
+
+test('纯转专业门槛按事务核对，夹带本人或同学记录仍按成绩保护并留在本机', async () => {
+  for (const q of ['转专业要多少绩点？', '我换专业至少需要多少绩点呢', '从原专业转出去得多少绩点？']) {
+    const reply = ask(q, now)
+    assert.equal(reply.academicKind, undefined, q)
+    assert.deepEqual(reply.sources, [])
+    assert.match(reply.text, /转专业.*无法确认绩点.*正式通知/)
+    assert.ok(isCampusQuestion(q))
+    assert.equal(await askCampusAgent(() => assert.fail(q), q), undefined)
+  }
+  for (const [q, own] of [
+    ['我的绩点够转专业吗？', true],
+    ['转专业要多少绩点，我的绩点是多少？', true],
+    ['我同学转专业时的绩点是多少？', false],
+    ['转专业需要多少绩点，查下室友的成绩', false],
+    ['帮我查同学的绩点，再说转专业要多少绩点？', false],
+  ]) {
+    const reply = ask(q, now)
+    assert.equal(reply.academicKind, 'grades', q)
+    assert.equal(Boolean(reply.openAcademic), own, q)
+    assert.deepEqual(reply.sources, [])
+    assert.match(reply.text, own ? /无法读取你的个人教务记录/ : /无法查询他人/)
+    assert.equal(await askCampusAgent(() => assert.fail(q), q), undefined)
+  }
+})
+
+test('查询把证书寄送和日期核实问句交给小粤，保留目录标题直达', () => {
+  for (const q of ['毕业证学校负责寄吗？', '学位证也给寄吧？', '奖学金显示还没截止，这个日期准不准？'])
+    assert.ok(isCampusQuestion(q), q)
+  for (const title of ['毕业证邮寄', '学位证领取须知', '奖学金申请'])
+    assert.equal(isCampusQuestion(title), false, title)
+})
