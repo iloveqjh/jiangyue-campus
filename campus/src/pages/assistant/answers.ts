@@ -24,6 +24,7 @@ import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
 import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
+import { localTimetablePage, unclearProductChange } from './product-navigation'
 import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
 import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup } from './service-hours'
 
@@ -83,6 +84,9 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
     const peerScope = peerMakeupScope(recordQuery)
     if (peerScope)
       return peerScope === 'calendar' ? undefined : academicGuidance(false, 'timetable', access)
+    const localPage = localTimetablePage(recordQuery)
+    if (localPage)
+      return productAnswer(localPage)
     if (!/本人|个人|自己|我的|同学|室友|舍友|他人|别人|同桌|[他她你]的/.test(recordQuery)) {
       if (/校历/.test(recordQuery) && /怎么|如何|哪[里儿]|在哪/.test(recordQuery) && /(?:那天|当天|当日|所选日期)的?课表/.test(recordQuery))
         return { text: '在校历选中学期内的日期，点所选日期旁的「当天课表」。', sources: [] }
@@ -651,6 +655,9 @@ export function createCampusAnswerer(directory: readonly CampusMaterial[], acade
     // The app feedback form can save locally. The material correction inbox is a separate page.
     if (/意见反馈/.test(q) && /[没未](?:接通|连接)|本机保存|保存到本机/.test(q) && /送[达过到]|[收接]得?到|提交|发送/.test(q))
       return { text: '「我的 → 意见反馈」提示仅保存到本机时，内容还没有送达维护者。请在共享收件箱接通后重新提交。', sources: [] }
+    const missingTarget = unclearProductChange(q)
+    if (missingTarget)
+      return { text: missingTarget, sources: [] }
     const calendar = answerCalendarQuestion(q, now, previousSourceId)
     if (calendar)
       return calendar

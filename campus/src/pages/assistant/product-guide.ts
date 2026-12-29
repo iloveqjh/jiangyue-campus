@@ -2,6 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
+import { guideExcerpt, productNavigation } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -17,7 +18,7 @@ const proposalTopic = 'material-proposal'
 const affairTopic = 'student-affairs'
 const localOnly = new Set([feedbackTopic, 'private-reply', proposalTopic, 'shop-reviews'])
 const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住).{0,16}(?:截图|反馈)/
-const mixed = /顺便|另外|同时(?!段)|还想问|再帮我/
+const mixed = /顺便|另外(?![两三四五六七八九十\d]+[条项件])|同时(?!段)|还想问|再帮我/
 
 type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
 type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'stuck' | 'unsupported' | keyof typeof articleSteps
@@ -52,11 +53,18 @@ export function receivedPrivateReplyAnswer() {
 }
 
 export function suggestedProductTopicFor(question: string) {
-  return suggestProductGuideTopic(question, guide)
+  const topic = suggestProductGuideTopic(question, guide)
+  if (topic?.id === availabilityTopic && !/空[档闲当]|有空|没课|约[课时]|邀[请同]|填报|答复|回的码|汇总|[选找凑]时间|班组|时段|教室/.test(question))
+    return
+  return topic
 }
 
 export function unrelatedToLocalGuide(q: string) {
   return /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
+    || (/投票/.test(q) && /选举|竞选|班委|评选|选秀|微信群|腾讯文档/.test(q))
+    || /微信[首主]页/.test(q) || (/失物|[找领]回/.test(q) && /银行|挂失|补办/.test(q) && !/帖|发布/.test(q))
+    || (/资料|材料/.test(q) && /身份证|个人信息|论文|作业/.test(q) && /反馈|纠错|报错/.test(q))
+    || (/申请材料/.test(q) && !/事务|通知|页面|清单/.test(q) && /提交|收到|交给|交到/.test(q))
     || mixed.test(q) || (/投稿/.test(q) && /杂志|报社|公众号|校外|代投|替别人|帮我查/.test(q))
     || /(?:微信|微博|抖音).{0,6}(?:意见反馈|私密回复|投稿)|(?:朋友|室友|同学|他人|别人).{0,6}收藏的帖|材料.{0,9}(?:盖|通过审核)|(?:查一下|删除).*意见反馈/.test(q)
     || /(?:帖子?|回复|评论)(?!通知).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学)的(?:寻物|招领)帖|(?:作业|道题|习题|课后题)的?答案/.test(q)
@@ -263,6 +271,9 @@ export function localProductTopicFor(question: string) {
   const q = question.normalize('NFKC').replace(/\s+/g, '')
   if (unrelatedToLocalGuide(q))
     return
+  const page = productNavigation(q)
+  if (page)
+    return page
   const operation = localWorkflow(q)
   if (!operation)
     return productTopicFor(question)
@@ -362,6 +373,8 @@ function asksToUndoChange(q: string) {
 }
 
 function asksAboutPreviousSemester(q: string) {
+  if (/原来的|旧的|老的|之前的|旧表/.test(q) && /切回|换回|回去看|在哪切/.test(q) && !/同学|室友|别人|他人|教务|成绩|考试|消息|帖子|日程|备份|页面|界面|手机/.test(q))
+    return true
   if (/^我?(?:原来)?(?:怎么|还能|可以|如何)?[切换]回[去来]$/.test(q))
     return true
   const target = q.replace(/^我?(?:怎么|还能|可以|如何)?/, '')
@@ -372,31 +385,44 @@ function asksAboutPreviousSemester(q: string) {
   return (!state && earlier !== state) || /^(?:(?:会不会|会)?(?:丢[失掉]?|没有?|不见|被?覆盖)了?|还在(?:不在)?|在哪|还有)$/.test(state)
 }
 
-// A short question can ask about one sentence of the current guide. Quote it
-// from the checked revision so changes to the article cannot leave stale text.
+// A short follow-up inherits only a documented step in the current topic.
+// Multiple clues must all be present. Remaining fields select guide sentences.
 const articleSteps = {
   preview: ['home-layout', /预览(?:一下)?(?:首页|效果)?$|看(?:看|下)?效果$/, '预览首页'],
   hide: ['home-layout', /(?:工具栏|常用工具).{0,8}(?:隐藏|关掉|不显示)/, '始终显示'],
+  section: ['home-layout', [/区块|整块|近期事务|校园动态/, /隐藏|关掉|不显示|藏起来/], '首页区块', '保存首页'],
+  resetLayout: ['home-layout', [/还原|恢复/, /排列|布局|排序|原样/, /保存|生效|确定|首页/], '恢复默认布局'],
+  deviceLayout: ['home-layout', [/(?:另|其他|别的|换).{0,4}(?:设备|手机)|另一台/, /排列|布局|排序|排好|位置|摆好/, /同步|自动|会|跟着/], '保存首页'],
+  resume: ['assistant-motion', /(?:再|重新|继续|恢复|换回).{0,5}(?:动起来|动效|动画)(?:该?怎么办|怎么[开调弄]|行不行)?$/, '在右上角', '同一个开关'],
+  termFields: ['timetable-semester', [/开课日期|开课那天|教学周数|开课周一/, /填|选|输入|设置/], '开课周一'],
+  termHome: ['timetable-semester', /^(?:这样|[切换]回去|[切换]完|设为当前)?首页(?:的?课程?)?也?会?(?:跟着|自动|一起)?(?:变[化动]?|切换|改变)了?$/, '首页跟着切换'],
   scope: [occurrenceTopic, /^(?:这样|改完)?会?把?(?:学校|教务|同班|其他同学|别人).{0,8}[改变][动了]?$/, '只影响本机'],
   weekly: [occurrenceTopic, /(?:每周|每个?星期|以后都).{0,5}(?:换教室|改时间|改课|调课)/, '编辑课程'],
   time: [agendaTopic, /全天.{0,3}怎么[关办改]|几点.{0,6}一整天/, '全天'],
   remind: [agendaTopic, /手机(?:日历)?[也能上设置]*提醒(?:我|一下)?$/, '提醒'],
-  invite: [availabilityTopic, /邀请(?!我).{0,12}(?:共用|群里|都用|[一几]份|所有人)/, '下一份邀请'],
+  invite: [availabilityTopic, [/^(?:[这那同]|只有|能不能|可以|我发的)?一?份?邀请|邀请码|投票/, /邀请(?!我).{0,12}(?:共用|群里|都用|[一几]份|所有人|每个人|都填)/], '下一份邀请'],
   pendingVotes: [availabilityTopic, /[收答填].{0,10}(?:全员|都能到|到齐|都同意)/, '已答'],
   expired: [availabilityTopic, /^(?:它|页面|邀请码?)?(?:说|显示|提示)?已?过期/, '邀请过期'],
-  send: [availabilityTopic, /[选填]好时间.{0,9}[给交]|答复码给谁/, '答复码'],
-  collect: [availabilityTopic, /(?:统计|汇总).{0,3}没(?:变|更新)/, '收取答复'],
+  send: [availabilityTopic, /[选填][好完了](?:时间|时段).{0,9}[给交]|答复码给谁/, '答复码'],
+  collect: [availabilityTopic, /(?:统计|汇总).{0,3}没(?:变|更新)/, '收取答复', '时段汇总'],
   audience: [correctionTopic, /^(?:我[交提].{0,6})?(?:普通同学|其他人|别人).{0,4}看[到见]?$/, '仅提交者'],
   pending: [correctionTopic, /等待维护者处理/, '还没回复'],
+  disconnected: [correctionTopic, [/^(?:反馈|页面|系统|收件箱|[这那][边里]|还是|明明|显示|提示|写着|说是?|[它还,]){0,5}[未没]有?接通/, /[收看]到|看见|送达|发出/], '未接通'],
   read: [messageTopic, /进.{0,6}未读.{0,5}(?:没了|消失)/, '标记为已读'],
   unfollow: [affairTopic, /(?:不想|取消|不再)关注(?:这条)?了?$/, '移出近期'],
-  revision: [affairTopic, /(?:通知|它).{0,3}改了?.{0,6}哪.{0,2}看/, '查看修订'],
+  follow: [affairTopic, [/截止|按钮|没找到|^(?:怎么|为什么)?不显示/, /加[入到]?近期/], '加入近期'],
+  revision: [affairTopic, [/^(?:[这那]条|原来的|刚才的)?通知|事务|它|关注的|截止日|加过/, /改了?|修订|有更新/, /哪.{0,4}[看找]|新版|最新版本/], '查看修订'],
+  showFollowed: [affairTopic, [/首页/, /关注|加[入到]?近期/, /显示|并排|出现|几条|两条|都放/], '近期事务'],
   registered: [affairTopic, /^[这样我就算已经是了]*报上?名(?:就算成功)?了?没?$/, '不等于报名'],
   accept: [communityTopic, /对方邀请我.{0,3}(?:接|还要|确认)/, '确认接下'],
+  applicant: [communityTopic, [/交[过了完]?申请|报[了过]名/, /直接|就[能可]|开始|接下/], '提交申请', '确认接下'],
+  owner: [communityTopic, [/我.{0,4}发的|我是发布者|我发[布起]/, /报名|申请人|来接/, /[挑选]|邀请/], '确认接下'],
   reward: [communityTopic, /酬谢.{0,6}担保|完成.{0,8}(?:钱|酬谢)/, '担保'],
   contact: [communityTopic, /(?:申请人|他们|对方|大家).{0,8}看[到见]?我的?联系方式/, '主动分享'],
+  handover: [communityTopic, [/确认[之以]?前|[没未]确认/, /交接信息|我的联系方式/, /定向|分享/], '主动分享'],
   finish: [communityTopic, /对方.{0,6}完成.{0,8}(?:确认|点|核对)/, '核对并确认完成'],
-  lost: [communityTopic, /(?:我|自己).{0,6}(?:丢了|不见了)$/, '我在寻找'],
+  lost: [communityTopic, /(?:我|自己).{0,6}(?:丢了|不见了)$|(?:自己|我)[掉丢](?:了|的).{0,14}(?:类型|选哪)/, '我在寻找'],
+  pickedUp: [communityTopic, /(?:自己|我)[捡拾](?:到|了).{0,14}(?:类型|选哪)/, '我捡到了'],
   found: [communityTopic, /(?:找到了|找回了|归还了).{0,8}(?:结|关|标记|状态)/, '标记已找回'],
   unstar: ['my-favorites', /取消.*(?:帖|发帖人).{0,10}(?:删|没了|还在)/, '不删原帖'],
   visibility: ['private-reply', /[改转换切][为回成]?公开/, '清空'],
@@ -410,15 +436,28 @@ function articleStep(kind: string): kind is keyof typeof articleSteps {
   return Object.hasOwn(articleSteps, kind)
 }
 
+// Some words describe steps in several unrelated flows. Don't carry a
+// layout over to a course, an availability vote to registration, or a task
+// application to a student service.
+const differentSubject = new Map([
+  ['home-layout', /课程|课表|日程|推送|论文|文档/],
+  ['timetable-semester', /成绩|考试|报名|教务|申请/],
+  [availabilityTopic, /报名|选修|选课|网课|注册|助学/],
+  [communityTopic, /课表|日程|校历|成绩|学号|奖学金|助学|社团|社联|事务|竞赛|比赛|办证|学生证|证件|请假/],
+])
+
 // Short steps inherit their subject from the current article. A new task goes back to the normal answerer.
 export function productFollowUpKind(question: string, context?: ProductContext): FollowUpKind | undefined {
   const q = question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!.。！]+$/u, '').replace(/^(?:那么?|所以)[，,]?/u, '').replace(/干嘛$/, '做什么').replace(/[呢呀啊吗嘛]$/u, '')
-  if (mixed.test(q) || /还有个?问题|还想查|换个|再问个|视频|游戏|作业|名单|账号|登录/.test(q) || keepsAccountOrInboxLocal(q))
+  if (mixed.test(q) || /还有个?问题|还想查|换个|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信|公众号|电话|打印店/.test(q) || keepsAccountOrInboxLocal(q))
     return
-  if (context?.topicId === communityTopic && /课表|日程|校历|成绩|学号/.test(q))
+  if (context && differentSubject.get(context.topicId)?.test(q))
     return
   for (const step in articleSteps) {
-    if (articleStep(step) && articleSteps[step][0] === context?.topicId && articleSteps[step][1].test(q))
+    if (!articleStep(step) || articleSteps[step][0] !== context?.topicId)
+      continue
+    const clues = articleSteps[step][1]
+    if (clues instanceof RegExp ? clues.test(q) : clues.every(rule => rule.test(q)))
       return step
   }
   if (context?.topicId === messageTopic && asksToMarkInboxRead(q))
@@ -452,8 +491,23 @@ export function productFollowUpKind(question: string, context?: ProductContext):
 
 function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
   if (kind && articleStep(kind)) {
-    const sentence = topic.body.split('。').find(line => line.includes(articleSteps[kind][2]))?.trim()
-    return sentence && `${sentence}。`
+    const [, , ...markers] = articleSteps[kind]
+    const text = guideExcerpt(topic.body, ...markers)
+    if (!text)
+      return
+    if (kind === 'revision' || kind === 'showFollowed') {
+      const target = kind === 'revision' ? messageTopic : 'home-layout'
+      return { text, route: guide.topics.find(item => item.id === target)?.route }
+    }
+    if (kind === 'lost' || kind === 'pickedUp') {
+      const role = text.split('，').find(part => part.includes(markers[0]))
+      return { text: role ? `${role}。` : text, route: guide.topics.find(item => item.id === 'publishing-messages')?.route }
+    }
+    if (kind === 'resume')
+      return text.replace('同一个开关', '「使用动效」')
+    if (kind === 'applicant')
+      return text.replace(/^.*?提交申请」，/, '')
+    return text
   }
   if (kind === 'addCourse') {
     const next = topic.followUp?.next

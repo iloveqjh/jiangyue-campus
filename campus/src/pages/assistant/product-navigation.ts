@@ -1,0 +1,187 @@
+import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
+import { keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
+
+export function guideExcerpt(body: string, ...markers: string[]) {
+  const sentences = body.split('。').map(line => line.trim())
+  const lines = markers.map(marker => sentences.find(line => line.includes(marker)))
+  if (lines.some(line => !line))
+    return
+  return `${lines.join('。')}。`
+}
+
+// A page name alone is often a campus search. Require an operation or a visible
+// state as well. Keep the route, revision and instructions in the same article.
+function article(id: string, ...markers: string[]) {
+  const topic = guide.topics.find(row => row.id === id)
+  if (!topic || !markers.length)
+    return topic
+  return { ...topic, body: guideExcerpt(topic.body, ...markers) ?? topic.body }
+}
+
+const navigation = /怎么|如何|怎样|咋|[从在去上到点]哪|哪里|哪儿|入口|按钮|找不到|翻不到|没找到|没看到|看不到/
+const otherPerson = /同学|同桌|[室舍]友|朋友|别人|他人|[他她]的/
+const external = /公众号|浏览器|网站|网页|官网|学习通|钉钉|微博|腾讯(?:会议|文档)|抖音|支付[宝码]|(?:手机|微信)[首主]页/
+const requestRecord = /[替帮给]我[查读看]|给我[列发]|调取|列出|读取|查[一下看]*我|同步|导入|教务|学号|成绩|考[试场]|选课结果|上什么课|几节课|什么教室/
+
+// “看自己的本机课表” can describe a destination. Don't generalize this
+// exception to arbitrary record lookups, even when a user names the calendar.
+export function localTimetablePage(q: string) {
+  const localPage = /(?:^|看着?|[进到在从开]|(?:我|自己|本人|个人|[这那当]一?[日天])的?)本[机地]课程?表/
+  if (!localPage.test(q) || otherPerson.test(q) || requestRecord.test(q)
+    || external.test(q) || /顺便|还想|另外|同时|再帮|电话|邮箱|住址/.test(q) || keepsAccountOrInboxLocal(q)) {
+    return
+  }
+  if (/校历/.test(q) && /从校历|校历[里页上]|[点选].{0,6}(?:日期|哪天|日子)|[当这那]一?天|所选/.test(q) && navigation.test(q))
+    return article('calendar')
+  if (/社区/.test(q) && /[不没未].{0,6}(?:开|同意|加入)|要先开|需要开/.test(q) && /[能可]|无需|用不用|要不要/.test(q)) {
+    const topic = article('getting-started', '本机课表、校历')
+    const access = article('academic-access', '个人教务未开放')
+    return topic && access && { ...topic, body: `${topic.body.split('；')[0]}。${access.body}` }
+  }
+  if (/课程详情|[点选看].{0,12}(?:课表|门课)/.test(q) && /复习[资料材]|学习[资料材]|配套资料/.test(q) && /[找翻搜]|就地|直接|不回/.test(q))
+    return article('learning-resources', '课程详情')
+}
+
+function scheduleGuide(q: string) {
+  if (/课表/.test(q) && /[停调改]过|[调停].{0,4}一[次回]/.test(q) && /还原|恢复|撤销|改回/.test(q))
+    return article('timetable-occurrence', '回原周', '只影响本机')
+  const newTerm = /[开建创][了好过]?一?个?新的?学期/.test(q)
+  if (newTerm && /旧学期|原来的|[老新旧]表|课表|学期管理/.test(q) && /[切留清丢]|哪里|哪儿|在哪|怎么|覆盖/.test(q))
+    return article('timetable-semester')
+  if (/专业/.test(q) && /[单独手先].{0,6}[排填录加]/.test(q) && /选修|个人课|一门课/.test(q) && !/申请|选课|退课|报名/.test(q))
+    return article('timetable', '我的课表', '先创建空课表', '添加个人课程')
+}
+
+// Echo only an explicit weekday and an unambiguous time. A choice of dates,
+// a time range, or an unspecified morning/evening needs the student's input.
+function timedAgenda(q: string) {
+  if (!/日程|新建事项|待办/.test(q) || !/每周|每星期|每礼拜/.test(q) || !/[选填关]|设置?|钟点|全天/.test(q))
+    return
+  const selection = /((?:周|星期|礼拜)[一二三四五六日天1-7])的?(上午|下午|早上?|晚上?)?(\d{1,2}|十[一二]?|[一二两三四五六七八九])(?:点(半|[0-5]?\d分?)?|:([0-5]\d))(?![\d一二三四五六七八九十刻])/u.exec(q)
+  if (!selection || /或|还是|不确定|改[到成]|不是/.test(q) || q.match(/[一二两三四五六七八九十\d](?:点|:\d\d)/g)?.length !== 1)
+    return
+  const [, day, period, raw = '', minutes, digital] = selection
+  const hours = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
+  const value = /^\d+$/.test(raw) ? Number(raw) : hours.indexOf(raw.replace('两', '二'))
+  if (value < 0 || value > 23 || (period ? value === 0 || value >= 12 : value < 13 && !digital))
+    return
+  const hh = String(period && /晚|下午/.test(period) ? value + 12 : value).padStart(2, '0')
+  const mm = (digital ?? (minutes === '半' ? '30' : minutes?.replace('分', '') ?? '00')).padStart(2, '0')
+  const topic = article('personal-agenda', '新建事项', '关掉「全天」', '每周重复', '保存事项')
+  return topic && { ...topic, body: topic.body.replace('选钟点', `选 ${hh}:${mm}`).replace('填名称和日期', `填名称，日期选第一次活动的${day}`) }
+}
+
+function homeGuide(q: string) {
+  if (/校历/.test(q) && /切回|回到|返回/.test(q) && /今天|本月/.test(q) && /下个?月|上个?月|翻月|日期|选日/.test(q))
+    return article('calendar')
+  if (/最近要做/.test(q) && /其他|另外|删|丢|只[有挂显见]|没了/.test(q))
+    return article('personal-agenda', '最近要做')
+  if (/江粤|首页|每日签到|校园火花/.test(q) && /点亮|已签到/.test(q) && /点名|到过|出勤|考勤/.test(q) && !/代签|补签|签到码/.test(q))
+    return article('daily-checkin')
+  if (!/首页|常用工具/.test(q))
+    return
+  if (/区块|整块|整个板块/.test(q) && /[上下]移|[往向][上下]|调[整换]|换位置|排序/.test(q))
+    return article('home-layout', '编辑首页', '首页区块', '保存首页')
+  if (/工具/.test(q) && /更多/.test(q) && /删光|移除|[藏隐]|去掉/.test(q))
+    return article('home-layout', '更多」始终保留', '常用工具」区块', '保存首页')
+  if (/工具/.test(q) && /拖动?|挪[到去]|[放移搬]到/.test(q) && /[第最][一前后左右1]|位置|顺序|前面|后面/.test(q))
+    return article('home-layout', '编辑首页', '选中要移动', '已有七个', '保存首页')
+}
+
+function assistantGuide(q: string) {
+  if (/助手动作|小粤动作|动作预览/.test(q) && /查资料/.test(q) && /[点按]|搜索结果|没反应|没查询/.test(q)) {
+    const topic = article('assistant-motion', '只用于预览', '提问请回')
+    const search = article('campus-search')
+    return topic && search && { ...topic, route: search.route, title: '查校园 · 搜索资料' }
+  }
+  if (/小粤|助手/.test(q) && /浮窗|小窗|悬浮/.test(q)) {
+    if (/不动|别动|关掉?动效|静[态止]/.test(q))
+      return article('assistant-motion', '展开对话', '在右上角', '关掉「使用动效」')
+    if (/还没发|没发送|大[窗屏]|大对话|草稿/.test(q) && /继续|接着|展开|切到|转到/.test(q)) {
+      const topic = article('assistant-search', '展开对话')
+      return topic && { ...topic, body: topic.body.replace(/^.*，(?=点「展开对话」)/, '') }
+    }
+  }
+  if ((/查校园|校园搜索/.test(q) && /同名|好几条|名字.{0,5}(?:像|一样|差不多)|多个结果/.test(q))
+    || (/自己[看翻找查]|不想.{0,6}聊天/.test(q) && /资料原文/.test(q) && /[不没].{0,8}(?:聊天|问小粤|对话)/.test(q))) {
+    return article('campus-search')
+  }
+  if (/校外去处|江粤周边|周边目录/.test(q) && /校园服务|查校园|目录/.test(q) && /[翻查搜找]不到|没[有看找搜]到|换去|换到/.test(q) && !/怎么走|坐什么|坐几路|哪里坐/.test(q))
+    return article('nearby-places')
+}
+
+function communityGuide(q: string) {
+  if (/失物/.test(q) && /[捡拾][到了]|[丢掉][了的]/.test(q) && /[选挑]|类型/.test(q) && !/开门|招领处|在哪捡/.test(q)) {
+    const topic = article('community-help', '发帖点', '保存到本机', '共享版核对')
+    const publish = article('publishing-messages')
+    return topic && publish && { ...topic, route: publish.route, title: '发布失物帖' }
+  }
+  if (/任务/.test(q) && /报名|想接|接下|申请/.test(q) && /[按点选][啥什哪]|[在从去]哪[里儿]?报/.test(q) && !/比赛|班委|社团|奖学金/.test(q))
+    return article('community-help', '我想接', '确认接下')
+  if (/私密回复/.test(q) && /路过|旁人|普通同学|其他同学|其他人/.test(q) && /[看读]到|看见|可见/.test(q))
+    return article('my-messages', '私密回复限双方')
+  if (/[找领]回[来去]?了|归还了/.test(q) && /[改换]状态|标记|帖子?状态/.test(q) && !/别人的|挂失|学籍|登录|银行|账号/.test(q)) {
+    const topic = article('community-help', '标记已找回')
+    if (topic && /我/.test(q) && /找回/.test(q) && !/归还|捡到|失主/.test(q))
+      return { ...topic, body: topic.body.replace('或「标记已归还」', '') }
+    return topic
+  }
+  if (/本机社区身份|云端社区已开通/.test(q) && /显示|写着|分辨|算|共享|连上|连接/.test(q))
+    return article('community-access', '本机社区身份可用', '无需开通')
+  if (/我的收藏|收藏[里的夹]/.test(q) && /不可访问|没法访问|无法访问|访问不了/.test(q) && !otherPerson.test(q))
+    return article('my-favorites', '我的收藏', '不可访问')
+  if (/消息/.test(q) && /红点|未读|角标/.test(q) && /没了|不见|消失/.test(q) && !/微信|推送|[删清]|他人|别人|室友/.test(q))
+    return article('my-messages', '已有的未读', '消息仍留')
+  if (/站内/.test(q) && /通知|提醒|消息|推送/.test(q) && /微信/.test(q) && /一定|保证|肯定|代表|等于|送达/.test(q) && !/设置|订阅|开通|帮我/.test(q))
+    return article('my-messages', '站内通知')
+  if (/任务|帮忙/.test(q) && /代垫|垫[钱款]|酬谢|垫付/.test(q) && /平台|江粤|结算|托管|担保/.test(q))
+    return article('community-help', '担保')
+  if (/资料|条目/.test(q) && /有变|变了|过期|不准|写错|有误/.test(q)
+    && /维护者|整理[者资的人]|反馈|反映|纠错|[报改]错/.test(q) && !/我的申请|贫困|低保|身份证|学生证|论文|作业|个人信息/.test(q)) {
+    if (/回[复执]|进度|结果|是否收到|[已刚]提交/.test(q))
+      return article('material-feedback', '查回执', '还没回复')
+    // A correction needs an item id. The feedback page alone only lists receipts.
+    const services = /公交|站牌|校园服务|校内设施/.test(q)
+    const directory = services ? article('places-services', '进入「校园服务」') : article('campus-search', '进入「查校园」')
+    const topic = article('material-feedback', '资料详情', '未接通', '本机演示')
+    return topic && directory && {
+      ...topic,
+      route: directory.route,
+      title: services ? '校园服务 · 选择要纠错的资料' : '查校园 · 选择要纠错的资料',
+      body: directory.body + topic.body,
+    }
+  }
+}
+
+export function productNavigation(q: string) {
+  if (external.test(q) || /[替帮代]我[查读交发]|批量|导出|学号|考试|成绩|教务|学校规定|代办|还想查/.test(q) || keepsAccountOrInboxLocal(q))
+    return
+  if (/共同空档|按课表找/.test(q) && /班[组级]/.test(q) && /自己加|手填|个人.{0,5}课|选修/.test(q) && /算|代表|避开|包括|考虑|包含/.test(q))
+    return article('common-availability', '仅按排课估算')
+  if (/投票/.test(q) && /时[段间]|有空|能来/.test(q) && /大家|大伙|组员|成员|同学/.test(q) && /[填报选]|[发建]起/.test(q) && !/选举|班委|评选|班群|微信/.test(q))
+    return article('common-availability', '查共同空档', '邀同学填报')
+  if (/事务|通知/.test(q) && /材料/.test(q)) {
+    if (/勾|打[上好]?[钩勾]/.test(q) && /提交|收到|申请|交[到给上]/.test(q))
+      return article('student-affairs', '勾选')
+    if (/办事|[比竞]赛通知|学生事务/.test(q) && /搜|关键词|检索/.test(q) && !/哪些材料|什么材料|要交|要带/.test(q))
+      return article('student-affairs', '材料找通知')
+  }
+  return communityGuide(q) ?? assistantGuide(q) ?? homeGuide(q)
+    ?? (otherPerson.test(q) || requestRecord.test(q) ? undefined : scheduleGuide(q) ?? timedAgenda(q))
+}
+
+// No page or item is selected. Asking for the missing target should not
+// manufacture a source card, a calendar event or a successful change.
+export function unclearProductChange(q: string) {
+  if (!/[这那]一?[个条项]|它/.test(q) || !/[帮替给]我|[请想]把|能不能/.test(q))
+    return
+  // Discard only known time, pronoun and operation words. A named target
+  // (such as a shop, post or document) belongs to its usual answerer.
+  const step = q.normalize('NFKC').replace(/上次|之前|刚才|现在|自己|[这那]一?[个条项]|能不能|[帮替给]我|麻烦|一下|[啊呀呢吧吗了我把的它想请再就,?!。]/g, '')
+  const move = step.replace(/(?:周|星期|礼拜)[一二三四五六日天]/, '')
+  if (move !== step && /^(?:[调挪移][到去]?|[向往])?[前后]面?[调挪移]?[一二两三四\d]节$/.test(move))
+    return '你想调整哪门课、哪一次？请说一下原来的日期和节次。'
+  const remove = step.replace(/[移去删撤]掉|移除|取消|删除/, '')
+  if (remove !== step && /^(?:[加放存](?:进[去来]|过|上)?)?$/.test(remove))
+    return '你在哪个页面，想移除哪一项？请先说一下名称。'
+}
