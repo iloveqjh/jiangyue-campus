@@ -225,3 +225,37 @@ test('同一目录有多种语言时，按学生明确要挑的那种视频筛�
     assert.deepEqual(oneLanguage('目录里有C++，想挑一套Python视频', now).sources, [])
   }
 })
+
+test('临时改计划时，时长不足直接说明，仍够看一条就能换课', () => {
+  const ask = createCampusTurnAnswerer([])
+  const start = '思修复习有没有更完整的版本？'
+  const previous = followUpContext(start, ask(start, now))
+  for (const q of ['我临时有事，只剩四十分钟，换一条吧', '那我现在只剩半小时，换个短的呢？']) {
+    const result = ask(q, now, previous)
+    assert.match(result.text, /按目录标注的时长.*未找到.*看完/, q)
+    assert.deepEqual(result.sources, [])
+    assert.ok(isCampusQuestion(q, previous), q)
+  }
+  const enough = '我突然有会，现在就剩八十分钟，换一条吧'
+  assert.equal(ask(enough, now, previous).sources[0]?.resourceId, 'ideology-law-one-hour-review')
+  assert.ok(isCampusQuestion(enough, previous))
+  assert.deepEqual(ask('大学物理现在只剩八十分钟，换一条吧', now, previous).sources, [])
+})
+
+test('直接给出新的时间上限也能换版本，改问别的事情则不接着推复习课', () => {
+  const ask = createCampusTurnAnswerer([])
+  const first = '思修复习有没有更完整的版本？'
+  const previous = followUpContext(first, ask(first, now))
+  for (const q of ['现在只能六十分钟，换一条？', '现在只能六十分钟', '我就只能九十分钟，换一个短的吧', '只能一小时']) {
+    assert.equal(ask(q, now, previous).sources[0]?.resourceId, 'ideology-law-one-hour-review', q)
+    assert.ok(isCampusQuestion(q, previous), q)
+  }
+  for (const q of ['只能40分钟，换一条？', '那我只能半小时，换一条吧']) {
+    const result = ask(q, now, previous)
+    assert.match(result.text, /未找到.*看完/, q)
+    assert.deepEqual(result.sources, [])
+    assert.ok(isCampusQuestion(q, previous), q)
+  }
+  for (const q of ['大学物理现在只能六十分钟，换一条？', '我只能六十分钟，打球来得及吗？', '我只能六十分钟，换个自习室可以吗？', '图书馆现在只能六十分钟，换一条？'])
+    assert.ok(!ask(q, now, previous).sources.some(item => item.type === 'course-resource'), q)
+})

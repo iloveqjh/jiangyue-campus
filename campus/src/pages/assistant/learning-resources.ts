@@ -68,16 +68,18 @@ function levelOf(text: string) {
 // A new subject must survive removing the conversational lead-in, even when
 // there are no resources for it in the current catalog.
 function studyFollowUp(query: string) {
-  const rest = query.replace(/^[啊唉]?(?:临时|突然)?(?:有事|要?开会|有会),/, '')
+  const rest = query.replace(/^[啊唉那]?,?我?(?:临时|突然)?(?:有事|要?开会|有会)[,。!]?/, '')
     .replace(/^(?:快|马上)?(?:考试|期末)了?[,!。]?/, '')
     .replace(/^(?:课时?|视频|内容)?(?:太多|太长)?(?:[听看]不完|来不及),/, '')
-    .replace(/^(?:[那请我只想要找还偏换改成为个练看再,]|有(?:没有)?|侧重|适合|来个)*/, '')
+    .replace(/^(?:[那请我想要找还偏换改成为个练看再,]|只(?!能)|有(?:没有)?|侧重|适合|来个)*/, '')
   const detail = /^(?:这[条门个套位]?(?:课|视频)?|它)?的?是?(?:哪位|谁讲|老师是谁|主讲|作者|来源|(?:目录里)?(?:已经?)?核[实验]|讲到|会讲|包括|覆盖|搜索词|[在去用]?(?:哪[个家]?|什么|啥)平台|平台|在哪[里儿]?能?[看听])/.test(rest)
     || (/^(?:[这它能]|光?看它|就?是|[老教]师|按这|可以|全包|考试范围|同步|跟教材)/.test(rest) && (courseProgress.test(rest) || examScope.test(rest)))
   const practice = /^(?:精听|听力|阅读|真题)/.test(rest)
   const preference = /^(?:这门课?)?(?:有(?:没有)?)?(?:期末|考前)?(?:速成|冲刺|突击|复习|系统|零基础|从头学|轻松(?:一点)?|[一两二三四五六七八九十\d]个?小时)(?:版|网课|课程?|视频|资料)?(?:[这那][个种]|[的吗么呢?。!])*$/.test(rest)
   const similar = /类似|同类/.test(rest)
-  const timeLimit = studyMinutes(rest) && /^(?:现在|就|还)?(?:剩|最多|只能|能(?:挤出|空出|抽出|[花留用看听]))/.test(rest) && /复习|哪[版套]|[看听]完|来得及|换(?:另?一|个)?[条套版短]/.test(rest)
+  const budget = /^(?:现在)?[就还]?只能[\d.一两二三四五六七八九十个半小时分钟头]+(?:[了呢吧?。!]*$|,?(?:换(?:另?一)?个?[条套版短]|哪[版套]|[看听]完|复习|来得及))/.test(rest)
+  const timeLimit = studyMinutes(rest) && (budget || (/^(?:现在)?[只就还]?(?:剩|最多|能(?:挤出|空出|抽出|[花留用看听]))/.test(rest)
+    && /复习|哪[版套]|[看听]完|来得及|换(?:另?一|个)?[条套版短]/.test(rest)))
   const style = /^听?(?:风格|讲得?|讲解)?(?:更|稍微|比较)?轻松(?:一?点|些)?(?:的|教程|课程?|视频)?(?:[吗么呢?。!]*$|,)/.test(rest)
   const related = similar || detail || practice || preference || timeLimit || style || !!levelOf(rest)
     || /^(?:配套|指定)?的?(?:教材|课本|讲义|笔记|课件|题库)|^(?:老师|学校)指定|他家|同一个老师|说错|长一点|短一点|太长/.test(rest)
