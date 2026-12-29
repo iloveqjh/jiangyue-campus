@@ -63,6 +63,7 @@ const payment = /支付(?!宝)|付[款钱]|(?:手机|微信|支付宝|扫码|现
 const reservation = /预约|提前约|预?[订定]座|占座/
 export const roomName = /(?:研讨|讨论)[室间]|阅览室|自习室|会议室/
 const changePayment = /^(?:那么?|换成|用)?(?:微信|支付宝|现金|刷卡|校园卡|饭卡|学生卡|手机|扫码)(?:呢|行吗|可以吗|能用吗|行不行)[？?。]*$/
+export const parcelChoice = /^(?:我?[说指问](?:的?是)?|就是|改问|换成)?(?:[寄暂]?[存放]|存放|保管)(?:包裹|快递)(?:的?[这那][家个]|的)[呢啊呀?。]*$/
 const studyChoice = /^(?:我?[说指问]的?是|就是)?(?:[看读]书|自习)的(?:[这那]个)?(?:地方|场所|馆)?[呢?。]*$/
 const express = /^快递|驿站|快递[点站]|[取拿领](?:件|[个完]?(?:包裹|快递))/
 const canteen = /食堂|餐厅|档口|饭堂|打饭(?:窗口|的?地方)/
@@ -440,7 +441,7 @@ export function serviceCapabilityFollowup(q: string, context?: ServiceContext): 
   if (deskFollowup(q, context))
     return true
   if (context.capability === 'hours')
-    return (!!context.suggestedName && confirmService.test(q)) || (!!context.choices && !!servicePurpose(q, true)) || /[馆店堂站部室]$|咖啡|奶茶|快递|取件|零食/.test(q)
+    return (!!context.suggestedName && confirmService.test(q)) || (!!context.choices && (parcelChoice.test(q) || !!servicePurpose(q, true))) || /[馆店堂站部室]$|咖啡|奶茶|快递|取件|零食/.test(q)
   if (bookService(context.capability) && !recognize(q)) {
     if (hallHours.test(q) || /班车|车次/.test(q))
       return false

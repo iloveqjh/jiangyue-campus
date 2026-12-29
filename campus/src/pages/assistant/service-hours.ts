@@ -123,11 +123,11 @@ function serviceMeal(q: string) {
 
 // Do not inherit a provider when the student names another one before or after the clock.
 function afterClock(q: string) {
-  return /^(?:请问,?)?(?:那我?|我)?(?:[今明][天早晚])?(?:早上|上午|中午|下午|晚上)?#(?:左右)?(.+)$/.exec(q.replace(clockPattern, '#'))?.[1]
+  return /^(?:请问,?)?(?:那我?|我)?(?:[今明][天早晚])?(?:凌晨|早上|上午|中午|下午|晚上)?#(?:左右)?(.+)$/.exec(q.replace(clockPattern, '#'))?.[1]
 }
 
 export function campusPickupTime(q: string) {
-  return /^[去到在]?(?:学校|校内|校园)[取拿领](?:件|快递|包裹),?(?:会不会|会|是不是|还)?(?:正好|刚好)?(?:扑空|开门|营业|来得及)?[吗呢?。!]*$/.test(afterClock(q) ?? '')
+  return /^[去到在]?(?:学校|校内|校园)[取拿领](?:件|快递|包裹),?(?:会不会|会|是不是|还)?(?:正好|刚好)?(?:扑空|开门|营业|来得及|(?:到开门还?)?[得要]?等(?:多久|多少分钟|几分钟))?[吗呢?。!]*$/.test(afterClock(q) ?? '')
     || /^(?:[^校站店馆楼区,]{0,15}顺[路便带])?去?[取拿领](?:件|个?(?:包裹|快递)),?(?:[今明][早晚天])?(?:早上|上午|下午|晚上)?#(?:还|能|还能)?(?:赶得上|来得及|能取|能拿|开着)[吗呢?。!]*$/.test(q.replace(clockPattern, '#'))
 }
 

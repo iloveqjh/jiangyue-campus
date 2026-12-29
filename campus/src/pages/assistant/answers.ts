@@ -26,7 +26,7 @@ import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, sche
 import { answerCourseResourceQuestion } from './learning-resources'
 import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
 import { asksToChangeOthersLostPost, earlierTimetable, localTimetablePage, taskStep, unclearProductChange } from './product-navigation'
-import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
+import { compareServiceHours, confirmService, currentServiceQuestion, parcelChoice, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
 import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup, pickupPeriod } from './service-hours'
 import { createExactMaterialLookup, directoryQuery } from './unified-query'
 
@@ -485,7 +485,9 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
       if (comparison)
         return comparison
     }
-    const capability = !line && !credential && serviceCapabilityAnswer(q, published, reference, previousSourceId, previousService)
+    const prior = previousService?.capability === 'hours' ? previousService : undefined
+    const parcelQuestion = prior?.choices && parcelChoice.test(q) ? prior.subject : ''
+    const capability = !parcelQuestion && !line && !credential && serviceCapabilityAnswer(q, published, reference, previousSourceId, previousService)
     if (capability)
       return capability
     const previous = previousSourceId ? byId.get(previousSourceId) : undefined
@@ -524,7 +526,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
     // An explicit service number must still match the actual published route.
     const matchingResults = (term: string) => search(term, now).filter(result => !line || matchesTransitLine(byId.get(result.sourceId), line))
     const registration = examRegistrationDeadline(q)
-    let results = matchingResults(registration || question)
+    let results = parcelQuestion ? [] : matchingResults(registration || question)
     // A prefix like 学校 is not enough to distinguish two services sharing a name.
     const brand = results.length === 1 && requestedBrand(byId.get(results[0]!.sourceId), q)
     if (brand) {
@@ -539,8 +541,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
         return { text: '学习资料不能确认本次报名截止时间，请核对学校当期考试报名通知。', sources: [] }
     }
     let period = ''
-    const prior = previousService?.capability === 'hours' ? previousService : undefined
-    if (!results.length && !line && campusPickupTime(q)) {
+    if (!results.length && !line && (parcelQuestion || campusPickupTime(q))) {
       const stops = published.filter(row => row.kind === 'service' && row.content.category === 'express' && (!prior?.choices || prior.choices.includes(row.id)))
       results = stops.flatMap(row => reference(row) ?? [])
       if (prior?.choices && !results.length)
@@ -672,7 +673,7 @@ function createDirectoryAnswerer(published: CampusMaterial[], groups: readonly C
       && (previousService?.capability === 'hours'
         || (/呢[?。]*$|[取拿领](?:件|快递)(?:那个|的)/.test(q) && hoursQuery.test(previousQuestion)))
     const serviceContext = !previousSourceId && previousService?.capability === 'hours' && previousService.choices?.includes(first.sourceId) ? previousService : undefined
-    return { text: item ? sourceAnswer(item, changeVenue ? `${period}${q}开放时间` : q, now) : first.snippet, sources, serviceContext }
+    return { text: item ? sourceAnswer(item, parcelQuestion || (changeVenue ? `${period}${q}开放时间` : q), now) : first.snippet, sources, serviceContext }
   }
   // A route or a follow-up (for example “周日呢”) can bypass the normal hours check.
   return (...args: Parameters<typeof answer>) => {

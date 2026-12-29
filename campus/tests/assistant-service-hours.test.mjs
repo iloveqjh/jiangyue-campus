@@ -65,6 +65,24 @@ test('按用处确认同名店，分班次、间隔与改口均按当前资料',
   assert.match(ask('我中午一点二十下课去驿站拿件，要等多久', now).text, /13:20.*14:50.*1小时30分钟/)
 })
 
+test('到校取件问等候时长，含糊时刻带条件，凌晨与下午分开核算', () => {
+  const q = '我两点到学校拿快递，到开门还得等多久？'
+  dialogue([
+    [q, pickup, /若指 14:00.*14:50.*50分钟/],
+    ['凌晨两点呢？', pickup, /02:00.*09:10.*7小时10分钟/],
+  ])
+  dialogue([['我凌晨两点到学校拿快递，到开门还得等多久？', pickup, /02:00.*09:10.*7小时10分钟/]])
+  const arrival = '下午两点半在校内领包裹，还要等几分钟？'
+  const shifted = sample('jd-express', { openingText: '上午 08:00–13:25\n下午 15:05–19:00' })
+  dialogue([[arrival, shifted, /14:30.*15:05.*35分钟/]], createCampusTurnAnswerer([shifted]))
+  const two = createCampusTurnAnswerer([pickup, { ...shifted, id: 'secondary' }])(q, now)
+  assert.match(two.text, /哪个驿站/)
+  assert.doesNotMatch(two.text, /分钟/)
+  const changed = sample('jd-express', { notes: '今天临时调整营业时间。' })
+  assert.doesNotMatch(createCampusTurnAnswerer([changed])(q, now).text, /50分钟/)
+  assert.deepEqual(ids(ask('我两点到学校拿快递，等公交还得等多久？', now)), [])
+})
+
 test('中文早晚时间按明确日类判断，普通周末与节假日分别核对', () => {
   dialogue([
     ['奶茶工作日早十点半去买还早吗？', tea, /10:30.*15分钟/],

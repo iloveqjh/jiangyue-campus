@@ -162,6 +162,30 @@ test('共同简称不能优先匹配带学校前缀的店，澄清后顺路取�
   assert.deepEqual(ids(ask('改到星云驿站拿快递，七点一刻还开吗', now, previous)), [])
 })
 
+test('用存放包裹澄清同名地点，沿用原问题，改问寄件或换地点时重新查证', () => {
+  const first = '校内青竹晚上开到几点啊'
+  const pair = ask(first, now)
+  assert.deepEqual(ids(pair).sort(), [station.id, shop.id].sort())
+  const previous = followUpContext(first, pair)
+  const selected = step(ask, '我说的是寄放包裹那个', station, /18:50/, previous)
+  step(ask, '改问买零食那家', shop, /22:15/, selected)
+  step(ask, '换成图书馆几点开', library, /08:10/, selected)
+  step(ask, '那里能寄包裹吗？', station, /没有写明.*寄件/, selected)
+  for (const q of ['不是寄放包裹那个', '那个能寄包裹吗', '寄放包裹的那家卖不卖胶带？'])
+    assert.doesNotMatch(ask(q, now, previous).text, /18:50|22:15|有货/, q)
+})
+
+test('澄清沿用原问的到达时刻，只核对原来的候选地点及最新时段', () => {
+  const q = '校内青竹晚上七点一刻还开吗'
+  const previous = followUpContext(q, ask(q, now))
+  const next = '我指放包裹的那家'
+  step(ask, next, station, /19:15.*时段已结束/, previous)
+  const revised = revise(station, { openingText: '09:10–19:20' })
+  const other = service('other', 'express', '合成收件处', ['放包裹'], '08:00–20:15')
+  step(createCampusTurnAnswerer([other, shop, revised]), next, revised, /19:15.*时段内/, previous)
+  assert.deepEqual(ids(createCampusTurnAnswerer([other, shop])(next, now, previous)), [])
+})
+
 test('遇到放节假日、普通周六、晚到供餐的口语问句也进入问答，各取对应依据', () => {
   const cafe = service('cafe', 'dining', '松溪奶茶店', ['奶茶店'], '工作日 09:15–20:15\n节假日 11:10–18:25')
   const meal = service('meal', 'dining', '合成食堂', ['食堂'], '午餐约11:20–12:50\n晚餐约16:50–18:40', { notes: '晚到仍有可能买到饭，供应以现场为准。' })
