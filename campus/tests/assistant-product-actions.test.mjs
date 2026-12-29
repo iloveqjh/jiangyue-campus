@@ -84,7 +84,7 @@ test('从帖子收藏改问本人发过的内容，卡片带到我的而非新�
     const a = answer(q, now, previous)
     previous = followUpContext(q, a)
   }
-  for (const q of ['说的是我自己的，发过的都在什么地方？', '我发过的都在哪看', '我以前发过的校园帖子去哪里找']) {
+  for (const q of ['说的是我自己的，发过的都在什么地方？', '我发过的都在哪看', '我以前发过的校园帖子去哪里找', '自己发过的帖子从哪里看？', '还有，自己发过的帖去哪看？']) {
     const a = answer(q, now, previous)
     assert.equal(a.product?.route, '/pages/profile', q)
     assert.equal(a.product.isTab, true)
@@ -92,7 +92,7 @@ test('从帖子收藏改问本人发过的内容，卡片带到我的而非新�
     assert.match(a.text, /我的.*我的发布/)
     assert.doesNotMatch(a.text, /选类型写正文/)
   }
-  for (const q of ['室友发过的都在哪里', '我发过的评论在哪里', '我的投稿在哪里', '怎么找回刚丢进回收站的帖子']) {
+  for (const q of ['室友发过的都在哪里', '同学自己发过的帖从哪看', '我发过的评论在哪里', '我的投稿在哪里', '怎么找回刚丢进回收站的帖子']) {
     assert.notEqual(answer(q, now, previous).product?.title, '我的 · 我的发布', q)
   }
 })
