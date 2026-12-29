@@ -69,6 +69,19 @@ test('看见共同时间不代表所有人都答了', () => {
   assert.doesNotMatch(ask('我们组还有人没填问卷，活动报名算全员吗')[0].text, /时段汇总/)
 })
 
+test('原帖留言只让一人看时先核对对象，改口公开或在别处聊天不套用私密发送', () => {
+  for (const q of ['校园墙有人在我帖子下面留言，我也想回他，但就给他一个人看，该怎么弄？', '帖子下好几条留言，怎么仅让那位同学看到我的回复？']) {
+    const [reply, pending] = ask(q, '还在待选同学，按了会公开吗？')
+    assert.ok(isCampusQuestion(q), q)
+    assert.equal(reply.product?.route, '/pages/campus', q)
+    assert.match(reply.text, /对方留言.*仅我和.*核对名字.*私密发送/)
+    assert.match(reply.text, /本机.*不会送达/)
+    assert.match(pending.text, /不能发送.*不会自动转公开/)
+  }
+  for (const q of ['微信群也有留言，能就给他一个人看吗？', '有人在帖子里留言，我不想只给他一个人看，想改公开', '有人留言，我想就给他一个奖品怎么办'])
+    assert.doesNotMatch(ask(q)[0].text, /私密发送/, q)
+})
+
 test('多人认领时只跟一个人核对，保留选人失败和本机保存的后果', () => {
   const [single, waiting, saved] = ask('校园墙捡到水杯发了帖，有两个人认领，我只想问其中一位细节，不想让其他人看见', '弹出待选同学，能先发送吗？', '这里显示本机试用，只能点保存，那边能收到不？')
   assert.match(single.text, /对方留言.*仅我和.*名字.*私密发送/)

@@ -559,8 +559,9 @@ function communityGuide(q: string) {
   const task = taskStep(q)
   if (task)
     return taskGuide(task)
-  if (/帖|留言|校园墙/.test(q) && /认领|失物|捡到|留言/.test(q) && /只想?.{0,5}[问回给].{0,5}(?:一[个人位]|这位|那位)/.test(q)
-    && !/微信|群聊|私信|代发|帮我发/.test(q)) {
+  if (/帖|留言|校园墙/.test(q) && /认领|失物|捡到|留言/.test(q)
+    && /只想?.{0,5}[问回给].{0,5}(?:一[个人位]|这位|那位)|[只仅就][给让].{0,6}(?:一[个人位]|这位|那位).{0,4}(?:看|可见)/.test(q)
+    && !/微信|群聊|私信|代发|帮我发|不想[只仅]/.test(q) && !publicReplyChange.test(q)) {
     return article('private-reply', '打开原帖', '待选同学', '本机试用')
   }
   if (/私密(?:对话|回复|聊)/.test(q) && /楼主|帖主|发帖[人者的]/.test(q) && /看|读到|可见|旁听/.test(q)
