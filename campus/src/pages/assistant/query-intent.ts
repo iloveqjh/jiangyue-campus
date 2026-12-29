@@ -1,5 +1,6 @@
 import type { PreviousQuestion } from './turns'
 import { campusBoundaryReply } from '../../../cloudfunctions/communityApi/lib/campus-request-scope.mjs'
+import { spokenScoreAudience } from '../../../cloudfunctions/communityApi/lib/spoken-score.mjs'
 import { isCourseResourceQuery } from '../../utils/course-resources'
 import { examAudience } from './academic-guidance'
 import { asksTransitQuestion, tripFollowup } from './boarding'
@@ -31,7 +32,8 @@ export function isCampusQuestion(query: string, previous?: PreviousQuestion): bo
     return true
   if (/毕业证|学位证|[转换]专业|专业转[入出走]|奖学金|报名示例/.test(plain) && /[吗吧]|够不够|准不准|想看/.test(plain))
     return true
-  if (examAudience(plain) || unclearProductChange(plain) || localTimetablePage(plain))
+  const owner = spokenScoreAudience(plain)
+  if (owner === 'self' || owner === 'other' || examAudience(plain) || unclearProductChange(plain) || localTimetablePage(plain))
     return true
   const action = /[吗么咋没呢吧?想]|[点按选][哪啥]|[要找]谁|不可访问|无法访问|访问不了|取消了|我[要把点]|说反|改口|会不会|[到完好]了$/.test(plain)
   if (/想.{0,4}(?:收藏|关注)/.test(plain) || (action && localProductTopicFor(query)))

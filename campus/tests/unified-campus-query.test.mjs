@@ -674,6 +674,29 @@ test('同学约自习能找到班组估算和填报入口，不能查看室友�
   }
 })
 
+test('校园查询从转专业门槛换问成绩时，先说明谁可以查，不复用政策原文', async (t) => {
+  const f = fixture(t)
+  const page = f.mount(queryPage, await magnifier(f))
+  await page.hooks.onShow()
+  await settle()
+  const ask = text => enter(page, text, '查询')
+  await ask('请问转专业至少需要多少绩点呢')
+  assert.equal(page.bindings.answer.academicKind, undefined)
+  for (const q of ['如果我想查同学的成绩和绩点呢？', '看看舍友的期末分数', '我朋友考了几分']) {
+    await ask(q)
+    assert.equal(page.bindings.showAnswer, true, q)
+    assert.equal(page.bindings.answer.academicKind, 'grades', q)
+    assert.match(page.bindings.answer.text, /仅限本人.*无法查询他人/)
+    assert.equal(page.bindings.answer.sources.length, 0)
+  }
+  await ask('我自己的成绩呢？')
+  assert.equal(page.bindings.answer.academicKind, 'grades')
+  assert.doesNotMatch(page.bindings.answer.text, /无法查询他人/)
+  await ask('我换专业至少要多少绩点呢')
+  assert.equal(page.bindings.answer.academicKind, undefined)
+  assert.doesNotMatch(page.bindings.answer.text, /仅限本人/)
+})
+
 test('校园查询从手册返回能追问改课范围，清空或换成资料名即结束手册话题', async (t) => {
   const f = fixture(t)
   const page = f.mount(queryPage, await magnifier(f))
