@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, groupHint, guideExcerpt, isTaskStep, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
+import { asksOwnGroup, cancelOnce, groupHint, guideExcerpt, isTaskStep, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -449,6 +449,7 @@ const articleSteps = {
   backupSemester: ['timetable-semester', [/备份/, /[哪怎]|按钮|留[一下个]/], '本学期备份', '更新当前备份'],
   weekly: [occurrenceTopic, /(?:每周|每个?星期|以后都).{0,5}(?:换教室|改时间|改课|调课)/, '编辑课程'],
   time: [agendaTopic, /全天.{0,3}怎么[关办改]|几点.{0,6}一整天/, '全天'],
+  cancelOnce: [agendaTopic, cancelOnce, '确认取消'],
   editOnce: [agendaTopic, [/每周|重复|这条|事项|[这那]一?[次回]/, /只.{0,6}(?:[这本下上]周|[这下]个?星期|[这那]一?[次回])/, /[调改挪]到|只想?改|[改换]时间|编辑|提前|推[迟后]|[早晚].{1,3}小时/], '编辑这次'],
   restoreItem: [agendaTopic, [/[点勾标].{0,5}完成|完成.{0,3}点错/, /手滑|误点|不小心|改回|恢复|撤[销回]/], '误点「完成」'],
   exportOnce: [agendaTopic, [/手机日历/, /重复|每周|[几本后]周|这次|其[他余]周/, /[写加]|同步/], '重复事项只加这次', '不会自动同步'],
@@ -543,7 +544,7 @@ export function productFollowUpKind(question: string, context?: ProductContext):
       continue
     if (step === 'revision' && noticeFact.test(q))
       continue
-    if ((step === 'editOnce' || step === 'restoreItem') && /(?:手机|系统)日历|活动帖/.test(q))
+    if ((step === 'editOnce' || step === 'restoreItem' || step === 'cancelOnce') && /(?:手机|系统)日历|活动帖/.test(q))
       continue
     const clues = articleSteps[step][1]
     if (clues instanceof RegExp ? clues.test(q) : clues.every(rule => rule.test(q)))
@@ -662,7 +663,7 @@ export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContex
     answer.text = typeof hint === 'string' ? hint : hint.text
   const route = (onAnotherPage ? previousHint.route : typeof hint === 'object' && hint.route) || topic.route
   answer.product = { ...answer.product, route, isTab: tabPages.has(route), lastFollowUp: onAnotherPage ? context.lastFollowUp : kind }
-  if (topic.id === agendaTopic && ['editOnce', 'restoreItem', 'exportOnce', 'removeActivity', 'remind'].includes(kind))
+  if (topic.id === agendaTopic && ['editOnce', 'restoreItem', 'cancelOnce', 'exportOnce', 'removeActivity', 'remind'].includes(kind))
     answer.product.title = '我的日程 · 查看原事项'
   if (isTaskStep(kind))
     answer.product.title = '校园 · 任务协助'

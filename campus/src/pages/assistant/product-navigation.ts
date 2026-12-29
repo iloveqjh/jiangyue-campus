@@ -24,6 +24,7 @@ const external = /公众号|浏览器|网站|网页|官网|学习通|钉钉|微�
 const requestRecord = /[替帮给]我[查读看]|给我[列发]|调取|列出|读取|查[一下看]*我|同步|导入|教务|学号|成绩|考[试场]|选课结果|上什么课|几节课|什么教室/
 export const stayPrivate = /(?:不想|不要|不愿|别让|不让|避免|担心).{0,5}(?:公开|大家|所有人)/
 export const publicReplyChange = /[改转换切想][为回成到]?公开|(?:想让|[改转换切]成).{0,4}(?:大家|所有人|全校同学).{0,4}(?:可见|看[得见到])/
+export const cancelOnce = [/取消/, /[这那]一?[次回天]|只.{0,6}(?:一次|今天|明天|[这本下]周)/]
 export const noBallot = [/[未没不]有?[答回填交]/, /默认|算|有空|能来|能到/]
 export const sharedInvite = /用同一[份个张条]?邀请|同一[份个张条]?邀请.{0,6}发|邀请(?!我).{0,12}(?:共用|群里|都用|[一几]份|所有人|每个人|都填)/
 export const noticeFact = /哪天|几[号点月]|什么时候|何时|截止[到日时]|报名(?:费|截止|入口|材料)|哪些材料|什么材料|要[带交]|怎么报名/
@@ -509,7 +510,13 @@ export function productNavigation(q: string) {
   }
   if (external.test(q))
     return
-  if (/日程|待办/.test(q) && !/手机日历|任务|作业|[帮替代]我|别人的|他人的/.test(q)) {
+  if ((/日程|待办|事项/.test(q) || /改回.{0,3}[没未]完成/.test(q)) && !/手机日历|任务|作业|活动报名|[帮替代]我|别人的|他人的/.test(q)) {
+    if (/取消/.test(q) && !/活动帖|课程|课表|预约|报名/.test(q)) {
+      if (/全部|整组|全都|所有|一[起并]/.test(q) && /重复|每周/.test(q))
+        return article('personal-agenda', '逐次操作', '不会自动同步')
+      if (cancelOnce.every(rule => rule.test(q)))
+        return article('personal-agenda', '确认取消', '不会自动同步')
+    }
     if (/[点勾标].{0,5}完成|完成.{0,3}点错/.test(q) && /手滑|误点|不小心|改回|恢复|撤[销回]/.test(q)) {
       const topic = article('personal-agenda', '误点「完成」')
       return topic && { ...topic, title: '我的日程 · 恢复事项' }
@@ -519,7 +526,7 @@ export function productNavigation(q: string) {
       return topic && { ...topic, title: '我的日程 · 核对活动', body: `回到活动帖。${topic.body}` }
     }
   }
-  if (/手机日历/.test(q) && /江粤|活动|日程|事项/.test(q) && /改期|取消|另改|日期变/.test(q) && !otherPerson.test(q))
+  if (/手机日历/.test(q) && /江粤|活动|日程|事项/.test(q) && /改期|取消|另改|日期变|改.{0,6}时间|时间.{0,4}改|跟着变|自己变/.test(q) && !otherPerson.test(q))
     return article('personal-agenda', '不会自动同步')
   if (/发布页|发活动|活动草稿|写.{0,4}活动/.test(q) && /活动/.test(q) && /没课|有空|空[档闲]/.test(q)
     && /[挑找选约]|时间|时段/.test(q) && !/报名|预约|已发布|日程|私人课表/.test(q)) {

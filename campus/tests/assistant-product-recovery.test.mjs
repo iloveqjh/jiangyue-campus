@@ -18,6 +18,28 @@ function ask(...texts) {
   })
 }
 
+test('只取消重复事项中的一天，不动别的周，也不声称能代改系统日历', () => {
+  const [first, change] = ask('日程设了每周五开组会，我只取消这周的，其他周不动怎么弄', '上周已经写到手机日历，后来我在江粤改了时间，原来那条跟着变吗？')
+  const [, next] = ask('我的日程怎么建每周重复事项？', '只想把明天这一次取消，下周还要')
+  for (const answer of [first, next]) {
+    assert.equal(answer.product?.route, '/pages/agenda/index')
+    assert.match(answer.text, /当天.*更多.*取消这次.*确认取消.*其他/)
+    assert.doesNotMatch(answer.text, /新建|编辑这次/)
+  }
+  assert.match(change.text, /不会自动同步.*另改或删除/)
+  assert.doesNotMatch(ask('日程里面的活动帖我要取消报名')[0].text, /取消这次/)
+  const [series] = ask('日程每周重复的事项我想全部取消')
+  assert.doesNotMatch(series.text, /确认取消/)
+  assert.match(series.text, /逐次操作/)
+})
+
+test('手滑把待办标成完成，问改回未完成时不新建或改校外系统', () => {
+  const [restore] = ask('不小心把明天带伞这件事点成完成了，能改回未完成么，不想再建')
+  assert.match(restore.text, /原事项.*恢复/)
+  assert.doesNotMatch(restore.text, /新建/)
+  assert.doesNotMatch(ask('学习通不小心点了完成，怎么改回没完成？')[0].text, /原事项/)
+})
+
 test('问清理本机社区数据时给出删除范围和风险，卡片指向核对页面', () => {
   for (const question of ['我想清掉本机社区数据，会删掉个人课表吗？', '怎么清理这台手机上的社区数据？']) {
     const [result] = ask(question)
