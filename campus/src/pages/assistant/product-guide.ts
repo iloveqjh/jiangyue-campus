@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { guideExcerpt, isTaskStep, noBallot, productNavigation, publicReplyChange, stayPrivate, taskGuide, taskStep } from './product-navigation'
+import { asksOwnGroup, groupHint, guideExcerpt, isTaskStep, noBallot, productNavigation, publicReplyChange, stayPrivate, taskGuide, taskStep } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -23,7 +23,7 @@ const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点�
 const mixed = /顺便|另外(?![一两三四五六七八九十\d]+[条项件])|同时(?!段)|还想问|再帮我/
 
 type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
-type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'stuck' | 'unsupported' | keyof typeof articleSteps | NonNullable<ReturnType<typeof taskStep>>
+type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'group' | 'stuck' | 'unsupported' | keyof typeof articleSteps | NonNullable<ReturnType<typeof taskStep>>
 type FollowUpHint = string | { text: string, route?: string }
 export type ProductTopic = typeof guide.topics[number] & { followUp?: Partial<Record<FollowUpStep, FollowUpHint>> }
 
@@ -175,6 +175,11 @@ function localWorkflow(q: string) {
   if (nextLessonLookup(q) === 'local') {
     const next = /下(?:[一1]?[节堂]|次上课)/.test(q) ? '首页「下一节课」或「下次上课」可看日期、时间和教室。' : ''
     return { id: 'timetable', body: `${next}打开课表，选教学周和日期，点课程核对教室。临时调课请核对老师的最新通知。` }
+  }
+  if (/校历/.test(q) && /选|点|日期/.test(q) && asksWhereToSeeSelectedDay(q)) {
+    const calendar = guide.topics.find(topic => topic.id === 'calendar')
+    if (calendar?.followUp?.selectedDate)
+      return { id: calendar.id, body: calendar.followUp.selectedDate }
   }
   // The assistant, a community post and a support request each have their own draft.
   const action = studentAction(q)
@@ -521,6 +526,8 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     return 'personal'
   if (context?.topicId === availabilityTopic && /^我?(?:收到|拿到|有)了?(?:一份)?邀请码?,?(?:怎么填|在哪填|然后|怎么办|下一步|接下来|怎么用|往哪粘贴)?$/.test(q))
     return 'personal'
+  if (context?.topicId === 'timetable' && asksOwnGroup(q))
+    return 'group'
   if (context?.topicId === 'timetable' && asksToAddCourse(q))
     return 'addCourse'
   // Only these next steps document an explicit save. A draft, bookmark or feedback submission has a different action.
@@ -580,6 +587,8 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
       return `打开「我的 → 我的投稿」。${text}`
     return text
   }
+  if (kind === 'group')
+    return groupHint(topic.body)
   if (kind === 'addCourse') {
     const next = topic.followUp?.next
     return next?.match(/[^。！？]*「添加个人课程」.*/u)?.[0]

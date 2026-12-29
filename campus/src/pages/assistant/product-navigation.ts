@@ -26,9 +26,51 @@ export const stayPrivate = /(?:不想|不要|不愿|别让|不让|避免|担心)
 export const publicReplyChange = /[改转换切想][为回成到]?公开|(?:想让|[改转换切]成).{0,4}(?:大家|所有人|全校同学).{0,4}(?:可见|看[得见到])/
 export const noBallot = [/[未没不]有?[答回填交]/, /默认|算|有空|能来|能到/]
 
+const timetable = article('timetable-occurrence')
+
+// A preview compares courses. It cannot assign a student's teaching group.
+export function asksOwnGroup(q: string) {
+  return !/作业|比赛|报名|社团|共同空档|任务|成绩|考试|学号|名单/.test(q)
+    && !otherPerson.test(q.replace(/(?:同学|[室舍]友|朋友)说/g, ''))
+    && /(?:我|自己|本人).{0,7}(?:属于|分到|[算选在归])哪[一1个]?组/.test(q)
+}
+
+export function groupHint(body: string) {
+  const hint = guideExcerpt(body, '班级通知')
+  if (hint && timetable)
+    return { text: `小粤无法判断你属于哪一组。${hint}`, route: timetable.route }
+}
+
+function setupGuide(q: string) {
+  if (!/组|同步|[单双]周/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
+    return
+  const local = (title: string, ...markers: string[]) => {
+    const topic = article('timetable', ...markers)
+    return topic && timetable && { ...topic, title, route: timetable.route }
+  }
+  if (/专业|课程?表/.test(q) && asksOwnGroup(q)) {
+    const topic = local('本机课表 · 核对分组')
+    const hint = topic && groupHint(topic.body)
+    return topic && hint && { ...topic, body: hint.text }
+  }
+  if (otherPerson.test(q))
+    return
+  if (/待同步|没有?同步|尚未同步/.test(q) && /手填|自己填|[旧老]表|本机课表|旧课表/.test(q) && navigation.test(q))
+    return local('查看本机旧课表', '手填课', '待同步时')
+  if (requestRecord.test(q) || /作业|报名|选课|小组|比赛|共同空档|查询|查我/.test(q))
+    return
+  if (/专业|课程?表/.test(q) && /组/.test(q) && /对比|对照|比较|区别|预览|分不清|差异/.test(q))
+    return local('本机课表 · 分组预览', '我的课表', '点组名', '班级通知')
+  if (/[单双]周/.test(q) && /课/.test(q) && /添加|新增|[手自].{0,5}[加填录]|[加填录]一?门/.test(q) && navigation.test(q))
+    return local('本机课表 · 添加个人课程', '先创建空课表', '添加个人课程')
+}
+
 // “看自己的本机课表” can describe a destination. Don't generalize this
 // exception to arbitrary record lookups, even when a user names the calendar.
 export function localTimetablePage(q: string) {
+  const setup = setupGuide(q)
+  if (setup)
+    return setup
   const localPage = /(?:^|看着?|[进到在从开]|(?:我|自己|本人|个人|[这那当]一?[日天])的?)本[机地]课程?表/
   if (!localPage.test(q) || otherPerson.test(q) || requestRecord.test(q)
     || external.test(q) || /顺便|还想|另外|同时|再帮|电话|邮箱|住址/.test(q) || keepsAccountOrInboxLocal(q)) {
@@ -46,7 +88,6 @@ export function localTimetablePage(q: string) {
 }
 
 const study = article('learning-resources', '课程详情', '共享公开帖')
-const timetable = article('timetable-occurrence')
 export const discussionGuide = study && timetable && {
   ...study,
   title: '本机课表 · 课程讨论',
@@ -55,6 +96,9 @@ export const discussionGuide = study && timetable && {
 }
 
 function scheduleGuide(q: string) {
+  const setup = setupGuide(q)
+  if (setup)
+    return setup
   if (/课表/.test(q) && /[停调改]过|[调停].{0,4}一[次回]|点成停课|停课了/.test(q) && /还原|恢复|撤销|改回|弄回/.test(q))
     return article('timetable-occurrence', '回原周', '只影响本机')
   if (/本[机地]课表/.test(q) && /每周|每个?星期/.test(q) && /[换改].{0,6}(?:教室|节次|时间)/.test(q) && navigation.test(q))

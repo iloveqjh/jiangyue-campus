@@ -219,3 +219,49 @@ test('相近的事实、外部平台、他人记录和跨主题问题不能自�
   for (const q of ['打印店能不能把这个图案去掉？那条横线', '周三那个帮我把论文摘要同一节往后调一行好吗？'])
     assert.doesNotMatch(answer(q, now).text, /哪个页面|哪门课/, q)
 })
+
+test('校历已选好一天时指向下方来源，学业信息和当天课表仍分别核对', () => {
+  for (const q of ['校历里日期选好了，这天有啥安排、在哪看来源？', '在校历点了另一个月的日子，去哪找当天的活动？']) {
+    const detail = checkGuide(q, 'calendar', /下看.*所选日期.*安排和来源.*今天.*暂无已收录.*通知/)
+    assert.equal(detail.product.route, '/pages/calendar/index')
+    assert.doesNotMatch(detail.text, /我的日程|添加事项/)
+  }
+  assert.match(answer('校历点了日期，想看当天的课怎么找', now).text, /当天课表/)
+  assert.equal(answer('校历点了日期，哪里看室友的考试安排', now).academicKind, 'exams')
+})
+
+test('课表分组可以先看差异，不能替学生判断，待同步时直达本机手填课', async () => {
+  const first = '选本机课表时专业分成两个组，能先对照课程再选吗？'
+  const preview = checkGuide(first, 'timetable', /点组名.*预览.*返回对照.*不保存.*班级通知.*使用/)
+  const context = { question: first, sourceIds: [], productContext: preview.product }
+  const noCloud = () => assert.fail('分组归属与本机课表操作应留在本机')
+  for (const question of ['我该选哪组', '室友说差别不大，你知道我属于哪个组吗']) {
+    const reply = answer(question, now, context)
+    assert.equal(isCampusQuestion(question, context), true)
+    assert.match(reply.text, /无法判断你属于哪一组。按班级通知/)
+    assert.equal(reply.product?.topicId, 'timetable')
+    assert.equal(await askCampusAgent(noCloud, question, context), undefined)
+    const stale = { ...context, productContext: { ...preview.product, revision: preview.product.revision - 1 } }
+    assert.match(answer(question, now, stale).text, /手册已更新/)
+  }
+  for (const question of ['本人排课显示待同步，想看自己填的旧表点哪里？', '我的课表还没同步，手填的课哪里找']) {
+    const reply = checkGuide(question, 'timetable', /手填课.*本机.*待同步.*查看本机旧课表/)
+    assert.equal(reply.openAcademic, undefined)
+    assert.equal(reply.product.route, '/pages/timetable/index?source=legacy')
+    assert.equal(await askCampusAgent(noCloud, question, context), undefined)
+  }
+  for (const question of ['小组作业分两组，我属于哪个组', '报名比赛我属于哪组', '帮我看看同学的课表分组', '室友的课表待同步，怎么查她的旧表', '我想导出待同步前手填的课表']) {
+    const reply = answer(question, now, context)
+    assert.equal(reply.product, undefined, question)
+  }
+})
+
+test('手填单双周课程回本机编辑，保留个人教务查询和学期切换的原入口', () => {
+  for (const question of ['我自己的课表如何加一门只上单周的课', '本机课表里怎么手动录一门双周课']) {
+    const reply = checkGuide(question, 'timetable', /添加个人课程.*星期.*节次.*教学周.*单周.*双周.*保存课程/)
+    assert.equal(reply.product.route, '/pages/timetable/index?source=legacy')
+    assert.equal(reply.openAcademic, undefined)
+  }
+  assert.equal(answer('查我这学期课表里双周的课', now).academicKind, 'timetable')
+  assert.equal(answer('我的旧课表怎么切回原学期', now).product?.topicId, 'timetable-semester')
+})
