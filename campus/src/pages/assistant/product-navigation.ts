@@ -473,6 +473,11 @@ function communityGuide(q: string) {
     && !/微信|群聊|私信|代发|帮我发/.test(q)) {
     return article('private-reply', '打开原帖', '待选同学', '本机试用')
   }
+  if (/私密(?:对话|回复|聊)/.test(q) && /楼主|帖主|发帖[人者的]/.test(q) && /看|读到|可见|旁听/.test(q)
+    && !/微信|群聊|转发|举报人|举报者|[帮替代]我/.test(q) && !external.test(q) && !publicReplyChange.test(q)) {
+    const topic = article('my-messages', '私密回复限双方')
+    return topic && { ...topic, body: topic.body.replace('限双方查看，', '限双方查看。发帖人不在对话中就看不到内容。') }
+  }
   if (/私密(?:对话|回复|草稿)/.test(q) && !/微信|群聊|转发|举报人|举报者/.test(q)) {
     if (stayPrivate.test(q))
       return article('private-reply', '打开原帖', '待选同学', '本机试用')

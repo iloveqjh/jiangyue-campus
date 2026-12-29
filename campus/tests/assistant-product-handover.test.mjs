@@ -10,6 +10,24 @@ const { askCampusAgent } = await import('../src/pages/assistant/agent.ts')
 const ask = createCampusTurnAnswerer([])
 const now = new Date('2026-12-23T08:00:00+08:00')
 
+test('原帖作者未参与私密回复时只解释可见范围，保留举报核查边界', async () => {
+  for (const q of [
+    '我在社团帖子里给回帖人发私密回复，发帖人看得见么？',
+    '别人的帖子里有两位同学在私密对话，楼主能看到内容吗',
+    '墙上两个人私密聊天，发帖的能看到吗？',
+    '在校园墙私密聊了几句，帖主也能旁听吗？',
+  ]) {
+    const reply = ask(q, now)
+    assert.match(reply.text, /双方查看.*发帖人不在对话中就看不到.*举报时授权管理员可核查/, q)
+    assert.equal(reply.product?.route, '/pages/messages')
+    assert.ok(isCampusQuestion(q))
+    assert.deepEqual(reply.sources, [])
+    await askCampusAgent(() => assert.fail('只需解释范围'), q)
+  }
+  for (const q of ['微信群里两个人私密聊，楼主能看到吗', '我在微信评论区私密回复，发帖人能读到吗', '帮我查楼主收到的私密回复', '能让楼主看到我收藏的帖子吗'])
+    assert.doesNotMatch(ask(q, now).text, /发帖人.*看不到|楼主.*看不到/, q)
+})
+
 test('任务的定向交接要先邀请并由申请人确认，双方自行决定是否分享', async () => {
   for (const q of [
     '我的任务已经有人报名，我没邀请之前能定向分享交接电话吗？',
