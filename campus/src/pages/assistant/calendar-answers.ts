@@ -324,9 +324,10 @@ export function answerCalendarQuestion(input: string, now: Date, previousId?: st
   const year = date?.[1] ?? /(?:^|\D)(\d{4})(?![\d级])/.exec(calendarPart)?.[1]
   const askedYear = year ?? shifted?.toISOString().slice(0, 4) ?? (!month && day ? inherited?.slice(0, 4) : undefined)
   const cohort = /(\d{2,4})级/.exec(q)?.[1]
+  const termText = cohort && examPeriod.test(q) ? q.replace('大一上学期', '第一学期') : q
   const termQuestion = examPeriod.test(q) && exams?.endDate && schoolNow <= Date.parse(exams.endDate) + dayMs
-    ? q.replace(/下个?学期(?:开学)?之?前/, '')
-    : q
+    ? termText.replace(/下个?学期(?:开学)?之?前/, '')
+    : termText
   const unknown = () => answer('当前收录的校历还不能确认你问的学期安排，请按对应学期的学校通知核对。')
   const service = vacationQuestion(q, previous)
   if (service === 'return')
@@ -427,7 +428,10 @@ export function answerCalendarQuestion(input: string, now: Date, previousId?: st
   }
   if (!event)
     return asksEventDate(q) ? answer('这份校历未列出该项安排的日期，请核对学校最新通知。') : undefined
-  if ((askedYear && !event.startDate.startsWith(askedYear)) || (cohort && !event.title.includes(`${cohort}级`)))
+  // The cohort was checked against registration. The exam period has no cohort in its title.
+  const firstTermExams = event === exams && event.source === registration?.source
+    && /第[一1]个?学期/.test(termQuestion) && !/大[二三四五2-5]|[二三四五2-5]年级|\d级.*\d级/.test(q)
+  if ((askedYear && !event.startDate.startsWith(askedYear)) || (cohort && !firstTermExams && !event.title.includes(`${cohort}级`)))
     return unknown()
   if (/几点/.test(q) && (event === term || event.title.includes('开学典礼')))
     extra = '校历未列出具体时刻，请核对学校通知或本人课表。'

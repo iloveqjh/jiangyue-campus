@@ -591,6 +591,17 @@ test('跨月调休仅在提到紧邻假期的返校日时核对补课，保留�
     assert.deepEqual(ask(other, clock, prior).sources, [], other)
 })
 
+test('新生按入学学期问集中考试时核对同一份校历，不把年级当作考试年份或个人考期', () => {
+  for (const q of ['2026级入学第一学期，集中考试是第几周到第几周？', '26级第一学期的考试周从几号开始', '26级大一上学期考试周是几号', '2026级入学第一个学期的期末考试是哪几周', '26级入学第1学期高数期末考试是第几周']) {
+    const result = ask(q, clock)
+    assert.match(result.text, /18.*19.*2027年1月11日.*1月24日.*未列出.*单科.*个人/, q)
+    assert.equal(result.sources[0]?.sourceId, 'final-exams-2026-fall')
+    assert.equal(isCampusQuestion(q), true, q)
+  }
+  for (const q of ['2025级入学第一学期期末考试几号', '2027级第1学期考试周是几月', '26级入学第二学期集中考试哪几周', '25级大一上学期集中考试是第几周', '大一上学期考试周是哪几号', '26级第一学期2026年1月份集中考试是哪天', '26级第一学期我的考场在哪', '2026级和2027级入学第一学期考试周分别是几号', '26级大二第一学期的集中考试是第几周'])
+    assert.ok(!ask(q, clock).sources.some(row => row.type === 'calendar-event'), q)
+})
+
 test('改换课程不追问补课日期，换到哪天上课仍能反查', () => {
   const first = '高数有考前突击视频吗'
   const prior = followUpContext(first, ask(first, clock))
