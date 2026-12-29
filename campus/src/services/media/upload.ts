@@ -117,6 +117,11 @@ export function waitForMediaRetry(ms: number, signal: MediaAbortSignal) {
 }
 
 export function createMediaUploadQueue(port: MediaUploadPort, policy: MediaUploadPolicy, requestId: () => string, pause = waitForMediaRetry) {
+  // #ifdef MP-WEIXIN
+  // Local photos are stored directly. Only the cloud media adapter queues uploads.
+  if (import.meta.env?.VITE_COMMUNITY_BACKEND === 'local')
+    throw Object.assign(new Error('MEDIA_DISABLED'), { code: 'MEDIA_DISABLED' })
+  // #endif
   const entries = new Map<string, Entry>()
   const listeners = new Set<() => void>()
   const waiting = new Map<Entry, { resolve: () => void, reject: (error: unknown) => void }>()

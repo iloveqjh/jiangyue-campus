@@ -83,6 +83,12 @@ export async function withMediaReadTimeout<T>(request: () => Promise<T>, signal?
 }
 
 export function createCloudMediaPorts(transport: Transport, files: LocalMediaFiles, capabilityEnvelope?: unknown): { upload: MediaUploadPort, read: MediaReadPort } {
+  // #ifdef MP-WEIXIN
+  // The repository is selected at build time. Local builds still use the
+  // timeout helper above, but never upload or read through the cloud adapter.
+  if (import.meta.env?.VITE_COMMUNITY_BACKEND === 'local')
+    return fail('MEDIA_DISABLED')
+  // #endif
   interface Entry { path: string, bytes: number, mime: string, hash: string, firstChunkHash: string, receipt?: string, request?: MediaAccessRequest, references: number }
   interface NavigationProof { response: Promise<Record<string, any>>, abort: () => void, expiresAt: number }
   interface Hint { key: string, input: MediaAccessRequest, signal: MediaAbortSignal, cancel: () => void, invalidated?: boolean }
