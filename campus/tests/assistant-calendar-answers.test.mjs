@@ -497,3 +497,55 @@ test('改口只给日号时沿用所问的一侧，连续纠正原课日期也�
   const september = '9月25日的课提前到哪天上'
   assert.match(ask('我问29号那次', clock, followUpContext(september, ask(september, clock))).text, /10月24日.*09-29/)
 })
+
+test('核对报到和典礼的日期分别给出两条校历，不套用到别的年级或学年', () => {
+  for (const q of ['26级报到是九月十三那天吗，还是开学典礼？', '开学典礼和2026级报到分别几号？']) {
+    const result = ask(q, clock)
+    assert.match(result.text, /新生报到.*9月11日.*9月12日.*典礼.*9月13日/)
+    assert.deepEqual(result.sources.map(row => row.sourceId), ['freshman-registration-2026', 'opening-ceremony-2026'])
+  }
+  for (const q of ['27级报到和开学典礼同一天吗', '2024年报到和开学典礼分别几号', '新生报到和典礼要带哪些材料'])
+    assert.deepEqual(ask(q, clock).sources, [], q)
+  assert.match(ask('26级报到和开学典礼分别几点', clock).text, /未列.*时刻/)
+})
+
+test('期末按周提问只给集中考试区间，校历不能决定个人或单科考期', () => {
+  for (const q of ['期末我到底是第十八周考还是第十九周考？现在只看得到校历那一条。', '期末高数第几周考啊']) {
+    const result = ask(q, clock)
+    assert.match(result.text, /18.*19.*1月11日.*1月24日.*未列出.*单科.*个人.*通知/)
+    assert.equal(result.sources[0]?.sourceId, 'final-exams-2026-fall')
+    assert.equal(isCampusQuestion(q), true, q)
+  }
+  for (const q of ['下学期期末我第几周考', '我室友期末第几周考', '期末第几周考英语四级', '期末第几周考勤结束', '期末考勤是哪几周'])
+    assert.deepEqual(ask(q, clock).sources, [], q)
+})
+
+test('正式开课和完整教学周数可换序问，不能把个人首课或经过周数当学期总长', () => {
+  const q = '校历这学期从哪天正式上第一节课算起的呀，我只记得九月'
+  const start = ask(q, clock)
+  assert.match(start.text, /正式上课.*9月14日/)
+  const next = ask('到现在一共排了多少周？我指整个学期', clock, followUpContext(q, start))
+  assert.match(next.text, /教学运行共\s*19\s*周/)
+  assert.equal(next.sources[0]?.sourceId, 'term-start-2026-fall')
+  assert.match(ask('这学期正式开课是哪天', clock).text, /9月14日/)
+  const holiday = '国庆几号结束'
+  const total = ask('一共排了几个教学周？我问的是整个学期', clock, followUpContext(holiday, ask(holiday, clock)))
+  assert.equal(total.sources[0]?.sourceId, 'term-start-2026-fall')
+  for (const other of ['我这学期第一节课在哪天', '这学期已经上了几周课', '我这门课上几个教学周', '这学期到现在过了多少周', '本学期到现在多少周'])
+    assert.deepEqual(ask(other, clock).sources, [], other)
+})
+
+test('跨月调休仅在提到紧邻假期的返校日时核对补课，保留明确月日和原课方向', () => {
+  const q = '国庆假期几号结束'
+  const prior = followUpContext(q, ask(q, clock))
+  for (const follow of ['八号要补哪个星期的？', '那8号要补课吗', '10月8日按哪天的课？']) {
+    const result = ask(follow, clock, prior)
+    assert.match(result.text, /10月8日.*恢复正常教学.*未列.*补课/, follow)
+    assert.deepEqual(result.sources.map(row => row.sourceId), ['return-to-class-2026'])
+  }
+  assert.match(ask('10月10日要补哪个星期的', clock).text, /10月10日.*10-02.*星期五/)
+  assert.match(ask('八号要补哪个星期的？', clock).text, /几月|月日/)
+  assert.match(ask('那九号按哪天的课', clock, prior).text, /几月|月份/)
+  for (const other of ['9月8号补哪天的课', '2027年10月8日补课吗', '10月8号的课挪到哪天补', '10月8号周六补哪天课', '8号图书馆开门吗'])
+    assert.deepEqual(ask(other, clock, prior).sources, [], other)
+})

@@ -16,9 +16,9 @@ const term = events.find(event => event.type === 'term')
 const dayMs = 86400000
 const digits = '零一二三四五六七八九'
 const holidays = /中秋|国庆|十一(?:假|长假|放假)/
-const termStart = /正式上课|秋季.{0,14}上课/
-const examPeriod = /集中考试|考试周|期末考试/
-const schoolTerm = /开学典礼|报到|集中考试|考试周|期末考试|寒假|元旦/
+const termStart = /正式(?:开课|上(?:第[一1][节堂])?课)|秋季.{0,14}上课/
+const examPeriod = /集中考试|考试周|期末(?:考试|.{0,14}周考(?![勤研证核])|考(?:定?在)?第?[几哪]周)/
+const schoolTerm = /开学典礼|报到|寒假|元旦/
 const schedule = /补课|调课|调休|上不上|停课|上课|补周|挪到|调到/
 const followUp = /^(?:那[么天]?|所以|说错了|回来|放完假)?[,，]?(?:我是?问)?(?:\d{1,2}[号日]|几号|哪天|什么时候|何时|多久|到(?:几号|哪一?天|什么时候)|恢复(?:正常)?(?:上课|教学)|放到|一共|放几天|第一个周|头个周|最后一个周|不用|[几哪]月[几哪]号)/
 const makeupCorrection = /^(?:我?(?:刚才?)?(?:[看说记搞]错|记岔)了?[,，]?)?[那我]?[想要是]?(?:[问查找看]|改成|换成)?(?:\d{1,2}月)?\d{1,2}[号日](?:那[次天个])?[呢呀啊吗?。!]*$/
@@ -57,7 +57,7 @@ function asksMakeupDate(q: string) {
 export function asksMakeupSource(q: string, timetableOnly = false) {
   if (!timetableOnly && /借(?:用|了|的是)?(?:周|星期|礼拜)[一二三四五六日天几].{0,10}课/.test(q))
     return true
-  const phrase = /(?:[按照补](?:的是|的|是)?(?:原来)?|上原[来定])(?:哪一?天|几号|(?:周|星期|礼拜)几)(?:的|那一?[份张])?(课程?表|课|上课|[呢呀啊吗?。!]*$)/.exec(q)
+  const phrase = /(?:[按照补](?:的是|的|是)?(?:原来)?|上原[来定])(?:哪一?天|几号|哪一?个(?:周|星期|礼拜)|(?:周|星期|礼拜)几)(?:的|那一?[份张])?(课程?表|课|上课|[呢呀啊吗?。!]*$)/.exec(q)
   return !!phrase && (!timetableOnly || (!!phrase[1]?.endsWith('表') && !/课程?表/.test(q.replace(phrase[0], ''))))
 }
 
@@ -111,8 +111,9 @@ function asksEventDate(q: string) {
 }
 
 function asksTermLength(q: string) {
-  return /(?:学期|[春秋]季|校历|教学日历).{0,14}(?:几|多少)个?(?:教学)?周|教学周数[是有为]?多少/.test(q)
-    && !/新建|创建|自定义|本机|设置|填|修改|上限|最多|管理|第几|剩|还有|已经|实习|课程/.test(q)
+  return /(?:学期|[春秋]季|校历|教学日历).{0,14}(?:几|多少)个?(?:教学)?周|(?:几|多少)个?(?:教学)?周.{0,12}(?:整个|完整|全)学期|教学周数[是有为]?多少/.test(q)
+    && !/新建|创建|自定义|本机|设置|填|修改|上限|最多|管理|第几|剩|还有|已经|过了|已过|上了|实习|课程|门课/.test(q)
+    && (!/到(?:今天|现在)|截至|目前/.test(q) || /(?:整个|完整|全)学期/.test(q))
 }
 
 function calendarIntent(q: string, previous?: AcademicCalendarEvent) {
@@ -122,7 +123,7 @@ function calendarIntent(q: string, previous?: AcademicCalendarEvent) {
     return false
   if (vacationQuestion(q, previous))
     return true
-  if (/宿舍|考场|座位/.test(q))
+  if (/宿舍|考场|座位|[四六]级|cet-?[46]|加到日程/i.test(q))
     return false
   if (previousMakeup(previous) && (makeupCorrection.test(q) || weekShift(q) || asksPersonalLesson(q) || /补一?天/.test(q)))
     return true
@@ -133,9 +134,9 @@ function calendarIntent(q: string, previous?: AcademicCalendarEvent) {
   if (/考试/.test(q) && /[上下]午|第.{1,3}场|场次/.test(q))
     return true
   const asksSchedule = schedule.test(q) || asksMakeupDate(q) || asksMakeupSource(q)
-  if (asksEventDate(q) || asksTermLength(q) || (examPeriod.test(q) && /停(?:正常|普通)课|(?:正常|普通)课程?.{0,4}停/.test(q)))
+  if (asksEventDate(q) || asksTermLength(q) || (examPeriod.test(q) && /周考|停(?:正常|普通)课|(?:正常|普通)课程?.{0,4}停/.test(q)))
     return true
-  return asksSchedule || ((termStart.test(q) || schoolTerm.test(q) || holidays.test(q) || (!!previous && followUp.test(q)))
+  return asksSchedule || ((termStart.test(q) || schoolTerm.test(q) || examPeriod.test(q) || holidays.test(q) || (!!previous && followUp.test(q)))
     && /日期|[几哪](?:[天号日月周两]|一[天日]|个周)|时间|什么时候|何时|多久|多长|啥时|开始|结束|放假|返校|开学|学期|[前昨今明后]天|不用上|还上|现在|还算|算不算|多少[周天]|安排|通知|\d{1,2}[号日]/.test(q))
 }
 
@@ -253,12 +254,17 @@ function makeupDay(suffix: string, year: string | undefined, byOriginalDay: bool
   // Only a makeup entry establishes either direction. A holiday on the
   // original day, for example, does not say which lessons to attend.
   const key = byOriginalDay ? 'sourceDate' : 'actualDate'
-  const plan = MAKEUP_SCHEDULES.find(row => row[key].endsWith(suffix) && (!year || row[key].startsWith(year)))
-  if (weekday && plan && '日一二三四五六'[new Date(plan[key]).getUTCDay()] !== weekday)
+  const matches = (date: string) => date.endsWith(suffix) && (!year || date.startsWith(year))
+  const plan = MAKEUP_SCHEDULES.find(row => matches(row[key]))
+  const back = !byOriginalDay && returnDay && matches(returnDay.startDate) ? returnDay : undefined
+  const date = plan?.[key] ?? back?.startDate
+  if (weekday && date && '日一二三四五六'[new Date(date).getUTCDay()] !== weekday)
     return answer('日期和星期对不上，请先核对要查的日期。')
   const event = makeupOn(plan?.actualDate)
   if (event)
     return answer(facts(event) + (forPeer ? '校历不能确认他人的个人课程。' : ''), event)
+  if (back)
+    return answer(`${dateLabel(back.startDate)}${back.title}，未列为调休补课日。`, back)
   const day = year ? dateLabel(year + suffix) : suffix.slice(1).replace(/^0?(\d+)-0?(\d+)$/, '$1月$2日')
   return answer(`${day}未列在当前调休补课表中，不能确认当天是否另有临时安排，请核对学校最新通知。`)
 }
@@ -275,7 +281,7 @@ export function answerCalendarQuestion(input: string, now: Date, previousId?: st
   const byActualDay = asksMakeupSource(q)
   const sameMakeup = byActualDay && /^(?:那[么天次]?|所以)?[,，]?(?:是|要)?[按照补]/.test(q) && previousMakeup(previous)
   const corrected = previousMakeup(previous) && makeupCorrection.test(q)
-  const prior = followUp.test(q) || sameMakeup || corrected ? previous : undefined
+  const prior = (followUp.test(q) && !asksTermLength(q)) || sameMakeup || corrected ? previous : undefined
   const date = /(?:^|\D)(?:(\d{4})[年/.-])?(\d{1,2})[月/.-](\d{1,2})(?:[号日]|(?!\d))/.exec(q)
   const months = q.match(/\d+(?=月)/g)
   const dayNumbers = q.match(/\d+(?=[号日])/g)
@@ -296,10 +302,15 @@ export function answerCalendarQuestion(input: string, now: Date, previousId?: st
   const weekday = /(?:周|星期|礼拜)([一二三四五六日天])/.exec(q.split(/[按照借补]/)[0]!)?.[1]?.replace('天', '日')
   const month = date?.[2] ?? months?.[0]
   const day = date?.[3] ?? dayNumbers?.[0]
-  if (!month && day && prior?.endDate && prior.startDate.slice(0, 7) !== prior.endDate.slice(0, 7))
-    return answer('这段安排跨月，请告诉我是几月几号。')
   const original = corrected && !month ? correctedOriginal(prior, previousQuestion) : undefined
-  const inherited = original ?? prior?.startDate
+  let inherited = original ?? prior?.startDate
+  if (!month && day && prior?.endDate && prior.startDate.slice(0, 7) !== prior.endDate.slice(0, 7)) {
+    if (prior !== holiday || !returnDay || daysBetween(prior.endDate, returnDay.startDate) !== 1
+      || !returnDay.startDate.endsWith(day.padStart(2, '0')) || !(byActualDay || /补课/.test(q)) || byOriginalDay) {
+      return answer('这段安排跨月，请告诉我是几月几号。')
+    }
+    inherited = returnDay.startDate
+  }
   const selectedMonth = month ?? (day && inherited?.slice(5, 7))
   const suffix = shifted?.toISOString().slice(4, 10) ?? (selectedMonth && day && `-${selectedMonth.padStart(2, '0')}-${day.padStart(2, '0')}`)
   // An autumn term starts in one year, while its exams and winter break may be in the next.
@@ -366,7 +377,7 @@ export function answerCalendarQuestion(input: string, now: Date, previousId?: st
         return unknown()
       return answerOn(exams.endDate, `集中考试于${dateLabel(exams.endDate)}结束，${dateLabel(event.startDate)}开始寒假，中间${gap ? `相隔${gap} 个整天` : '没有空出的整天'}。个人考完的时间要看本人考试安排。`, exams, event)
     }
-    if (/开学|新学期|上课|返校|注册/.test(q))
+    if (/开学|新学期|上课|返校|注册/.test(q) || termStart.test(q))
       extra = '暂不能确认下学期的返校、注册或上课日期，请看学校最新通知。'
     else if (event?.endDate && /几天|多少天|一共|多长|多久|首尾|头尾/.test(q))
       extra = `含首尾共 ${daysBetween(event.startDate, event.endDate) + 1} 天。`
@@ -382,18 +393,26 @@ export function answerCalendarQuestion(input: string, now: Date, previousId?: st
   }
   else if (/开学典礼/.test(q)) {
     event = events.find(item => item.title.includes('开学典礼'))
+    if (event && registration && /报到/.test(q)) {
+      if (/老生/.test(q) || (askedYear && !registration.startDate.startsWith(askedYear)))
+        return unknown()
+      const time = /几点/.test(q) ? '校历未列出具体时刻，请核对学校通知。' : ''
+      return answerOn(suffix ? registration.startDate.slice(0, 4) + suffix : undefined, facts(registration) + facts(event) + time, registration, event)
+    }
   }
   else if (/报到/.test(q) && /新生|级|开学/.test(q)) {
     event = registration
   }
   else if (holidays.test(q) || (prior && prior === holiday)) {
-    event = !suffix && /回来|返校|回校|恢复/.test(q) ? returnDay : holiday
+    event = !suffix && /回来|返校|回校|恢复|正式开课/.test(q) ? returnDay : holiday
   }
   else if (suffix) {
     event = events.find(row => row.startDate.slice(4) <= suffix && (row.endDate ?? row.startDate).slice(4) >= suffix)
   }
   else if (termStart.test(q) || asksTermLength(q)) {
     event = term
+    if (/第[一1][节堂]课/.test(q))
+      extra = '个人首节课请核对本人课表。'
   }
   else {
     event = prior
