@@ -9,9 +9,9 @@ import { tiles, windows } from './slots'
 type RankedSlot = ReturnType<typeof pollResults>['ranked'][number] & { past: boolean }
 type CompleteRange = Slot & { past: boolean, choices: RankedSlot[] }
 
-const props = defineProps<{ range: Range, scope: string, picked?: Slot, prefill: (slots: Slot[]) => Promise<{ marks: string, hasExamData: boolean }> }>()
+const props = defineProps<{ range: Range, scope: string, memberEntry?: boolean, picked?: Slot, prefill: (slots: Slot[]) => Promise<{ marks: string, hasExamData: boolean }> }>()
 const emit = defineEmits<{ choose: [slot: Slot], invalidateChoice: [] }>()
-const mode = ref<'owner' | 'member'>('owner')
+const mode = ref<'owner' | 'member'>(props.memberEntry ? 'member' : 'owner')
 const count = ref('3')
 const poll = ref<Poll>()
 const savedIds = ref<string[]>([])

@@ -524,6 +524,11 @@ function communityGuide(q: string) {
   }
 }
 
+export function memberGuide() {
+  const topic = article('common-availability', '成员填报')
+  return topic && { ...topic, route: `${topic.route}?mode=poll&role=member`, title: '共同空档 · 成员填报', body: `点「查共同空档 → 邀同学填报」。${topic.body}` }
+}
+
 export function productNavigation(q: string) {
   if (/[替帮代]我[查读交发]|批量|导出|学号|考试|成绩|教务|学校规定|代办|还想查/.test(q))
     return
@@ -590,6 +595,13 @@ export function productNavigation(q: string) {
     && !/课表|私人|代填|[帮替]我|同学的|[他她]的|[室舍]友的|开放|开门|预约|报名|投票|邀请|任务/.test(q)) {
     return article('common-availability', '查共同空档', '仅按排课估算', '邀同学填报')
   }
+  if (/共同空档|邀同学填报|空档投票/.test(q) && /邀请|给了?我.{0,3}码/.test(q)
+    && /收到|拿到|别人建|发[了给来]|被邀|成员/.test(q) && /选时|填|打开|粘贴|怎么用/.test(q)
+    && !/发起人|我发|答复码|撤回|过期|代填|帮我|报名|招新|注册|选课|群里|共用/.test(q)) {
+    return memberGuide()
+  }
+  if (/教室/.test(q) && /资料不足/.test(q) && !/活动草稿|邀|填报|投票/.test(q))
+    return article('common-availability', '资料不足', '借用须另行核实')
   const receipt = /答复码/.test(q) || (/共同空档|邀同学填报/.test(q) && /[发交]回.{0,6}码/.test(q))
   if (receipt && /[收拿]到|[发交收]回|发起人|收取/.test(q) && /[填贴粘]|收取|汇总/.test(q) && !/邀请码|生成|代[交收]|帮我/.test(q)) {
     const topic = article('common-availability', '当前投票')

@@ -69,7 +69,7 @@ test('活动发布者要一人一份邀请，收了两份也要核对还有没�
 test('从发起人改口为填表的成员，未答和过期都不能当可到', async () => {
   await dialogue([
     ['查共同空档，把邀请码发群里共用就行吗？', 'common-availability', /发起和收票.*下一份邀请/],
-    ['等等，别人建的，我是被叫来填的，拿到他的码怎么选时间？', 'common-availability', /成员填报.*粘贴邀请码.*打开我的邀请.*选好时段.*生成答复码.*交回发起人/],
+    ['等等，别人建的，我是被叫来填的，拿到他的码怎么选时间？', 'common-availability', /成员填报.*粘贴邀请码.*打开我的邀请.*选好时段.*生成答复码.*交回发起人/, '/pages/availability/index?mode=poll&role=member'],
     ['它说过期了还能填吗？', 'common-availability', /过期.*要新邀请/],
     ['那我先不回，系统会默认我都有空吗？', 'common-availability', /未答不能算能到/],
     ['那算了，我的收藏在哪看？', 'my-favorites', /我的收藏/],

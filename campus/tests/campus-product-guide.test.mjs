@@ -131,10 +131,10 @@ test('页面问法给出实际操作，区分资料纠错与仅在本机保存�
 
 test('按当前手册答复省略主语的追问，换话题或要求他人数据时不沿用原步骤', async () => {
   const when = new Date()
-  for (const [first, follow, expected] of [
+  for (const [first, follow, expected, route] of [
     ['怎么新建学期？', '那原来的课程还在吗？', /其他学期.*「设为当前」/],
     ['单次调课怎么操作？', '我改错了，怎么撤销？', /「撤销本次调整」.*「确认撤销」/],
-    ['查共同空档', '收到邀请码，怎么用？', /成员填报.*「打开我的邀请」/],
+    ['查共同空档', '收到邀请码，怎么用？', /成员填报.*「打开我的邀请」/, '/pages/availability/index?mode=poll&role=member'],
     ['我想新建事项', '那填完要怎么保存？', /「保存事项」/],
     ['每日签到在哪？', '我找不到入口', /更多入口 → 签到与称号/],
     ['助手动作怎么预览？', '接下来呢？', /「使用动效」/],
@@ -143,7 +143,7 @@ test('按当前手册答复省略主语的追问，换话题或要求他人数�
     const context = { question: first, sourceIds: [], productContext }
     const result = answer(follow, when, context)
     assert.equal(result.product?.topicId, productContext.topicId, follow)
-    assert.equal(result.product.route, productContext.route, follow)
+    assert.equal(result.product.route, route ?? productContext.route, follow)
     assert.match(result.text, expected, follow)
     assert.equal(await askCampusAgent(() => assert.fail('手册的步骤追问应留在本机'), follow, context), undefined)
     assert.match(answer(follow, when, { ...context, productContext: { ...productContext, revision: guide.revision - 1 } }).text, /手册已更新/)

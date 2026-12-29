@@ -155,6 +155,21 @@ test('查看旧回执或撤下墙上评价，不让学生重新提交', () => {
   assert.doesNotMatch(peer.text, /我的资料纠错|私密提交/)
 })
 
+test('先问收到的邀请码时，直接进入成员填报，教室资料不足不推荐建投票', () => {
+  for (const q of ['室友发了个共同空档的邀请码，我在哪儿填自己的时间？', '我收到了共同空档的邀请，怎么选时段？']) {
+    const a = answer(q, now)
+    assert.equal(a.product?.route, '/pages/availability/index?mode=poll&role=member', q)
+    assert.match(a.text, /查共同空档.*邀同学填报.*成员填报.*粘贴邀请码.*打开我的邀请.*生成答复码.*交回发起人/)
+    assert.doesNotMatch(a.text, /发起和收票|下一份邀请|按课表找/)
+  }
+  const room = answer('查教室那栏写资料不足，我是不是就能带小组过去用了', now)
+  assert.match(room.text, /资料不足.*不能判空闲.*借用须另行核实/)
+  assert.doesNotMatch(room.text, /填报|投票|邀请码/)
+  for (const q of ['我是发起人，拿到他们的答复码在哪里填', '同学发来选课邀请码，我要怎么填', '社团的邀请在招新入口怎么填']) {
+    assert.doesNotMatch(answer(q, now).product?.route || '', /role=member/, q)
+  }
+})
+
 test('先分清本机操作、演示身份和读取别人的记录', () => {
   for (const [question, topic] of [
     ['想备份本学期课表，调过的课程能留着吗？', 'timetable-semester'],

@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, cancelOnce, groupHint, guideExcerpt, isTaskStep, lostStatus, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
+import { asksOwnGroup, cancelOnce, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -572,7 +572,7 @@ export function productFollowUpKind(question: string, context?: ProductContext):
   if (context?.topicId === 'timetable-semester' && asksAboutPreviousSemester(q))
     return 'personal'
   if (context?.topicId === availabilityTopic && /^我?(?:收到|拿到|有)了?(?:一份)?邀请码?,?(?:怎么填|在哪填|然后|怎么办|下一步|接下来|怎么用|往哪粘贴)?$/.test(q))
-    return 'personal'
+    return 'member'
   if (context?.topicId === 'timetable' && asksOwnGroup(q))
     return 'group'
   if (context?.topicId === 'timetable' && asksToAddCourse(q))
@@ -634,6 +634,10 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
       return `私密回复限双方查看。${text}`
     if (kind === 'unanswered')
       return text.replace(/^.*，(?=未答)/, '')
+    if (kind === 'member') {
+      const entry = memberGuide()
+      return { text: entry?.body ?? text, route: entry?.route }
+    }
     if (kind === 'voteCode')
       return `你拿到的是邀请码还是答复码？${text}`
     if (kind === 'proposalDraft')
@@ -685,6 +689,8 @@ export function productFollowUpAnswer(kind: FollowUpKind, context: ProductContex
     answer.product.title = '我的日程 · 查看原事项'
   if (isTaskStep(kind))
     answer.product.title = '校园 · 任务协助'
+  if (answer.product.lastFollowUp === 'member')
+    answer.product.title = '共同空档 · 成员填报'
   if (answer.product.lastFollowUp === 'weekly')
     answer.product.title = '课表 · 编辑课程'
   if (answer.product.lastFollowUp === 'discussionScope')

@@ -662,6 +662,26 @@ test('切换模拟班组和成员投票不覆盖活动草稿的时间范围', as
   assert.equal(view.draft.value, 'draft.A')
 })
 
+test('只有明确的成员填报入口预选成员，不从链接接管投票或导入邀请码', async (t) => {
+  const { page, nav } = fixture(t)
+  for (const [query, tab, member] of [
+    [{ mode: 'poll', role: 'member', code: 'ignored' }, 'poll', true],
+    [{ mode: 'poll' }, 'poll', false],
+    [{ mode: 'poll', role: 'invalid' }, 'poll', false],
+    [{ role: 'member' }, 'compare', false],
+  ]) {
+    const { hooks, view } = page(Availability)
+    hooks.onLoad(query)
+    hooks.onShow()
+    await nextTick()
+    assert.equal(view.tab.value, tab)
+    assert.equal(view.memberEntry.value, member)
+    assert.equal(view.picked.value, undefined)
+    hooks.onHide()
+  }
+  assert.equal(nav.length, 0)
+})
+
 test('选定空档只预填日程，未确认不写入，离开再回来保留编辑而不重复新建', async (t) => {
   const { page, nav } = fixture(t)
   const source = page(Availability)

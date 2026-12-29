@@ -27,6 +27,7 @@ const today = dateKey(schoolClock(new Date()))
 const range = reactive<Range>({ date: today, through: today, start: '13:00', end: '17:00', duration: 60 })
 let keepDate = false
 const tab = ref<'compare' | 'poll'>('compare')
+const memberEntry = ref(false)
 const sample = ref(false)
 const sampleRange = reactive<Range>({ ...range, date: sampleDate, through: sampleDate })
 const activeRange = computed(() => sample.value && tab.value === 'compare' ? sampleRange : range)
@@ -194,8 +195,10 @@ onLoad((query) => {
   }
   if (validDraft(query?.draft))
     draft.value = query.draft
-  if (query?.mode === 'poll')
+  if (query?.mode === 'poll') {
     tab.value = 'poll'
+    memberEntry.value = query.role === 'member'
+  }
 })
 onShow(() => {
   visible = true
@@ -441,7 +444,7 @@ function showResults() {
           </view>
         </view>
       </template>
-      <VotePanel v-else-if="scope" :key="scope" :scope="scope" :range="range" :prefill="prefill" :picked="picked" @choose="choose($event, 'member')" @invalidate-choice="clearVoteChoice">
+      <VotePanel v-else-if="scope" :key="scope" :scope="scope" :member-entry="memberEntry" :range="range" :prefill="prefill" :picked="picked" @choose="choose($event, 'member')" @invalidate-choice="clearVoteChoice">
         <template #range>
           <RangeEditor :range="range" :validation="validation" @date="changeDay" @time="(field, value) => range[field] = value" @duration="range.duration = $event" />
           <text v-if="rangePast" class="notice" role="status">开始时间已过，请修改时间范围。</text>
