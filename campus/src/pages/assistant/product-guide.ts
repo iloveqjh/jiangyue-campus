@@ -72,12 +72,18 @@ export function suggestedProductTopicFor(question: string) {
   return topic
 }
 
+export function otherPlatformAction(q: string) {
+  return /(?:高德|百度|腾讯)地图|学习通|超级课程表|(?:别的|其他)(?:平台|软件)/.test(q)
+    && /纠错|报错|反馈|维护|演示|解绑|专业|空表/.test(q) && !/(?:转来[,，]?在|[换转]到|改用)江粤/.test(q)
+}
+
 export function unrelatedToLocalGuide(q: string) {
   return /(?:[替帮代]我|代为).{0,5}(?:发|转告|回复).{0,4}微信/.test(q)
     || /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|漏签|没签到|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
     || (/投票/.test(q) && /选举|竞选|班委|评选|选秀|微信群|腾讯文档/.test(q))
     || (/答复码|邀请码/.test(q) && /选课|注册|招新|教务|选举|腾讯会议/.test(q))
     || (/微信|学习通|公众号/.test(q) && /复制搜索词/.test(q))
+    || otherPlatformAction(q)
     || /(?:课程|[调停选补]课)通知/.test(q) || otherTaskApplication(q)
     || (/链接/.test(q) && /微信|公众号|订单|交易|视频|电影/.test(q) && /维护|反馈|纠错/.test(q))
     || (/近期|关注/.test(q) && /通知/.test(q) && /微信|公众号|学习通|钉钉|近期日程/.test(q))
@@ -560,7 +566,7 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     scope = q.replace(/((?:换[台部个]?|新)(?:手机|设备))(?:重新)?登录/, '$1')
   if (context?.taskThread || (context?.lastFollowUp && isTaskStep(context.lastFollowUp)))
     scope = taskContactQuestion(q).replace(/^换个情况[,，]?/, '')
-  if (mixed.test(q) || /还有个?问题|还想查|换个(?!人接)|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信(?!号)|公众号|打印店/.test(scope) || keepsAccountOrInboxLocal(q))
+  if (otherPlatformAction(q) || mixed.test(q) || /还有个?问题|还想查|换个(?!人接)|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信(?!号)|公众号|打印店/.test(scope) || keepsAccountOrInboxLocal(q))
     return
   if (context?.topicId === communityTopic && asksToChangeOthersLostPost(q))
     return

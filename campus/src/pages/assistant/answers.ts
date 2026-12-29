@@ -24,7 +24,7 @@ import { answerCalendarQuestion, asksMakeupSource, calendarTitleAnswer, peerMake
 import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
-import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
+import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, otherPlatformAction, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
 import { asksToChangeOthersLostPost, earlierTimetable, localTimetablePage, taskStep, unclearProductChange } from './product-navigation'
 import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
 import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup, pickupPeriod } from './service-hours'
@@ -95,7 +95,7 @@ function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer |
     const peerScope = peerMakeupScope(recordQuery)
     if (peerScope)
       return peerScope === 'calendar' ? undefined : academicGuidance(false, 'timetable', access)
-    const localPage = localTimetablePage(recordQuery)
+    const localPage = !otherPlatformAction(query) && localTimetablePage(recordQuery)
     if (localPage)
       return productAnswer(localPage)
     if (!/本人|个人|自己|我的|同学|室友|舍友|他人|别人|同桌|[他她你]的/.test(recordQuery)) {

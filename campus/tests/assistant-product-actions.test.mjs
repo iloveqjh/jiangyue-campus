@@ -430,6 +430,23 @@ test('独立反映资料链接失效，从原条目私密纠错，不建议去�
     assert.notEqual(answer(q, now).product?.topicId, 'material-feedback', q)
 })
 
+test('外部平台的报错、解绑和建表不使用本机步骤，切换到江粤后仍能建表', () => {
+  for (const q of [
+    '高德地图上的公交资料有误，怎么私下纠错？',
+    '在江粤能帮忙退出学习通的演示身份吗？',
+    '百度地图的校内资料写错了，想单独告诉维护的人',
+    '想退出学习通里的演示身份，江粤能帮忙解绑吗？',
+    '超级课程表里没有我专业，怎么自己建张空表？',
+    '别的软件没有我专业，能在那边自己建空课表吗？',
+  ]) {
+    const result = answer(q, now)
+    assert.equal(result.product, undefined, q)
+    assert.doesNotMatch(result.text, /私密提交给维护者|解绑演示身份|先创建空课表/, q)
+  }
+  for (const q of ['从学习通换到江粤，我的课表没有我专业，能自己排吗？', '从超级课程表转来，在江粤我的课表没我专业，能自己排吗？'])
+    assert.match(answer(q, now).text, /先创建空课表/, q)
+})
+
 test('操作说明不能代替学校事实、其他平台或真实的办事结果', () => {
   for (const q of [
     '能查室友的课表备份吗？',
