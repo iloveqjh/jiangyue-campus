@@ -227,6 +227,14 @@ function validProfile(value: unknown): value is NonNullable<CommunitySnapshot['c
     && (value.profileSetupComplete === undefined || value.profileSetupComplete === true)
 }
 
+// Keep the old reader's canonical JSON shape on downgrade. The separate flag
+// distinguishes a tombstone from an ordinary post with the same wording.
+export function erasedPublicationFingerprint(key: string): string {
+  return JSON.stringify(key.startsWith('post:')
+    ? { type: 'dynamic', content: '已删除' }
+    : { postId: 'deleted', content: '已删除' })
+}
+
 function validPublicationRequests(value: unknown): boolean {
   if (!record(value))
     return false
@@ -236,6 +244,8 @@ function validPublicationRequests(value: unknown): boolean {
       || typeof entry.fingerprint !== 'string' || entry.fingerprint.length > 8000) {
       return false
     }
+    if (entry.erased !== undefined)
+      return entry.erased === true && entry.fingerprint === erasedPublicationFingerprint(key)
     const intent: unknown = JSON.parse(entry.fingerprint)
     if (!record(intent))
       return false

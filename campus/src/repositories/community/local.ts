@@ -3,7 +3,7 @@ import type { CommunityRepository, OwnDataDeletionStatus, ReportInput } from './
 import type { TextModerationAdapter } from './moderation'
 import { COMMUNITY_USERS, seedCommunity } from '../../data/community'
 import { sameCampusContext } from '../../utils/campus-context'
-import { commentsForPost, compareCommentsNewest, defaultStatus, normalizePostInput, OPEN_POST_TYPES, parseCommunitySnapshot, sortPosts, statusActions, validProfileAvatar } from '../../utils/community'
+import { commentsForPost, compareCommentsNewest, defaultStatus, erasedPublicationFingerprint, normalizePostInput, OPEN_POST_TYPES, parseCommunitySnapshot, sortPosts, statusActions, validProfileAvatar } from '../../utils/community'
 import { eraseLocalProductFeedback } from '../product-feedback-local'
 import { shopRepository } from '../shops'
 // #ifdef H5
@@ -24,6 +24,45 @@ import { readPostStoreLinks, withPostStoreLink } from './shop-references'
 export { COMMUNITY_STORAGE_KEY, LOCAL_ACCOUNT_STATE_KEY } from './local-media'
 const commentCursorPrefix = 'comments:v2:'
 const defaultNickname = '资料待完善'
+
+// These copies have already been validated or serialized. Never edit the live
+// receipts before storage succeeds, or a failed delete could break retries.
+function scrubDeletedRequests(snapshot: CommunitySnapshot): boolean {
+  const { publicationRequests, taskRequests, removedPosts, trashedPosts } = snapshot
+  if (!publicationRequests && !taskRequests)
+    return false
+  const gone = (id: string) => !!removedPosts?.[id] && !trashedPosts?.[id]
+  const unavailable = new Set<string>()
+  function collect(comments: CommunityComment[]) {
+    for (const comment of comments) {
+      if (comment.unavailable)
+        unavailable.add(comment.id)
+    }
+  }
+  collect(snapshot.comments)
+  for (const entry of Object.values(trashedPosts ?? {}))
+    collect(entry.comments)
+  let changed = false
+  for (const [key, receipt] of Object.entries(publicationRequests ?? {})) {
+    if (receipt.erased)
+      continue
+    const deleted = key.startsWith('post:')
+      ? gone(receipt.id)
+      : unavailable.has(receipt.id) || (removedPosts && gone(JSON.parse(receipt.fingerprint).postId))
+    if (deleted) {
+      receipt.fingerprint = erasedPublicationFingerprint(key)
+      receipt.erased = true
+      changed = true
+    }
+  }
+  for (const [key, receipt] of Object.entries(taskRequests ?? {})) {
+    if (receipt.fingerprint !== 'deleted' && gone(receipt.postId)) {
+      taskRequests![key] = { postId: receipt.postId, fingerprint: 'deleted' }
+      changed = true
+    }
+  }
+  return changed
+}
 
 function readCommentCursor(cursor: string, postId: string, userId: string): Pick<CommunityComment, 'createdAt' | 'id'> {
   if (cursor.startsWith(commentCursorPrefix)) {
@@ -126,8 +165,9 @@ export function createLocalCommunityRepository(moderation: TextModerationAdapter
         const parsed = parseCommunitySnapshot(raw)
         if (parsed) {
           data.value = parsed
-          if (parsed.version === 1 && (parsed.trashedPosts || parsed.lifecycleRequests || parsed.feedRevisions))
-            persist(parsed)
+          const erased = scrubDeletedRequests(parsed)
+          if (erased || (parsed.version === 1 && (parsed.trashedPosts || parsed.lifecycleRequests || parsed.feedRevisions)))
+            persist(parsed, erased)
         }
         else {
           storageIssue.value = '本地数据读取异常。为保护已有校园内容，已暂停写入。'
@@ -140,12 +180,22 @@ export function createLocalCommunityRepository(moderation: TextModerationAdapter
     loaded.value = true
   }
 
-  function persist(next: CommunitySnapshot) {
+  function persist(next: CommunitySnapshot, migratingErasure = false) {
     // Version 2 is a downgrade fence: the real v1 reader pauses writes for an
     // unknown schema instead of silently dropping recoverable content.
     next = { ...next, version: next.version === 2 || next.trashedPosts || next.lifecycleRequests || next.feedRevisions ? 2 : 1 }
     try {
-      uni.setStorageSync(COMMUNITY_STORAGE_KEY, JSON.parse(JSON.stringify(next)))
+      next = JSON.parse(JSON.stringify(next))
+      const erased = scrubDeletedRequests(next)
+      uni.setStorageSync(COMMUNITY_STORAGE_KEY, next)
+      if (erased || migratingErasure) {
+        const saved = parseCommunitySnapshot(uni.getStorageSync(COMMUNITY_STORAGE_KEY))
+        if (!saved
+          || Object.entries(next.publicationRequests ?? {}).some(([key, entry]) => entry.erased && !saved.publicationRequests?.[key]?.erased)
+          || Object.entries(next.taskRequests ?? {}).some(([key, entry]) => entry.fingerprint === 'deleted' && saved.taskRequests?.[key]?.fingerprint !== 'deleted')) {
+          throw new Error('删除记录未写入。')
+        }
+      }
     }
     catch {
       throw new Error('保存失败，请检查设备存储空间后重试。')
@@ -324,6 +374,9 @@ export function createLocalCommunityRepository(moderation: TextModerationAdapter
     if (currentUser.value.id !== publication.userId || assertAccountActive() !== publication.generation)
       throw new CommunityApiError('CONFLICT', '当前身份已变化，请重新确认发布内容。')
     const existing = data.value.publicationRequests?.[publication.key]
+    // Return the old id only. The caller then checks its current visibility.
+    if (existing?.erased)
+      return existing.id
     if (existing && existing.fingerprint !== publication.fingerprint)
       throw new CommunityApiError('CONFLICT', '请求标识已用于不同内容。')
     return existing?.id
@@ -587,9 +640,13 @@ export function createLocalCommunityRepository(moderation: TextModerationAdapter
 
   function reportProjection(report: CommunityReport): CommunityReport {
     const postId = report.targetType === 'post' ? report.targetId : report.target.postId
-    return postId && data.value.trashedPosts?.[postId]
-      ? { ...report, target: { visibility: 'hidden', preview: '原内容已不可见', postId: report.target.postId } }
-      : report
+    const removed = postId && data.value.removedPosts?.[postId]
+    const lostComment = report.targetType === 'comment'
+      && !data.value.comments.some(item => item.id === report.targetId && item.postId === postId && !item.unavailable && canReadComment(item))
+    if (!removed && !lostComment)
+      return report
+    const visibility = removed || (report.target.visibility === 'hidden' ? 'hidden' : 'unavailable')
+    return { ...report, target: { visibility, preview: '原内容已不可见', postId: report.target.postId } }
   }
 
   async function optionalReportText(content: string) {

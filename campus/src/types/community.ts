@@ -127,7 +127,7 @@ export interface CommunitySnapshot {
   comments: CommunityComment[]
   tasks?: Record<string, TaskDetail>
   taskRequests?: Record<string, { postId: string, fingerprint: string }>
-  publicationRequests?: Record<string, { id: string, fingerprint: string }>
+  publicationRequests?: Record<string, { id: string, fingerprint: string, erased?: true }>
   removedPosts?: Record<string, 'deleted' | 'hidden'>
   feedRevision?: number
   lifecycleRequests?: Record<string, { postId: string, intent: string }>
