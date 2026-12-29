@@ -1647,3 +1647,166 @@ test('到站、出站和简称来校的说法都按始发地查，人已到校�
   for (const q of ['合成北高铁站到学校坐哪边的车？', '从合成北站，坐907来我们学校选哪边？', '我到了合成北站，来我们学校坐哪边的车？'])
     assert.doesNotMatch(ask(q, when).text, /西门车站方向|恩平高铁站方向/, q)
 })
+
+test('预估发车和旧图时刻只能作为当次查询参考，反问也不按固定班次作答', () => {
+  for (const q of ['907路，旧截图里预计16:20开，今天也准吗？', '地图上907路预计16:20发车，真能按这个点出门？', '907路上周的截图写16:20，难道天天都是这个点？', '907旧截图里说的预计发车时间靠谱吗？', '907路截图里的预计发车时间，能保证我有车坐吗？']) {
+    const result = ask(q, when)
+    assert.match(result.text, /举例.*当时.*不作为固定班次/, q)
+    assert.doesNotMatch(result.text, /候车|开放时段|07:25|21:20/)
+    assertSource(result, realBusId)
+    assert.equal(isCampusQuestion(q), true, q)
+  }
+  const trip = '去恩平站坐907，车头看哪个方向？'
+  const prior = previous(trip, ask(trip, when))
+  for (const q of ['难不成预计发车就等于固定班次？', '那张图上的发车时间，今天还算数吗？', '这班车的截图上预计16:20开，靠谱吗？']) {
+    const result = ask(q, when, prior)
+    assert.equal(isCampusQuestion(q, prior), true, q)
+    assertSource(result, realBusId)
+    assert.match(result.text, /不作为固定班次/)
+    assert.deepEqual(result.tripContext, prior.tripContext)
+    assert.deepEqual(createCampusTurnAnswerer([])(q, when, prior).sources, [])
+  }
+  assert.match(ask('907路的末班车几点发车？', when).text, /21:20/)
+  assert.match(ask('907路预计多久到站？', when).text, /实时车辆/)
+  for (const q of ['食堂截图里预计16:20开门，算准吗？', '高铁截图里预计16:20开，准吗？'])
+    assert.doesNotMatch(ask(q, when, prior).text, /班次|907|16:20/)
+})
+
+test('城市与车号连写时先答估算能否照用，钟点不能充当线路号', () => {
+  const first = route('city-centre-line', 643, '青台')
+  first.content.sections.push({ title: '站牌参考', text: '旧截图里预计15:07发车只是当时的显示，不作为每日发车依据。' })
+  const read = createCampusTurnAnswerer([first, route('clock', 15, '西亭')])
+  for (const q of ['江北643的截图说15:07发车，哪天都准吗？', '旧图上说三点发车，现在也照用？指的是江北643', '根据截图的时间去等车就行吗？江北643预计三点发车']) {
+    const result = read(q, when)
+    assert.equal(isCampusQuestion(q), true)
+    assertSource(result, first.id)
+    assert.match(result.text, /15:07.*不作为/)
+    assert.doesNotMatch(result.text, /青台|西亭/)
+  }
+  assert.deepEqual(read('截图上说15:07发车，是这班吗？', when).sources, [])
+  const prior = previous('643路去高铁站', read('643路在哪候车', when))
+  const unknown = read('南区813的旧图上预计15:07发车，这班有保证吗？', when, prior)
+  assert.deepEqual(unknown.sources, [])
+  assert.doesNotMatch(unknown.text, /15:07|青台/)
+})
+
+test('预估发车按当前线路核对，换线和同号异区都不能移用别处时刻', () => {
+  const first = route('photo-west', 614, '藤桥')
+  first.content.sections.push({ title: '站牌参考', text: '旧截图里预计19:43发车是当时的查询信息，不作为固定班次。' })
+  const second = route('photo-south', 837, '红桥')
+  const read = createCampusTurnAnswerer([first, second])
+  const q = '614路地图上说预计19:43发车，难道每次都这个点？'
+  const photo = read(q, when)
+  assertSource(photo, first.id)
+  assert.match(photo.text, /不作为固定班次/)
+  assert.equal(isCampusQuestion(q), true)
+  const prior = previous(q, photo)
+  const swap = read('换乘837路，旧截图里预计14:01开，这靠谱吗？', when, prior)
+  assertSource(swap, second.id)
+  assert.match(swap.text, /固定班次.*运营方/)
+  assert.doesNotMatch(swap.text, /19:43|14:01|16:20|候车/)
+  assert.deepEqual(read('999路预计19:43发车，这是固定班次？', when, prior).sources, [])
+  const other = route('photo-east', 614, '蓝桥', '合成东区')
+  const joint = createCampusTurnAnswerer([first, other])(q, when, prior)
+  assert.equal(joint.sources.length, 2)
+  assert.doesNotMatch(joint.text, /19:43/)
+})
+
+test('图里写的另一条车次不能继承前一条，明确改查末班则按线路时刻答', () => {
+  const first = '坐907去昌大昌，要坐几站？'
+  const prior = previous(first, ask(first, when))
+  assert.deepEqual(ask('截图里999预计16:20发车，准不准？', when, prior).sources, [])
+  for (const q of ['截图里907预计16:20发车，准不准？', '地图上显示907预计16:20发车，这能信？']) {
+    assert.equal(isCampusQuestion(q), true, q)
+    assertSource(ask(q, when), realBusId)
+    assert.match(ask(q, when).text, /不作为固定班次/)
+  }
+  const hours = ask('我不是问截图的预计发车时间，我想看末班。', when, prior)
+  assert.match(hours.text, /西门车站.*22:00/)
+  assert.doesNotMatch(hours.text, /16:20|21:20/)
+})
+
+test('改目的地后短问站数，回答当前去向和下车站，不重复候车地标', () => {
+  const start = '去恩平站坐907，车头看哪个方向？'
+  const trip = previous(start, ask(start, when))
+  const correction = '我改去昌大昌'
+  const changed = previous(correction, ask(correction, when, trip))
+  assert.equal(changed.tripContext.destination, '昌大昌')
+  for (const q of ['几站？', '那几个站下车？', '一共多少站？', '上车后要数几站才能下？']) {
+    const result = ask(q, when, changed)
+    assertSource(result, realBusId)
+    assert.match(result.text, /西门车站.*坐4站.*望江府/s, q)
+    assert.doesNotMatch(result.text, /三号门|高铁站方向|坐1站/)
+    assert.deepEqual(result.tripContext, changed.tripContext)
+    assert.equal(isCampusQuestion(q, changed), true, q)
+  }
+  const short = '改去昌大昌吧'
+  const revised = previous(short, ask(short, when, trip))
+  assert.match(ask('几个站？', when, revised).text, /坐4站.*望江府/)
+  const next = '改成去高铁站'
+  const rail = previous(next, ask(next, when, changed))
+  assert.equal(rail.tripContext.destination, '高铁站')
+  assert.match(ask('上了车第几站下？', when, rail).text, /高铁站方向.*坐1站/)
+  for (const q of ['从合成北站出发要几站？', '那坐998路呢，要坐几个站？', '车都开半天了，离下车还剩几站？'])
+    assert.doesNotMatch(ask(q, when, changed).text, /坐4站|望江府/, q)
+})
+
+test('同名目的地换线后站数只取当前有效原文，撤回、缺失或未选方向均不能代猜', () => {
+  const west = route('count-west', 614, '藤桥')
+  const south = route('count-south', 837, '红桥')
+  west.content.sections[1].text = '乘614路，选择合成蓝湾方向，坐7站。'
+  south.content.sections[1].text = '乘837路，选择合成蓝湾方向，坐9站。'
+  const read = createCampusTurnAnswerer([west, south])
+  const first = '坐614路去合成展览馆，要坐几站？'
+  const prior = previous(first, read(first, when))
+  const swap = '我改坐837路去合成展览馆，要坐几站？'
+  const selected = previous(swap, read(swap, when, prior))
+  const q = '几个站？'
+  const answer = read(q, when, selected)
+  assertSource(answer, south.id)
+  assert.match(answer.text, /837路.*坐9站/)
+  assert.doesNotMatch(answer.text, /614|坐7站/)
+  assert.deepEqual(createCampusTurnAnswerer([west])(q, when, selected).sources, [])
+  const both = read('改去合成展览馆', when, prior)
+  assert.equal(both.sources.length, 2)
+  assert.doesNotMatch(both.text, /坐[79]站/)
+  south.content.sections[1].text = '乘837路，选择合成蓝湾方向，坐5站。'
+  assert.match(createCampusTurnAnswerer([west, south])(q, when, selected).text, /坐5站/)
+  south.content.sections[1].text = '乘837路，选择合成蓝湾方向，坐两个站。'
+  assert.match(createCampusTurnAnswerer([south])(q, when, selected).text, /坐两个站/)
+  south.content.sections[1].text = '乘837路，选择合成蓝湾方向。'
+  assert.match(createCampusTurnAnswerer([west, south])(q, when, selected).text, /没有.*站数|未.*站数/)
+  const start = '614路在哪等车？'
+  assert.match(read(q, when, previous(start, read(start, when))).text, /目的地/)
+  west.content.sections.push({ title: '去合成展览馆吧', text: '乘614路，选择合成西湖方向，坐2站。' })
+  const named = createCampusTurnAnswerer([west])
+  const change = '改去合成展览馆吧'
+  assert.match(named(q, when, previous(change, named(change, when, prior))).text, /坐2站/)
+})
+
+test('已在路上时不把全程站数当剩余站数，也不从已过站数自行相减', () => {
+  const start = '坐907去恩平高铁站几站？'
+  const prior = previous(start, ask(start, when))
+  for (const q of ['我已经在车上了，到那还剩几站？', '现在还差几个站啊', '907路到学校还有几站？', '去超市坐907，车走了两站，还剩几站？', '907离三号门还剩多少站呀']) {
+    assert.ok(isCampusQuestion(q, prior), q)
+    const answer = ask(q, when, prior)
+    assertSource(answer, realBusId)
+    assert.match(answer.text, /没有实时.*剩余站数.*掌上公交/, q)
+    assert.doesNotMatch(answer.text, /[坐剩余]?[124一两四]站|望江府/, q)
+  }
+  assert.match(ask('从学校坐907去昌大昌超市，一共要坐几站？', when).text, /坐4站/)
+  assert.doesNotMatch(ask('从学校坐907去超市，一共要坐几站？', when).text, /坐4站/)
+  for (const q of ['我上高铁了，还有几站？', '地铁还剩几站到大学城？', '改坐999路，还剩几站？'])
+    assert.ok(!ask(q, when, prior).sources.some(s => s.sourceId === realBusId), q)
+})
+
+test('问线路图上的全程分钟数时能从查校园进入，不拿开门时间解释车程', () => {
+  for (const q of ['907路全程显示36分钟，是在车上这么久吗', '907路截图上全程36分钟，都是坐车的时间吗？']) {
+    assert.ok(isCampusQuestion(q), q)
+    const answer = ask(q, when)
+    assertSource(answer, realBusId)
+    assert.match(answer.text, /全程时间不能确定.*车程/, q)
+    assert.doesNotMatch(answer.text, /开放时段/)
+  }
+  assert.equal(isCampusQuestion('907路全程截图'), false)
+})
