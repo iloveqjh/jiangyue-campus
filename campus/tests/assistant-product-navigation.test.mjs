@@ -265,3 +265,20 @@ test('手填单双周课程回本机编辑，保留个人教务查询和学期�
   assert.equal(answer('查我这学期课表里双周的课', now).academicKind, 'timetable')
   assert.equal(answer('我的旧课表怎么切回原学期', now).product?.topicId, 'timetable-semester')
 })
+
+test('校历日期的出处、当天课程和手动加课分别定位，不把选组当作查询本人归属', () => {
+  const day = checkGuide('在校历选了日期，哪儿看来源', 'calendar', /所选日期.*安排和来源/)
+  const previous = { question: '校历日期的来源', sourceIds: [], productContext: day.product }
+  assert.match(answer('选好以后在哪里看出处', now, previous).text, /所选日期.*安排和来源/)
+  assert.match(answer('校历上选了日期我去哪儿查当天的课程安排', now).text, /当天课表/)
+  const manual = checkGuide('我想往自己的课表手动加门选修课，去哪里点', 'timetable', /添加个人课程.*星期.*节次.*保存课程/)
+  const table = { question: '如何加自己的课程', sourceIds: [], productContext: manual.product }
+  const parity = answer('我想选双周在哪点', now, table)
+  assert.match(parity.text, /添加个人课程.*单周.*双周.*保存课程/)
+  assert.equal(parity.product?.route, '/pages/timetable/index?source=legacy')
+  assert.equal(answer('双周第一节上什么课？', now, table).product, undefined)
+  checkGuide('选专业时两个分组看上去一样，直接帮我选一组吧', 'timetable', /无法判断你属于哪一组。按班级通知/)
+  for (const q of ['同学的课表有哪些手动加的课，帮我查一下', '我的成绩待同步，帮我查手填的旧表', '专业分组能批量导入吗', '我手填了课表，今天要上什么课']) {
+    assert.equal(answer(q, now).product, undefined, q)
+  }
+})

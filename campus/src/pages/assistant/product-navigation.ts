@@ -32,7 +32,7 @@ const timetable = article('timetable-occurrence')
 export function asksOwnGroup(q: string) {
   return !/作业|比赛|报名|社团|共同空档|任务|成绩|考试|学号|名单/.test(q)
     && !otherPerson.test(q.replace(/(?:同学|[室舍]友|朋友)说/g, ''))
-    && /(?:我|自己|本人).{0,7}(?:属于|分到|[算选在归])哪[一1个]?组/.test(q)
+    && /(?:我|自己|本人).{0,7}(?:属于|分到|[算选在归])哪[一1个]?组|[帮替]我[选挑定]一?个?组/.test(q)
 }
 
 export function groupHint(body: string) {
@@ -42,7 +42,7 @@ export function groupHint(body: string) {
 }
 
 function setupGuide(q: string) {
-  if (!/组|同步|[单双]周/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
+  if (!/组|同步|[单双]周|手[动工填]/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
     return
   const local = (title: string, ...markers: string[]) => {
     const topic = article('timetable', ...markers)
@@ -61,7 +61,7 @@ function setupGuide(q: string) {
     return
   if (/专业|课程?表/.test(q) && /组/.test(q) && /对比|对照|比较|区别|预览|分不清|差异/.test(q))
     return local('本机课表 · 分组预览', '我的课表', '点组名', '班级通知')
-  if (/[单双]周/.test(q) && /课/.test(q) && /添加|新增|[手自].{0,5}[加填录]|[加填录]一?门/.test(q) && navigation.test(q))
+  if (/[单双]周|手[动工填]/.test(q) && /课/.test(q) && /添加|新增|[手自].{0,5}[加填录]|[加填录]一?门/.test(q) && (navigation.test(q) || /填什么/.test(q)))
     return local('本机课表 · 添加个人课程', '先创建空课表', '添加个人课程')
 }
 

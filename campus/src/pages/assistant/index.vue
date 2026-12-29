@@ -96,7 +96,12 @@ const answer = computed<CampusAnswer>(() => conversation.current?.taskText
 const currentPageGuide = computed(() => !agentPending.value && answer.value.product?.route === '/pages/assistant/index')
 const continuingGuide = computed(() => !!previousQuestion.value?.productContext && !!productFollowUpKind(submitted.value, previousQuestion.value.productContext))
 const lessonLookup = computed(() => nextLessonLookup(submitted.value))
-const queryingGuide = computed(() => Boolean(localAnswer.value.product) && (continuingGuide.value || !!lessonLookup.value || !!productTopicFor(submitted.value) || (materials.loaded && !materials.error)))
+// Ask where to find a source or what to type before starting a task.
+const scheduleHelp = computed(() => {
+  const topic = localAnswer.value.product?.topicId
+  return (topic === 'calendar' || topic === 'timetable') && /哪[里儿]|[从在去点]哪|填什么|怎么填|如何填/.test(submitted.value)
+})
+const queryingGuide = computed(() => Boolean(localAnswer.value.product) && (continuingGuide.value || !!lessonLookup.value || scheduleHelp.value || !!productTopicFor(submitted.value) || (materials.loaded && !materials.error)))
 const localSourceAnswer = computed(() => localAnswer.value.sources.some(source => source.type === 'course-resource' || source.type === 'calendar-event'))
 const independentAnswer = computed(() => !!conversation.current?.taskText || !!localAnswer.value.boundary || !!localAnswer.value.academicKind || localSourceAnswer.value || continuingGuide.value || queryingGuide.value || !!agentAnswer.value?.product
   || (useAgent.value && clearlyAsksProductUI(submitted.value) && (agentPending.value || (agentAnswer.value && !agentAnswer.value.sources.length))))
@@ -333,7 +338,7 @@ async function ask(question: string, continueConversation = true) {
     // “加到我的课表” can name the destination of a permitted course entry.
     const kind = localAnswer.value.academicKind
     const addOwnCourse = taskScope?.mode === 'course' && kind === 'timetable' && localAnswer.value.openAcademic
-    if ((kind && !addOwnCourse) || lessonLookup.value) {
+    if ((kind && !addOwnCourse) || lessonLookup.value || scheduleHelp.value) {
       pausedCourse.value = unfinished
       if (useAgent.value)
         agentNote.value = '此问题仅在本机处理。'

@@ -159,7 +159,7 @@ function studentAction(q: string) {
     return agendaTopic
   if (/教室.*(?:资料不足|活动草稿)|活动草稿.*教室|(?:班|专业|大家|大伙).{0,20}都(?:有空|没排课|没课)/.test(q))
     return availabilityTopic
-  if (/校历.*[点选跳].{0,12}看.{0,7}课/.test(q))
+  if (/校历.*[点选跳].{0,12}[看查找].{0,7}课/.test(q))
     return 'calendar'
   if ((/组/.test(q) && /课|专业/.test(q) && /区别|预览|分不清|差异/.test(q) && !/作业/.test(q))
     || (/[单双]周/.test(q) && /添加|录|填/.test(q) && /课/.test(q))) {
@@ -380,12 +380,12 @@ function asksToMarkInboxRead(question: string) {
 }
 
 function asksWhereToSeeSelectedDay(question: string) {
-  if (/课表|我的课|几节课|成绩|考场|座位|室友|舍友|同学的|别人的|报名|办理|截止|开放时间|几[号点]/.test(question) || keepsAccountOrInboxLocal(question))
+  if (/课表|我的课|几节课|课程安排|成绩|考场|座位|室友|舍友|同学的|别人的|报名|办理|截止|开放时间|几[号点]/.test(question) || keepsAccountOrInboxLocal(question))
     return false
   const chosenDay = /选[中了好完]|点[了过完]|选的|所选|点的|[这那某]一?[天日]|(?:其中|指定的?|选的?)一[天日]|当[天日]|日期|日子/.test(question)
   const whereToSee = /哪[里儿边块栏]|哪一?(?:个位置|个地方|个区)|哪[看找]|(?:怎么|如何)(?:[看翻找]|查看|知道|确认)|在哪|没看到|没找到|看不到/.test(question)
   const bareSelection = onlyDescribesStep(question, /选[中了好过完]|点[了好过完]|以后|之后|[前后上下]|哪[里儿边块栏]?|一栏|一块|显示|翻到|[往从到在去看找翻查]/g)
-  return (chosenDay && whereToSee && /安排|日程|活动|调休|补课|假期/.test(question))
+  return (chosenDay && whereToSee && /安排|日程|活动|调休|补课|假期|来源|出处/.test(question))
     || (whereToSee && bareSelection)
 }
 
@@ -427,6 +427,7 @@ const articleSteps = {
   resetLayout: ['home-layout', [/还原|恢复/, /排列|布局|排序|原样/, /保存|生效|确定|首页|最初|默认/], '恢复默认布局'],
   deviceLayout: ['home-layout', [/(?:另|其他|别的|换).{0,4}(?:设备|手机|平板)|另一台|用平板/, /排列|布局|排序|排好|位置|摆好|保存好/, /同步|自动|会|跟着/], '保存首页'],
   resume: ['assistant-motion', /(?:再|重新|继续|恢复|换回).{0,5}(?:动起来|动效|动画)(?:该?怎么办|怎么[开调弄]|行不行)?$/, '在右上角', '同一个开关'],
+  parity: ['timetable', [/[单双]周/, /(?:怎么|如何|咋)[选填设]|(?:在哪[儿里]?|哪儿|哪里)[点选填设]|[点选]哪[个里儿]/], '添加个人课程'],
   termFields: ['timetable-semester', [/开课日期|开课那天|教学周数|开课周一/, /填|选|输入|设置/], '开课周一'],
   termHome: ['timetable-semester', /^(?:这样|[切换]回去|[切换]完|设为当前)?首页(?:的?课程?)?也?会?(?:跟着|自动|一起)?(?:变[化动]?|切换|改变)了?$/, '首页跟着切换'],
   oneLesson: [occurrenceTopic, [/只[换调改]|临时换/, /[这下本]周/, /[一这那][回次节堂]/], '我的课表', '只改这一次'],
@@ -488,6 +489,7 @@ const differentSubject = new Map([
   ['learning-resources', /私密|私信|纠错|投稿|任务|申请/],
   [privateTopic, /私密对话|投稿|评价|纠错|反馈|任务|资料|收藏|举报人|举报者|头像|昵称|课程|日程|课表|成绩/],
   [proposalTopic, /任务|申请|请假|报名|评价|发帖|校园墙|回复|课表|日程|纠错|反馈|[替帮代]我|(?:同学|[室舍]友|别人|他人|[他她])的/],
+  ['timetable', /成绩|考试|报名|教务|申请|[室舍]友的|同学的|哪门课|上什么课|几节课|学号/],
   ['timetable-semester', /成绩|考试|报名|教务|申请/],
   [availabilityTopic, /报名|选修|选课|网课|注册|助学|招新|班委|选举|评选|任务/],
   [communityTopic, /课表|日程|校历|成绩|学号|奖学金|助学|社团|社联|事务|竞赛|比赛|办证|学生证|证件|请假/],
@@ -555,6 +557,8 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
     const text = guideExcerpt(topic.body, ...markers)
     if (!text)
       return
+    if (kind === 'parity')
+      return { text, route: guide.topics.find(item => item.id === occurrenceTopic)?.route }
     if (kind === 'discussionScope') {
       const route = guide.topics.find(item => item.id === communityTopic)?.route
       return { text: text.replace(/^([^，]+)，([^。]+)。$/, '$2。$1。'), route }

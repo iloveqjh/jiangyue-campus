@@ -514,3 +514,30 @@ test('明确将课程加入我的课表仍可预填，随后单独补课室，�
   assert.equal(calls.at(-1).input.question, '教室改到合成楼B302')
   assert.deepEqual(routes, [])
 })
+
+test('已经选助手模式，询问校历出处和手填课程步骤也只查本机手册', async (t) => {
+  const { page, calls, controls, send, selectAgent } = setupStudentAssistant(t)
+  page.assistantVisible = true
+  await selectAgent()
+  for (const [question, expected] of [
+    ['在校历选了日期，哪儿看来源', /所选日期.*来源/],
+    ['自己的课表想加一门课，我手动填要填什么', /添加个人课程.*星期.*教学周/],
+  ]) {
+    await send(question)
+    assert.deepEqual(calls, [], question)
+    assert.match(page.answer.text, expected, question)
+    assert.equal(page.taskPlan, undefined)
+  }
+  await send('把合成陶艺加进本机课表，周四第3到4节，周次待定')
+  await send('校历选了日期，哪儿找那天的来源')
+  assert.equal(calls.length, 1)
+  assert.match(page.answer.text, /所选日期.*来源/)
+  const resume = (await controls()).find(v => v.type === 'button' && v.children.trim?.() === '继续补填课程')
+  assert.ok(resume)
+  await resume.props.onClick()
+  assert.match(page.answer.text, /合成陶艺/)
+  await send('帮我打开2026年12月10日的校历')
+  assert.equal(calls.length, 2)
+  assert.equal(calls.at(-1).action, 'planCampusTask')
+  assert.equal(calls.at(-1).input.previous, undefined)
+})
