@@ -397,12 +397,20 @@ export function taskGuide(step: keyof typeof taskInstructions) {
   }
 }
 
+export function asksToChangeOthersLostPost(q: string) {
+  if (!/寻物|失物|招领/.test(q) || !/标记|改.{0,4}状态|改成已|关闭帖子?/.test(q) || /挂失|银行|补办|失物招领处/.test(q))
+    return false
+  const post = q.replace(/[帮替给代](?:同学|[室舍]友|朋友|别人|[他她])发的/g, '发的')
+  return /(?:同学|[室舍]友|他人|别人|朋友|[他她])发?的(?:那条)?(?:寻物|失物|招领)帖/.test(post)
+    || /[帮替代](?:[我他她]|同学|[室舍]友|别人|朋友)(?:把.{1,10})?(?:标记|改|关闭)/.test(post)
+}
+
 // The author menu only offers the outcome for the role chosen at publication.
 // “失物招领” can also name the channel, so it does not settle that role.
 function lostPostGuide(q: string) {
   const post = /帖|招领|寻物|失物|捡到|拾到/.test(q)
   const recoveredItem = /(?:卡|手机|耳机|书包|雨伞).{0,4}找回来?了/.test(q) && /改状态|标记/.test(q)
-  if ((!post && !recoveredItem) || /挂失|学籍|登录|银行|账号|补办|[替帮代]我/.test(q))
+  if ((!post && !recoveredItem) || /挂失|学籍|登录|银行|账号|补办|[替帮代]我(?!找(?:到|回)了)/.test(q))
     return
   const returned = /归还|交还|还给.{0,3}失主|送还/.test(q)
   const found = /[找领]回|找到了/.test(q)

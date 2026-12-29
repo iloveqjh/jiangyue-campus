@@ -25,7 +25,7 @@ import { createCampusScopes } from './campus-scope'
 import { asksLiveArrival, contextualQuestion, detailAnswer, detailQuestion, schedulePassage } from './evidence'
 import { answerCourseResourceQuestion } from './learning-resources'
 import { clearlyAsksProductUI, localAccountOperation, localProductTopicFor, nextLessonLookup, productAnswer, receivedPrivateReplyAnswer, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
-import { earlierTimetable, localTimetablePage, taskStep, unclearProductChange } from './product-navigation'
+import { asksToChangeOthersLostPost, earlierTimetable, localTimetablePage, taskStep, unclearProductChange } from './product-navigation'
 import { compareServiceHours, confirmService, currentServiceQuestion, roomName, serviceCapabilityAnswer, servicePurpose, suggestedService } from './service-capability'
 import { campusPickupTime, explainServiceHours, listedServiceHours, mealFollowup, pickupPeriod } from './service-hours'
 import { createExactMaterialLookup, directoryQuery } from './unified-query'
@@ -52,6 +52,8 @@ const transferThreshold = /^(?:请问)?(?:我想?)?(?:[转换]专业|从原专�
 function privateGuidance(query: string, access?: AcademicAccess): CampusAnswer | undefined {
   if (asksForOthersPrivateMessages(query))
     return { text: '学生页面的私密回复只对参与双方可见。你可以在「我的 → 我的消息」查看自己的站内消息，校园助手无法读取他人的消息或私密回复。', sources: [] }
+  if (asksToChangeOthersLostPost(query))
+    return { text: '只有发帖人能更新这条失物帖的状态，其他同学不能代改。请让发帖人在原帖确认。', sources: [] }
   const lesson = nextLessonLookup(query)
   if (asksForOthersCourses(query) || lesson === 'other' || peerLesson.test(query))
     return academicGuidance(false, 'timetable', access)

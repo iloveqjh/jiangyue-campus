@@ -157,6 +157,32 @@ test('首页关注事务显示多少条可以单问，通知日期与其他应�
   }
 })
 
+test('代改失物帖只说明发帖人权限，不引导操作他人原帖', async () => {
+  const prior = '我发的寻物帖怎么标记已找回？'
+  const context = followUpContext(prior, answer(prior, now))
+  for (const question of ['同学发的失物帖，我能替他标记已找回吗？', '我可以帮室友把他发的招领帖标记已归还吗？', '我发的寻物帖，室友能代我改状态吗', '别人的招领帖怎么改成已归还？', '室友的失物帖找到了怎么改状态']) {
+    for (const from of [undefined, context]) {
+      const response = answer(question, now, from)
+      assert.match(response.text, /只有发帖人.*不能代改/, question)
+      assert.doesNotMatch(response.text, /标记已|已更新/, question)
+      assert.equal(response.product, undefined, question)
+      assert.deepEqual(response.sources, [])
+      for (const hasSchoolSource of [false, true]) {
+        let calls = 0
+        await askCampusAgent(async () => {
+          calls++
+        }, question, from, hasSchoolSource)
+        assert.equal(calls, 0, question)
+      }
+    }
+  }
+  assert.match(answer('我发的寻物帖，同学帮我找到了，怎么改状态？', now).text, /标记已找回/)
+  for (const q of ['我替室友发的寻物帖，找到了，谁能改状态？', '我捡到同学的雨伞归还了，招领帖怎么改状态？']) {
+    assert.match(answer(q, now).text, /发帖人.*确认/, q)
+  }
+  assert.doesNotMatch(answer('我室友的饭卡找回了，怎么撤销挂失？', now).text, /发帖人/)
+})
+
 test('查看旧回执或撤下墙上评价，不让学生重新提交', () => {
   const share = answer('我自己的店铺评价只想从校园墙撤下，门店那边还想留着，选哪个', now)
   assert.match(share.text, /评价开放时.*我的评价.*查看门店.*取消墙上分享.*门店讨论保留.*撤回评价.*门店和校园墙/)

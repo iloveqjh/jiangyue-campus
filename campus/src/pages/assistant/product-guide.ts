@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, cancelOnce, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
+import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -541,6 +541,8 @@ export function productFollowUpKind(question: string, context?: ProductContext):
     return 'deviceLayout'
   const scope = context?.topicId === 'my-favorites' ? q.replace(/((?:换[台部个]?|新)(?:手机|设备))(?:重新)?登录/, '$1') : q
   if (mixed.test(q) || /还有个?问题|还想查|换个|再问个|视频|游戏|作业|名单|账号|登录|腾讯(?:会议|文档)|微信(?!号)|公众号|打印店/.test(scope) || keepsAccountOrInboxLocal(q))
+    return
+  if (context?.topicId === communityTopic && asksToChangeOthersLostPost(q))
     return
   if (context && differentSubject.get(context.topicId)?.test(q))
     return

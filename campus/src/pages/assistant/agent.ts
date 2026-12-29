@@ -12,6 +12,7 @@ import { asksNewTransit, ownLesson, peerLesson } from './answers'
 import { numberedLines } from './boarding'
 import { asksLiveArrival } from './evidence'
 import { citedProductAnswer, clearlyAsksProductUI, localProductTopicFor, mayConsultProductGuide, nextLessonLookup, productFollowUpKind, productTopicFor, suggestedProductTopicFor, unrelatedToLocalGuide } from './product-guide'
+import { asksToChangeOthersLostPost } from './product-navigation'
 import { academicFollowUpAudience } from './turns'
 
 interface MaterialReply {
@@ -40,7 +41,7 @@ export function localOnlyQuestion(question: string): boolean {
   if (privateCampusQuestion(question))
     return true
   const q = question.normalize('NFKC').replace(/[\s-]/g, '')
-  return asksLiveArrival(q) || asksNewTransit(q) || numberedLines(q).length > 0
+  return asksToChangeOthersLostPost(q) || asksLiveArrival(q) || asksNewTransit(q) || numberedLines(q).length > 0
 }
 
 export async function askCampusAgent(transport: CloudTransport, question: string, previous?: PreviousQuestion, hasSchoolSource = false): Promise<AgentReply | undefined> {
