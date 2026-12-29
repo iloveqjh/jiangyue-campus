@@ -115,10 +115,16 @@ export default defineConfig(({ mode }) => ({
       name: 'wechat-synchronous-names',
       apply: (_, env) => process.env.UNI_PLATFORM === 'mp-weixin' && env.command === 'build' && process.env.NODE_ENV === 'production',
       enforce: 'post',
-      renderChunk(code, chunk) {
+      renderChunk(code, chunk, output) {
         if (!chunk.fileName.endsWith('.js') || /\basync\b|__awaiter|regenerator/.test(code))
           return
-        return transformWithEsbuild(code, chunk.fileName, { loader: 'js', minifyIdentifiers: true, charset: 'utf8', target: 'esnext' })
+        // Only the assistant's synchronous TS helpers need module-local names
+        // shortened. Keep Vue components and shared runtime chunks unchanged.
+        const format = output.format === 'cjs' && chunk.fileName.startsWith('pages/assistant/')
+          && chunk.moduleIds.length > 0 && chunk.moduleIds.every(id => id.endsWith('.ts'))
+          ? 'cjs'
+          : undefined
+        return transformWithEsbuild(code, chunk.fileName, { loader: 'js', format, minifyIdentifiers: true, charset: 'utf8', target: 'esnext' })
       },
     },
     wotStyles(),
