@@ -56,3 +56,39 @@ test('消息里的红点可一键已读，不会删除通知', () => {
   assert.match(answer('消息页的一键已读会把通知删了吗？').text, /消息仍留|不会删除/)
   assert.notEqual(answer('怎么让微信给我推送系统通知？').product?.topicId, 'my-messages')
 })
+
+test('手填分散教学周时提醒自定义会保留已选周，核对后再保存', () => {
+  for (const question of ['怎么在课表里手动添加只上第2、4、7周的实验课？', '个人课程第1-2周和第7、12周开，怎么录？', '周次不连续时怎么添加一门实验课？', '课表里添加个人课不按单双周排，怎么选？']) {
+    const result = answer(question)
+    assert.equal(result.product?.route, '/pages/timetable/index?source=legacy', question)
+    assert.match(result.text, /添加个人课程.*教学周次.*自定义.*保留.*取消.*核对.*保存课程/, question)
+    assert.doesNotMatch(result.text, /单周|双周|已保存/)
+  }
+})
+
+test('添加课程后区分不规则周次、纯双周与换题', () => {
+  const question = '课表怎么添加个人课程'
+  const previous = { question, sourceIds: [], productContext: answer(question).product }
+  const follow = q => answer(q, undefined, previous)
+  for (const q of ['不是单周也不是双周的怎么选？', '要是周次不规律，怎么选？', '只上第3、5、10周，怎么填？']) {
+    assert.match(follow(q).text, /自定义.*取消.*保存课程/, q)
+    assert.equal(follow(q).product?.route, '/pages/timetable/index?source=legacy', q)
+  }
+  assert.match(follow('双周怎么选？').text, /「双周」/)
+  assert.match(answer('我想录一门单周实验课').text, /「单周」/)
+  const start = '我想加一门课到课表'
+  assert.match(answer('如果周次不连续呢？', undefined, { question: start, sourceIds: [], productContext: answer(start).product }).text, /自定义/)
+  for (const q of ['第2、4、9周的日程怎么加？', '第3周的资料怎么添加到收藏？', '我想给室友录一门第3周的课', '周课表的周次怎么选？', '我怎么切换课表周次？'])
+    assert.doesNotMatch(follow(q).text, /自定义/, q)
+  assert.equal(follow('帮我查室友第3、6、7周上什么课').academicKind, 'timetable')
+})
+
+test('周表重叠课程可点选查看，不建议删除或重录', () => {
+  for (const question of ['周课表有重叠怎么办？', '两门课叠在同个时间，怎么选？']) {
+    const result = answer(question)
+    assert.equal(result.product?.route, '/pages/timetable/index?source=legacy', question)
+    assert.match(result.text, /点.{0,8}重叠.{0,20}选.{0,12}详情/)
+    assert.doesNotMatch(result.text, /删除|重录/)
+  }
+  assert.equal(answer('我加的日程和课表重叠，怎么取消一次？').product?.topicId, 'personal-agenda')
+})

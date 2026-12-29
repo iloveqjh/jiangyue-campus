@@ -32,6 +32,17 @@ export const noticeFact = /哪天|几[号点月]|什么时候|何时|截止(?:�
 
 const timetable = article('timetable-occurrence')
 
+export const weekHint = {
+  text: '在本机课表点「添加个人课程」，填课名、星期和节次。「教学周次」选「自定义」会保留已选周。点周数选中或取消，只留上课的周，核对后点「保存课程」。',
+  route: timetable?.route,
+}
+
+export function customWeeks(q: string) {
+  return !otherPerson.test(q) && !requestRecord.test(q) && !/日程|资料|收藏|开课周|切换|跳转|查看|选课|调课|换教室/.test(q)
+    && /[加填录]|设置|自定义|怎么选|只[选上]|自己选|不(?:连续|规律|规则|固定)/.test(q)
+    && (/[一二三四五六七八九十\d]周|不[是按]?(?:单双|[单双每])周|只上几周/.test(q) || (/周次/.test(q) && !/[单双]周|周课?表/.test(q)))
+}
+
 // A preview compares courses. It cannot assign a student's teaching group.
 export function asksOwnGroup(q: string) {
   return !/作业|比赛|报名|社团|共同空档|任务|成绩|考试|学号|名单/.test(q)
@@ -46,7 +57,7 @@ export function groupHint(body: string) {
 }
 
 function setupGuide(q: string) {
-  if (!/组|同步|[单双]周|手[动工填]|社区|重叠|叠[在一]|压住|备份/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
+  if (!/组|同步|周|手[动工填]|社区|重叠|叠[在一]|压[住在]|备份/.test(q) || external.test(q) || keepsAccountOrInboxLocal(q) || /顺便|还想查|导出|导入|代查|批量|学号|成绩|考试|选课结果|名单|密码|电话|帮我查|列出|调取/.test(q))
     return
   const local = (title: string, ...markers: string[]) => {
     const topic = article('timetable', ...markers)
@@ -65,7 +76,7 @@ function setupGuide(q: string) {
   }
   if (/社区/.test(q) && /课程?表/.test(q) && /创建|建[一个张]?空|弄个?空|从零|[加填]课/.test(q) && !/教务|导入|共享|给我查/.test(q))
     return local('本机课表 · 新建课程', '无需开通社区', '先创建空课表', '添加个人课程')
-  if (/重叠|叠[在一]|压住/.test(q) && /门课|课程|课表|节课/.test(q) && /[看找查]|教室|详情/.test(q) && !/教务|考试|空教室/.test(q)) {
+  if (/重叠|叠[在一]|压[住在]/.test(q) && /门课|课程|课表|节课|周表/.test(q) && /[看找查点选]|教室|详情|怎么办/.test(q) && !/教务|考试|空教室|日程/.test(q)) {
     const topic = local('本机课表 · 查看重叠课程')
     return topic && { ...topic, body: '在本机课表点标有「重叠」的色块，再从课程列表选要看的那一门，进详情看教室和节次。查看不会改动课程。' }
   }
@@ -73,6 +84,10 @@ function setupGuide(q: string) {
     return local('查看本机旧课表', '手填课', '待同步时')
   if (requestRecord.test(q) || /作业|报名|选课|小组|比赛|共同空档|查询|查我/.test(q))
     return
+  if (/课/.test(q) && customWeeks(q)) {
+    const topic = local('本机课表 · 自定义周次')
+    return topic && { ...topic, body: weekHint.text }
+  }
   if (/组/.test(q) && /课表|本机/.test(q) && /换|改选|改分组|重选/.test(q) && !/教务|[替帮代]我/.test(q)) {
     const topic = local('本机课表 · 改选分组', '点组名', '班级通知')
     return topic && { ...topic, body: `在本机课表点「课表设置 → 专业与分组」。${topic.body}` }

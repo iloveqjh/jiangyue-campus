@@ -2,7 +2,7 @@ import type { CampusAnswer } from './answers'
 import guide from '../../../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
 import { clearlyAsksProductUI, findProductGuideTopic, mayConsultProductGuide, suggestProductGuideTopic } from '../../../cloudfunctions/communityApi/lib/campus-product-match.mjs'
 import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccountOrInboxLocal } from '../../../cloudfunctions/communityApi/lib/campus-sections.mjs'
-import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep } from './product-navigation'
+import { asksOwnGroup, asksToChangeOthersLostPost, cancelOnce, customWeeks, followedOnHome, groupHint, guideExcerpt, isTaskStep, lostStatus, memberGuide, noBallot, noticeFact, otherTaskApplication, productNavigation, publicReplyChange, sharedInvite, stayPrivate, taskGuide, taskStep, weekHint } from './product-navigation'
 
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
@@ -23,7 +23,7 @@ const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点�
 const mixed = /顺便|另外(?![一两三四五六七八九十\d]+[条项件])|同时(?!段)|还想问|再帮我/
 
 type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
-type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'group' | 'stuck' | 'unsupported' | keyof typeof articleSteps | NonNullable<ReturnType<typeof taskStep>>
+type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'customWeeks' | 'group' | 'stuck' | 'unsupported' | keyof typeof articleSteps | NonNullable<ReturnType<typeof taskStep>>
 type FollowUpHint = string | { text: string, route?: string }
 export type ProductTopic = typeof guide.topics[number] & { followUp?: Partial<Record<FollowUpStep, FollowUpHint>> }
 
@@ -173,7 +173,8 @@ function studentAction(q: string) {
   if (/校历.*[点选跳].{0,12}[看查找].{0,7}课/.test(q))
     return 'calendar'
   if ((/组/.test(q) && /课|专业/.test(q) && /区别|预览|分不清|差异/.test(q) && !/作业/.test(q))
-    || (/[单双]周/.test(q) && /添加|录|填/.test(q) && /课/.test(q))) {
+    || (/[单双]周/.test(q) && /添加|录|填/.test(q) && /课/.test(q))
+    || (/课表/.test(q) && asksToAddCourse(q))) {
     return 'timetable'
   }
   if (/(?:节课|课次|课程详情).*(?:讲义|教材)|课程讨论.*怎么发|课程资料.*(?:提问|发.{0,3}问题)|小程序.*[找进].{0,5}复习资料/.test(q))
@@ -558,6 +559,8 @@ export function productFollowUpKind(question: string, context?: ProductContext):
       return 'localContact'
     return
   }
+  if (context?.topicId === 'timetable' && customWeeks(q))
+    return 'customWeeks'
   for (const step in articleSteps) {
     if (!articleStep(step) || articleSteps[step][0] !== context?.topicId)
       continue
@@ -660,6 +663,8 @@ function followUpHint(topic: ProductTopic, kind?: FollowUpKind) {
       return `投稿开放时，打开「我的 → 我的投稿」。${text}`
     return text
   }
+  if (kind === 'customWeeks')
+    return weekHint
   if (kind === 'group')
     return groupHint(topic.body)
   if (kind === 'addCourse') {
