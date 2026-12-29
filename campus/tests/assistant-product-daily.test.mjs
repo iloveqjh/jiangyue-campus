@@ -135,6 +135,15 @@ test('创建下学期空表要保留旧课，切回时不用再建表或恢复�
     assert.notEqual(read(query, now, follow).product?.topicId, 'timetable-semester', query)
 })
 
+test('新建空学期只说明旧课程和切回，明确问备份才展示备份操作', () => {
+  for (const q of ['建下学期的空表，会把这学期我加的课冲掉吗？', '开个新学期时原来的课表会被覆盖吗？']) {
+    const answer = read(q, now)
+    assert.match(answer.text, /学期管理.*新建学期.*新表为空.*旧学期课程和调整会保留.*切回时.*其他学期/, q)
+    assert.doesNotMatch(answer.text, /备份|恢复|覆盖/, q)
+  }
+  assert.match(read('本机课表新建学期后旧课会保留吗，能备份吗？', now).text, /新建学期[\s\S]*本学期备份.*保存一份备份/)
+})
+
 test('解绑演示课表和清理本机社区数据指向各自操作，手填课表都保留', () => {
   for (const q of ['不想再看演示同学的课了，从哪退，我自己手填的课还在吗', '演示课表怎么解绑，排好的课会丢吗', '怎么退出演示课表？我手填的课还在吗？', '我的课表里手填的课，怎么退出演示身份才能保留？']) {
     assert.ok(read(q, now).product?.isTab, q)

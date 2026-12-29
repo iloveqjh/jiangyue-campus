@@ -31,6 +31,8 @@ export const followedOnHome = [/首页/, /关注|加[入到]?近期/, /显示|�
 export const noticeFact = /哪天|几[号点月]|什么时候|何时|截止(?:到|日(?!期?的)|时(?!间?的))|报名(?:费|截止|入口|材料)|哪些材料|什么材料|要[带交]|怎么报名/
 
 const timetable = article('timetable-occurrence')
+const term = 'timetable-semester'
+const termBackup = () => article(term, '本学期备份', '更新当前备份')
 
 export const weekHint = {
   text: '在本机课表点「添加个人课程」，填课名、星期和节次。「教学周次」选「自定义」会保留已选周。点周数选中或取消，只留上课的周，核对后点「保存课程」。',
@@ -191,7 +193,7 @@ function scheduleGuide(q: string) {
   if ((stopped || (/课表/.test(q) && /[停调改]过|[调改]错|[调停].{0,4}一[次回]|停课了/.test(q))) && /还原|恢复|撤销|改回|弄回|找回/.test(q))
     return article('timetable-occurrence', '回原周', '只影响本机')
   if (/专业|模板/.test(q) && /调课|课程|课表|学期/.test(q) && /留[个一份]*底|备份|存档/.test(q) && /保留|备份|恢复|改选|换/.test(q) && !/作业|文件|云端|导出/.test(q))
-    return article('timetable-semester', '本学期备份', '更新当前备份')
+    return termBackup()
   if (/^(?:我的|本[机地])?课程?表[?。!]*$/.test(q) && timetable)
     return { ...timetable, title: '我的课表', body: '点「我的 → 我的课表」，选择要看的教学周和日期。' }
   const edit = quickTimetableEdit(q)
@@ -204,10 +206,10 @@ function scheduleGuide(q: string) {
     && (earlierTimetable.test(q) || /上个?学期|前一个学期|[旧老原]学期|原[来先]的|旧课表/.test(q))
     && /课程?表|学期管理|新学期|排课|空表|首页/.test(q)
   const backup = /课程?表/.test(q) && /备份/.test(q) && !/新建学期|导[入出]|帮我/.test(q)
-    ? article('timetable-semester', '本学期备份', '更新当前备份')
+    ? termBackup()
     : undefined
   if (switchBack) {
-    const topic = article('timetable-semester', '学期管理', '旧学期课程', '切回时')
+    const topic = article(term, '学期管理', '旧学期课程', '切回时')
     if (!topic)
       return
     const change = topic.body.replace('新表为空，', '')
@@ -234,7 +236,7 @@ function scheduleGuide(q: string) {
   }
   const newTerm = /[开建创][了好过]?一?个?(?:新的?|下个?)学期/.test(q)
   if (newTerm && /旧学期|原来的|[老新旧空]表|课表|学期管理/.test(q) && /[切留清丢冲]|哪里|哪儿|在哪|怎么|覆盖/.test(q))
-    return article('timetable-semester')
+    return article(term, ...(/备份/.test(q) ? [] : ['学期管理', '新建学期', '新表为空', '切回时']))
   if (/专业/.test(q) && /[单独手先].{0,6}[排填录加]/.test(q) && /选修|个人课|一门课/.test(q) && !/申请|选课|退课|报名/.test(q))
     return article('timetable', '我的课表', '先创建空课表', '添加个人课程')
 }
