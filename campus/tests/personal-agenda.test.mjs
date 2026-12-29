@@ -18,6 +18,7 @@ const { default: Agenda } = await import('../src/pages/agenda/index.vue')
 const { default: Calendar } = await import('../src/pages/calendar/index.vue')
 const { default: Timetable } = await import('../src/pages/timetable/index.vue')
 const { default: Availability } = await import('../src/pages/availability/index.vue')
+const { default: VotePanel } = await import('../src/pages/availability/VotePanel.vue')
 const { tiles } = await import('../src/pages/availability/slots.ts')
 const { collectReply, inviteCode, newPoll, parseInvite, pollResults, replyCode } = await import('../src/pages/availability/poll.ts')
 const future = '2097-04-13'
@@ -660,6 +661,69 @@ test('切换模拟班组和成员投票不覆盖活动草稿的时间范围', as
   view.chooseData(false)
   assert.equal(view.range.date, future)
   assert.equal(view.draft.value, 'draft.A')
+})
+
+test('从成员卡重开可主动继续上次填报，换一份邀请、换号和过期不串票', async (t) => {
+  const { db } = fixture(t)
+  const now = Date.parse('2026-12-01T12:00:00+08:00')
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now })
+  const range = { date: '2026-12-02', through: '2026-12-02', start: '08:00', end: '09:00', duration: 60 }
+  if (!('HTMLElement' in globalThis)) {
+    globalThis.HTMLElement = class {}
+    t.after(() => {
+      delete globalThis.HTMLElement
+    })
+  }
+  const original = newPoll(range, 2, now)
+  const other = newPoll(range, 2, now)
+  const panel = (scope, memberEntry = true) => {
+    const lifetime = effectScope()
+    t.after(() => lifetime.stop())
+    return mountSetup(lifetime, () => VotePanel.setup({ scope, range, memberEntry }, { emit() {}, expose() {} }))
+  }
+  const first = panel('student-a')
+  first.enter(inviteCode(original, 0))
+  first.toggle(0)
+  first.prepareReply()
+  const code = first.output.value.code
+  const saved = structuredClone(db)
+  const again = panel('student-a')
+  assert.equal(again.mode.value, 'member')
+  again.changeMode('member')
+  assert.equal(!!again.invite.value, false, '重复点成员页签不应带入旧票')
+  assert.equal(again.output.value, undefined)
+  assert.equal(again.canResume.value, true)
+  assert.equal(panel('student-b').canResume.value, false)
+  again.resumeInvite()
+  assert.equal(again.invite.value.poll, original.id)
+  assert.equal(again.marks.value, '10')
+  assert.equal(again.output.value.code, code)
+  assert.deepEqual(db, saved)
+  const standard = panel('student-a', false)
+  assert.equal(standard.mode.value, 'owner')
+  standard.changeMode('member')
+  assert.equal(standard.output.value.code, code)
+  const fresh = panel('student-a')
+  fresh.inviteDraft.value = inviteCode(other, 0)
+  assert.equal(fresh.canResume.value, false)
+  fresh.resumeInvite()
+  fresh.changeMode('member')
+  fresh.changeMode('owner')
+  fresh.changeMode('member')
+  assert.equal(fresh.invite.value, undefined)
+  assert.equal(fresh.inviteDraft.value, inviteCode(other, 0))
+  fresh.enter(fresh.inviteDraft.value)
+  assert.equal(fresh.inviteDraft.value, '')
+  assert.equal(fresh.invite.value.poll, other.id)
+  assert.equal(fresh.marks.value, '00')
+  assert.equal(fresh.output.value, undefined)
+  assert.equal(fresh.canResume.value, false)
+  const waiting = panel('student-a')
+  assert.equal(waiting.canResume.value, true)
+  await nextTick()
+  t.mock.timers.tick(other.expires - now)
+  assert.equal(waiting.canResume.value, false)
+  assert.equal(panel('student-a').canResume.value, false)
 })
 
 test('只有明确的成员填报入口预选成员，不从链接接管投票或导入邀请码', async (t) => {

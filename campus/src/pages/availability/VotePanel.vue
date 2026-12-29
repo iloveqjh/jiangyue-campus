@@ -27,6 +27,9 @@ const voteRoot = ref<ComponentPublicInstance | HTMLElement>()
 const newPollOpen = ref(false)
 const ownerStep = ref<'invite' | 'receive' | ''>('')
 const inviteFormOpen = ref(false)
+const inviteDraft = ref('')
+const resumeUntil = ref(0)
+const canResume = computed(() => !invite.value && !inviteDraft.value.trim() && checkedAt.value < resumeUntil.value)
 const inviteCodeVisible = ref(false)
 const replyCodeVisible = ref(false)
 let deadlineTimer: ReturnType<typeof setTimeout> | undefined
@@ -91,6 +94,7 @@ function refreshDeadline() {
   const future = [
     deadline.value,
     invite.value?.expires,
+    resumeUntil.value,
     ...(results.value?.ranked.map(slotStart) || []),
     ...(invite.value ? tiles(invite.value.range).map(slotStart) : []),
   ]
@@ -104,7 +108,7 @@ function cancelPrefill() {
   prefilling.value = false
 }
 
-watch([poll, invite], refreshDeadline)
+watch([poll, invite, resumeUntil], refreshDeadline)
 watch(memberDays, (days) => {
   if (days.length && !days.includes(day.value))
     day.value = days[0]!
@@ -162,6 +166,8 @@ watch(() => props.scope, () => {
   newPollOpen.value = false
   inviteFormOpen.value = false
   replyCodeVisible.value = false
+  inviteDraft.value = ''
+  resumeUntil.value = 0
   act(() => {
     const ids = uni.getStorageSync(ownerKey.value)
     if (Array.isArray(ids)) {
@@ -169,22 +175,50 @@ watch(() => props.scope, () => {
       if (ids.length)
         loadOwner(ids[0])
     }
+    // A link for a new invitation must not silently select the previous poll.
+    if (props.memberEntry) {
+      const code = lastInviteCode()
+      if (code) {
+        try {
+          resumeUntil.value = parseInvite(code, Date.now()).expires
+        }
+        catch {
+          info.value = '上次邀请已失效，请粘贴新邀请码。'
+        }
+      }
+    }
   })
 }, { immediate: true })
 
+function lastInviteCode() {
+  const code: unknown = uni.getStorageSync(lastInviteKey.value)
+  return typeof code === 'string' ? code : ''
+}
+
+function resumeInvite() {
+  if (inviteDraft.value.trim())
+    return
+  act(() => {
+    const saved = lastInviteCode()
+    if (saved) {
+      openMemberInvite(saved)
+    }
+    else if (canResume.value) {
+      resumeUntil.value = 0
+      info.value = '上次邀请已清除，请重新粘贴邀请码。'
+    }
+  })
+}
+
 function changeMode(next: 'owner' | 'member') {
+  if (next === mode.value)
+    return
   cancelPrefill()
-  if (next !== mode.value)
-    emit('invalidateChoice')
+  emit('invalidateChoice')
   mode.value = next
   info.value = ''
-  if (next === 'member' && !invite.value) {
-    act(() => {
-      const saved: unknown = uni.getStorageSync(lastInviteKey.value)
-      if (typeof saved === 'string' && saved)
-        openMemberInvite(saved)
-    })
-  }
+  if (next === 'member' && !invite.value && !props.memberEntry)
+    resumeInvite()
 }
 function create() {
   act(() => {
@@ -254,6 +288,7 @@ function openMemberInvite(code: string) {
   const recovered = prior ? { code: replyCode(next, prior.revision, prior.marks), withdrawn: prior.marks === 'x' } : undefined
   cancelPrefill()
   invite.value = next
+  inviteDraft.value = ''
   viewedBallot = prior
   day.value = next.range.date
   marks.value = prior?.marks && prior.marks !== 'x' ? prior.marks : '0'.repeat(tiles(next.range).length)
@@ -515,13 +550,16 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
         <text v-if="invite && !openInvite" class="notice">邀请已过期，请向发起人获取新邀请。</text>
         <form @submit="enter($event.detail.value.code)">
           <view class="code-fields">
-            <textarea name="code" class="field" :maxlength="1200" aria-label="邀请码" placeholder="粘贴发给你的邀请码" />
+            <textarea v-model="inviteDraft" name="code" class="field" :maxlength="1200" aria-label="邀请码" placeholder="粘贴发给你的邀请码" />
             <button class="primary" role="button" tabindex="0" form-type="submit">
               打开我的邀请
             </button>
           </view>
         </form>
-        <button v-if="invite && openInvite && inviteFormOpen" class="subtle" role="button" tabindex="0" @click="inviteFormOpen = false; info = ''">
+        <button v-if="canResume" class="subtle" role="button" tabindex="0" @click="resumeInvite">
+          继续上次填报
+        </button>
+        <button v-if="invite && openInvite && inviteFormOpen" class="subtle" role="button" tabindex="0" @click="inviteFormOpen = false; inviteDraft = ''; info = ''">
           返回当前邀请
         </button>
         <text v-if="info" role="status" class="notice">{{ info }}</text>

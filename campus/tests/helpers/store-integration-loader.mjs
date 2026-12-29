@@ -11,7 +11,7 @@ realPages.push('/src/App.vue', '/src/pages/account/index.vue', '/src/pages/accou
 realPages.push('/src/components/CommunityPost.vue', '/src/pages/community/post-reply-line.vue')
 realPages.push('/src/components/RecentAffairs.vue')
 realPages.push('/src/pages/agenda/index.vue')
-realPages.push('/src/pages/availability/index.vue')
+realPages.push('/src/pages/availability/index.vue', '/src/pages/availability/VotePanel.vue')
 realPages.push('/src/pages/profile/content.vue')
 realPages.push('/src/components/FloatingAssistant.vue', '/src/pages/assistant/index.vue', '/src/pages/assistant/query.vue')
 realPages.push('/src/pages/assistant/CampusNoticePanel.vue')
