@@ -1,0 +1,143 @@
+/* eslint-disable test/no-import-node-test -- Run with node --test. */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import guide from '../cloudfunctions/communityApi/lib/campus-product-guide.json' with { type: 'json' }
+import './helpers/app-loader.mjs'
+
+const { createCampusTurnAnswerer } = await import('../src/pages/assistant/turns.ts')
+const { askCampusAgent } = await import('../src/pages/assistant/agent.ts')
+const { followUpContext } = await import('../src/pages/assistant/conversation.ts')
+const { localAccountOperation, localProductTopicFor, productFollowUpKind } = await import('../src/pages/assistant/product-guide.ts')
+const answer = createCampusTurnAnswerer([])
+const now = new Date('2026-12-27T03:00:00+08:00')
+
+function expectSteps(steps) {
+  let previous
+  for (const [question, topicId, phrase] of steps) {
+    const result = answer(question, now, previous)
+    assert.equal(result.product?.topicId, topicId, question)
+    assert.match(result.text, phrase, question)
+    assert.ok(guide.topics.find(item => item.id === topicId).body.includes(result.text), question)
+    assert.deepEqual(result.sources, [])
+    previous = followUpContext(question, result)
+  }
+}
+
+test('从哪儿点进周边和单次换教室都能找到对应操作，地点事实不作为操作', () => {
+  for (const q of ['已收录的校外去处，江粤周边从哪儿点进去？', '周边目录从哪里进呀']) {
+    const result = answer(q, now)
+    assert.equal(result.product?.topicId, 'nearby-places', q)
+    assert.equal(result.product.route, '/pages/nearby/index')
+    assert.match(result.text, /查校园.*江粤周边/)
+  }
+  for (const q of ['我下节课换教室要怎么在课表改', '课表里怎么改这节课的上课地点？']) {
+    const result = answer(q, now)
+    assert.equal(result.product?.topicId, 'timetable-occurrence', q)
+    assert.match(result.text, /只改这一次/)
+    assert.equal(result.product.route, '/pages/timetable/index?source=legacy')
+  }
+  for (const q of ['下节课是不是换教室了？', '老师通知我每周都换教室，课表咋改', '江粤周边哪个去处离校门最近？'])
+    assert.ok(!['nearby-places', 'timetable-occurrence'].includes(answer(q, now).product?.topicId), q)
+})
+
+test('先分清本机操作、演示身份和读取别人的记录', () => {
+  for (const [question, topic] of [
+    ['想备份本学期课表，调过的课程能留着吗？', 'timetable-semester'],
+    ['新学期的课表建好了，还能切回旧的那张吗？', 'timetable-semester'],
+    ['我没填学号，演示成绩是我的真实分数吗？', 'academic-access'],
+    ['同学乙的成绩算我本人的吗？', 'academic-access'],
+    ['想把演示身份解绑，手填课会消失吗？', 'academic-access'],
+    ['演示账号登录能填我自己的密码吗？', 'campus-account'],
+  ]) {
+    assert.equal(localAccountOperation(question), topic, question)
+    assert.equal(localProductTopicFor(question)?.id, topic, question)
+  }
+  for (const q of ['查我同学这学期的课表备份', '查一下同学乙考试考了多少分', '帮我查室友的真实成绩和演示成绩', '演示登录能拿到别人的学号吗', '我忘记校园网密码了', '查我上学期课表', '学校允许备份教务课表吗？'])
+    assert.equal(localAccountOperation(q), undefined, q)
+})
+
+test('社区选人、公开、看消息和评价各有不同按钮', async () => {
+  expectSteps([
+    ['楼主想单独回一位留言的同学，怎么发私密回复？', 'private-reply', /仅我和.*核对/],
+    ['我改回公开会自动发吗？', 'private-reply', /清空.*不能转/],
+    ['换个问题，在什么地方看我的门店评价？', 'shop-reviews', /开放.*我的评价/],
+    ['删除评论通知会把原来的回复也删掉吗？', 'my-messages', /删除通知.*不会删除帖子或评论/],
+    ['以前点过收藏的帖子换手机还能同步吗？', 'my-favorites', /本机.*不会自动同步/],
+    ['取消收藏会删掉原帖吗？', 'my-favorites', /不删原帖/],
+    ['那我自己发过的帖子从哪里看？', 'publishing-messages', /我的发布/],
+  ])
+  assert.equal(answer('怎么找同学回我的私密消息？').product?.topicId, 'my-messages')
+  for (const q of ['私密回复一直待选同学，怎么选收件人？', '我想交个使用故障的意见反馈，在哪写？']) {
+    assert.equal(await askCampusAgent(() => assert.fail('本地操作不应外呼'), q), undefined)
+  }
+})
+
+test('资料纠错、使用故障和推荐资料即使连续提问也要换入口', () => {
+  expectSteps([
+    ['校园服务里地址写错了，怎么私下报错？', 'material-feedback', /私密提交给维护者/],
+    ['小程序的意见反馈能附图吗？', 'product-feedback', /写反馈/],
+    ['一条反馈能放几张截图？', 'product-feedback', /最多三张/],
+    ['那怎么撤掉？', 'product-feedback', /移除.*撤回/],
+    ['想把公开的讲义投稿到资料库', 'material-proposal', /投稿开放/],
+    ['备注其他人能看见吗？', 'material-proposal', /仅审核/],
+    ['提交后马上收录吗？', 'material-proposal', /待审核/],
+  ])
+})
+
+test('课表、日程、预约和邀请问的是不同操作', () => {
+  expectSteps([
+    ['专业有两个分组，在哪里预览区别？', 'timetable', /预览.*返回对照/],
+    ['本机课表只上单周的课程怎么添加？', 'timetable', /单周.*双周/],
+    ['校历选了日期想直接看当天的课', 'calendar', /当天课表/],
+    ['点了一节课，想从那里看这门课的讲义', 'learning-resources', /课程详情/],
+    ['待办点成已完成了，怎么恢复？', 'personal-agenda', /恢复/],
+    ['能让手机提醒我吗？', 'personal-agenda', /添加到手机日历.*写入手机日历/],
+    ['活动发布前怎么找大家都有空的时段？', 'common-availability', /找时间和教室/],
+    ['邀请码能发群里共用吗？', 'common-availability', /每人.*下一份邀请/],
+    ['它提示已过期，怎么办？', 'common-availability', /请向发起人/],
+  ])
+})
+
+test('短追问引用当前手册，旧版与临近的新话题都不挪用原句', () => {
+  for (const [topicId, question, fresh] of [
+    ['home-layout', '想先预览一下效果', '想先预览一下提交的作业'],
+    ['personal-agenda', '手机日历能提醒吗', '手机上能提醒考试报名吗'],
+    ['community-help', '申请人现在能看见我的联系方式吗', '能查申请人的联系方式吗'],
+    ['student-affairs', '这就算报名了吗？', '比赛正式报名截止是几号？'],
+    ['common-availability', '只收到一份能算全员吗', '奖学金申请过期了能补交吗'],
+    ['product-feedback', '怎么撤？', '刚发的帖子怎么撤？'],
+  ]) {
+    const productContext = { topicId, revision: guide.revision }
+    assert.ok(productFollowUpKind(question, productContext), question)
+    assert.equal(productFollowUpKind(fresh, productContext), undefined, fresh)
+    const stale = { question: '', sourceIds: [], productContext: { ...productContext, revision: guide.revision - 1 } }
+    assert.match(answer(question, now, stale).text, /手册已更新/, question)
+  }
+})
+
+test('操作说明不能代替学校事实、其他平台或真实的办事结果', () => {
+  for (const q of [
+    '能查室友的课表备份吗？',
+    '怎么读取其他同学的私密回复？',
+    '腾讯会议邀请码过期了怎么办？',
+    '帮我查一下投稿审核通过没',
+    '我想给校外杂志投稿，怎么联系编辑？',
+    '学校奖学金到底要交哪些材料？',
+    '看看我的排名和报名结果',
+    '这学期课表上双周第一节是什么课？',
+    '打印店在哪里？顺便看看我的意见反馈',
+    '我想自动替别人提交投稿',
+    '学校系统里的教室借用成功了没？',
+  ]) {
+    assert.equal(answer(q).product, undefined, q)
+  }
+  for (const [topicId, question] of [
+    ['home-layout', '想看视频预览效果'],
+    ['community-help', '我的课表不见了'],
+    ['material-proposal', '作业提交后马上公开吗'],
+    ['common-availability', '邀请我参加社团群里活动的人是谁'],
+    ['private-reply', '怎么把账号转为公开'],
+  ]) {
+    assert.equal(productFollowUpKind(question, { topicId, revision: guide.revision }), undefined, question)
+  }
+})

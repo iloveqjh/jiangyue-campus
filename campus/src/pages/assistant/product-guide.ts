@@ -6,6 +6,18 @@ import { asksAboutReceivedPrivateReply, asksForOthersPrivateMessages, keepsAccou
 export { clearlyAsksProductUI, mayConsultProductGuide }
 
 const tabPages = new Set(['/pages/index', '/pages/campus', '/pages/publish', '/pages/assistant/index', '/pages/profile'])
+const messageTopic = 'my-messages'
+const communityTopic = 'community-help'
+const agendaTopic = 'personal-agenda'
+const availabilityTopic = 'common-availability'
+const occurrenceTopic = 'timetable-occurrence'
+const feedbackTopic = 'product-feedback'
+const correctionTopic = 'material-feedback'
+const proposalTopic = 'material-proposal'
+const affairTopic = 'student-affairs'
+const localOnly = new Set([feedbackTopic, 'private-reply', proposalTopic, 'shop-reviews'])
+const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,8}(?:点不动|[出报]错|卡住).{0,16}(?:截图|反馈)/
+const mixed = /顺便|另外|同时(?!段)|还想问|再帮我/
 
 type FollowUpStep = 'entry' | 'next' | 'personal' | 'back' | 'privateReply' | 'markAllRead' | 'selectedDate' | 'undo'
 type FollowUpKind = FollowUpStep | 'save' | 'addCourse' | 'stuck' | 'unsupported' | keyof typeof articleSteps
@@ -27,26 +39,27 @@ export interface ProductLink extends ProductContext {
 
 export function productTopicFor(question: string) {
   if (asksAboutReceivedPrivateReply(question) && !asksForOthersPrivateMessages(question))
-    return guide.topics.find(topic => topic.id === 'my-messages')
-  return findProductGuideTopic(question, guide)
+    return guide.topics.find(topic => topic.id === messageTopic)
+  const topic = findProductGuideTopic(question, guide)
+  // New local workflows must not become model permissions, even if a student
+  // types the whole article title or the old matcher sees a material correction.
+  if (topic && !localOnly.has(topic.id) && !(topic.id === correctionTopic && appFeedback.test(question)))
+    return topic
 }
 
 export function receivedPrivateReplyAnswer() {
-  return productFollowUpAnswer('privateReply', { topicId: 'my-messages', revision: guide.revision })
+  return productFollowUpAnswer('privateReply', { topicId: messageTopic, revision: guide.revision })
 }
 
 export function suggestedProductTopicFor(question: string) {
   return suggestProductGuideTopic(question, guide)
 }
 
-// Keep these paraphrases on the answer path. The model's scope checks also use
-// productTopicFor and suggestedProductTopicFor, so neither should learn from them.
-const appFeedback = /意见反馈|使用故障|(?:页面|小程序).{0,6}(?:点不动|出错).{0,16}截图/
-
 export function unrelatedToLocalGuide(q: string) {
   return /(?:退款|付款|收款|支付|兑换)码|(?:同桌|同学|舍友|室友|他人|别人|[他她]的).{0,8}(?:连续签|签到记录|[春秋]季的?课)|(?:学习通|钉钉|考勤|课堂).{0,8}(?:连续签|打卡)/.test(q)
-    || (appFeedback.test(q) && !guide.topics.some(item => item.id === 'product-feedback'))
-    || /(?:帖子?|回复|评论).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学)的(?:寻物|招领)帖|(?:作业|道题|习题|课后题)的?答案/.test(q)
+    || mixed.test(q) || (/投稿/.test(q) && /杂志|报社|公众号|校外|代投|替别人|帮我查/.test(q))
+    || /(?:微信|微博|抖音).{0,6}(?:意见反馈|私密回复|投稿)|(?:朋友|室友|同学|他人|别人).{0,6}收藏的帖|材料.{0,9}(?:盖|通过审核)|(?:查一下|删除).*意见反馈/.test(q)
+    || /(?:帖子?|回复|评论)(?!通知).{0,8}删除|已删[除了]?的?帖|(?:他人|别人|同学)的(?:寻物|招领)帖|(?:作业|道题|习题|课后题)的?答案/.test(q)
 }
 
 // Only route a request to check the next lesson. An edit or an errand between
@@ -66,40 +79,106 @@ export function nextLessonLookup(q: string) {
   return 'unclear'
 }
 
+// An account or demo label can look like a request for a record. Only match
+// how the demo works or how to manage a local semester, never a lookup.
+export function localAccountOperation(q: string) {
+  if (mixed.test(q) || /同桌|[室舍]友|朋友|同学(?![甲乙])|别人|他人|[他她]的|调取|几分|多少|学校规定|校园网|教务系统|自动|同步|导[入出]|[查:：=]|\d{4}/.test(q))
+    return
+  if (/演示(?:[账帐]号)?登录/.test(q) && /填|用|真实|虚构/.test(q))
+    return 'campus-account'
+  if ((/演示(?:身份|课表|成绩)/.test(q) && /解绑|退[出掉]|保留|手填|虚构|真实|[是算]我|本人/.test(q))
+    || /同学[甲乙].*(?:排课|成绩).{0,4}[是算]我/.test(q)) {
+    return 'academic-access'
+  }
+  if (/课程?表/.test(q) && !/教务|学校|成绩|考试|密码|学号/.test(q) && /备份|学期.*切回/.test(q))
+    return 'timetable-semester'
+}
+
+function studentAction(q: string) {
+  const account = localAccountOperation(q)
+  if (account)
+    return account
+  if (keepsAccountOrInboxLocal(q) || /代[办交签发]|替我|学校规定|导出|批量|他人的|别人的|[室舍]友的|同桌的/.test(q))
+    return
+  if (appFeedback.test(q))
+    return feedbackTopic
+  if (/投稿/.test(q) && !/别人|他人|查.*通过/.test(q) && /想|如何|怎么|提交|草稿|退回|待审|撤回|第一步/.test(q))
+    return proposalTopic
+  if (/推荐.{0,6}资料库/.test(q) && /讲义|教程|公开课/.test(q))
+    return proposalTopic
+  if (/门店评价|我的评价/.test(q) && /自己|我|查看|分享/.test(q))
+    return 'shop-reviews'
+  if (/回(?:复|给)?我的私密(?:消息|回复)/.test(q))
+    return messageTopic
+  if ((/私密回复|私密发送|待选同学|仅双方可见/.test(q) && /选|怎么(?:发|私密回)|发送|设成/.test(q))
+    || (/帖子|楼主|留言/.test(q) && /只回[复给]|单独回|私下回/.test(q))) {
+    return 'private-reply'
+  }
+  if (/通知/.test(q) && /删/.test(q) && /消息|评论通知|互动通知/.test(q) && !/微信|推送/.test(q))
+    return messageTopic
+  if (/收藏/.test(q) && /帖子|原帖/.test(q) && /换.{0,3}(?:机|手机|设备)|同步|跟过来/.test(q))
+    return 'my-favorites'
+  if ((/回收站/.test(q) && /帖/.test(q)) || /(?:我|自己).{0,6}发过的(?:帖|都在|在哪)/.test(q))
+    return 'publishing-messages'
+  if ((/社区/.test(q) && /开通|在哪开/.test(q) && /评论|发帖/.test(q))
+    || (/数据与隐私/.test(q) && /删除|清掉/.test(q))) {
+    return 'community-access'
+  }
+  if (/任务|帮忙/.test(q) && /撤回申请|申请.*(?:退出|没空)|完成.*(?:[钱付]|酬谢)|酬谢.*担保/.test(q))
+    return communityTopic
+  if (/材料.*(?:打.{0,2}[勾钩]|[勾钩]选|勾完)|报名截止.*比赛日|(?:比赛|竞赛).*演示.{0,12}日期|(?:事务|办事指南).*(?:改期|修订|复制链接)|(?:栏目|入口).*找通知/.test(q))
+    return affairTopic
+  if (/日程.*(?:改时间|改期|日历|移出|每周)|待办.*完成.{0,16}(?:[撤改]|恢复)|活动帖.*日程|校园墙.*(?:讲座|活动).{0,12}点哪/.test(q))
+    return agendaTopic
+  if (/教室.*(?:资料不足|活动草稿)|活动草稿.*教室|(?:班|专业|大家|大伙).{0,20}都(?:有空|没排课|没课)/.test(q))
+    return availabilityTopic
+  if (/校历.*[点选跳].{0,12}看.{0,7}课/.test(q))
+    return 'calendar'
+  if ((/组/.test(q) && /课|专业/.test(q) && /区别|预览|分不清|差异/.test(q) && !/作业/.test(q))
+    || (/[单双]周/.test(q) && /添加|录|填/.test(q) && /课/.test(q))) {
+    return 'timetable'
+  }
+  if (/(?:节课|课次|课程详情).*(?:讲义|教材)|课程讨论.*怎么发|课程资料.*(?:提问|发.{0,3}问题)|小程序.*[找进].{0,5}复习资料/.test(q))
+    return 'learning-resources'
+  if (/校园服务|资料|地点/.test(q) && /报错|纠错|反馈/.test(q) && /写错|有误|不对|私下|私密/.test(q))
+    return correctionTopic
+}
+
 function localWorkflow(q: string) {
   if (nextLessonLookup(q) === 'local')
-    return { id: 'timetable', body: '首页显示「下一节课」或「下次上课」时，可以直接看日期、时间和教室。也可以打开下方课表，选对应的教学周和日期，点课程核对本次安排。还没建表时先选择专业或创建空课表。' }
+    return { id: 'timetable', body: '首页「下一节课」或「下次上课」可看日期、时间和教室。打开课表，选教学周和日期，点课程核对。没建表先选专业或创建空课表。' }
   // The assistant, a community post and a support request each have their own draft.
-  if (appFeedback.test(q))
-    return 'product-feedback'
+  const action = studentAction(q)
+  if (action)
+    return action
   if (/(?:浮窗|小窗|悬浮).{0,24}(?:助手页|展开|接着问|继续问)/.test(q) && /小粤|助手|展开对话/.test(q))
     return 'assistant-search'
   if (/发帖|帖子|发动态|发布页/.test(q) && /(?:草稿|保存|仅).{0,5}本机/.test(q) && !/收藏|私密|评论|回复/.test(q))
     return 'publishing-messages'
   if (!/推送|微信|手机|他人|别人的/.test(q)) {
     if (/一键已读/.test(q) || (/消息|互动提醒/.test(q) && asksToMarkInboxRead(q))) {
-      const inbox = guide.topics.find(item => item.id === 'my-messages')
+      const inbox = guide.topics.find(item => item.id === messageTopic)
       if (inbox?.followUp?.markAllRead)
         return { id: inbox.id, body: inbox.followUp.markAllRead }
     }
     if (/小程序.{0,8}系统通知|回我的评论.{0,8}消息|消息.{0,8}(?:分类|互动)/.test(q))
-      return 'my-messages'
+      return messageTopic
   }
   if (/资料纠错|反馈资料错误/.test(q) && /处理|回[复执]|维护者|写/.test(q))
-    return 'material-feedback'
+    return correctionTopic
   if (/互助任务|任务帖/.test(q) && /在哪申请|怎么申请|如何申请/.test(q))
-    return 'community-help'
+    return communityTopic
   if (/收藏.{0,6}帖子.{0,4}取消/.test(q))
     return 'my-favorites'
   if (!/学校|教务|审批|全班|别人|同学|同步|导入|公告|通知/.test(q)) {
     if (/课|[这那][堂节]/.test(q) && /停掉?一[次回]|停课.{0,16}(?:恢复|找回)|[换改].{0,8}教室.{0,8}(?:照旧|不变)/.test(q))
-      return 'timetable-occurrence'
+      return occurrenceTopic
     if (/自己.{0,4}空白?课表|专业列表.{0,8}没.{0,8}自己|没开通社区.{0,12}课排/.test(q))
       return 'timetable'
     if (/每周.{0,3}记.{0,18}(?:重复|填.{0,2}遍)/.test(q))
-      return 'personal-agenda'
+      return agendaTopic
   }
-  if (/顺便|另外|同时(?!段)|还想问|教务|学校|老师|考试|申请|审批|通知|公告|报名|考勤|缺勤|代签|补签|自动|替我|导出|批量|发给|打印|同步|隐私|私人|电话|学号|成绩|同桌|室友|舍友|他人|别人|同学的|[他她]的|几[点号]|什么时候|哪天(?!能看)/.test(q))
+  if (/教务|学校|老师|考试|申请|审批|通知|公告|报名|考勤|缺勤|代签|补签|自动|替我|导出|批量|发给|打印|同步|隐私|私人|电话|学号|成绩|同桌|室友|舍友|他人|别人|同学的|[他她]的|几[点号]|什么时候|哪天(?!能看)/.test(q))
     return
   if (!/浏览器|微信|官网|网页|网站|快递|作业|论文|删除|付款|选修|退课|选课|公交|\d{3}/.test(q)) {
     if (/底栏|(?:下[边方]|底部)的?[五5]个?(?:标签|栏目|入口|图标)/.test(q) && /什么用|干嘛|负责什么|做什么|有[啥何]用/.test(q))
@@ -124,14 +203,16 @@ function localWorkflow(q: string) {
       || /课程?表.{0,10}[找进看].{0,4}配套(?:学习)?(?:资源|资料)/.test(q)) {
       return 'learning-resources'
     }
-    if (/(?:寻物|招领|失物)帖.{0,10}(?:标记?|改成)已?(?:归还|找回)/.test(q))
-      return { id: 'community-help', body: '发帖人打开自己还在处理中的原帖，点「···」，选「标记已找回」或「标记已归还」并确认。新状态会公开显示。' }
+    if (/(?:寻物|招领|失物)帖.*(?:标记|归还|找回|找到了)/.test(q))
+      return { id: communityTopic, body: '发帖人在处理中原帖点「···」，选「标记已找回」或「标记已归还」并确认。共享版状态公开，本机试用同学看不到。' }
     if (/资料.{0,8}(?:写漏|少写|遗漏|有误)/.test(q) && /私下|悄悄|私密|报错|纠错/.test(q))
-      return 'material-feedback'
+      return correctionTopic
     if (/(?:纠错|反馈).{0,8}[没未](?:接通|连接)/.test(q) && /送[达过到]|[收接]得?到|能[否不]?发|提交/.test(q))
-      return { id: 'material-feedback', body: '共享收件箱未接通时，资料纠错暂不能送达维护者。若你用的是「我的 → 意见反馈」，页面提示仅保存到本机时，维护者也收不到。' }
+      return { id: correctionTopic, body: '共享收件箱未接通时，资料纠错暂不能送达维护者。若你用的是「我的 → 意见反馈」，页面提示仅保存到本机时，维护者也收不到。' }
   }
   const how = /怎么|怎样|如何|哪[里儿]|[在从去点]哪|能不能|能否|可以|我想|选什么|能.{0,12}[吗么]/.test(q)
+  if (/(?:江粤周边|周边目录|校外去处)(?:的?入口)?(?:从哪[里儿]?|怎么)点?(?:进去?|开|打开)/.test(q))
+    return 'nearby-places'
   if (how && /本机课表|本地课表/.test(q)) {
     if (/[开建创]个?新学期|新建.{0,4}学期/.test(q))
       return 'timetable-semester'
@@ -143,12 +224,15 @@ function localWorkflow(q: string) {
   if (how && /(?:调休|补课|放假)[^?。!]*(?:从哪|在哪|哪里).{0,6}[翻看查]校历[呢呀啊吗?。!]*$/.test(q))
     return 'calendar'
   if (how && /校园墙/.test(q) && /给我.{0,4}(?:评论|留言|回复)/.test(q) && /消息入口|看消息/.test(q))
-    return 'my-messages'
+    return messageTopic
   if (/课程?表|[节门堂调停]课|(?:周[一二三四五六日天]?|星期[一二三四五六日天]?|今天|明天)的课/.test(q)) {
+    const changeRoom = /[这下]一?[节堂]课|本次课/.test(q) && /课表/.test(q) && /换教室|改.{0,8}(?:教室|上课地点)/.test(q)
+    if (changeRoom && /怎么|咋|如何|哪里|在哪/.test(q) && !/每周|每次|以后都/.test(q))
+      return occurrenceTopic
     const once = /只[调改停]课?(?:本次|这回|这?一[回次节堂])|(?:临时|本次|一次|这[节堂])(?:调|停|改期)|[节堂]课.{0,4}改期/.test(q)
     const keepWeeks = /(?:其他|别的|后面|以后)几?周(?:不[变动改]|照旧)|不(?:动|影响)(?:以后|其他|别的|后面)几?周/.test(q)
     if ((once && (how || /课表|还原|撤[回销]|改回|恢复/.test(q))) || (keepWeeks && /[停调挪改]|移到|换教室/.test(q)))
-      return 'timetable-occurrence'
+      return occurrenceTopic
     if (/[春秋]季|学期/.test(q) && /课程?表/.test(q) && /(?:设[为成]|切[换到]).{0,4}(?:当前|现在)|(?:旧|原来|以前|上个?学期).{0,6}课.{0,8}(?:还在|留着|保留|覆盖|丢失)/.test(q))
       return 'timetable-semester'
   }
@@ -156,17 +240,17 @@ function localWorkflow(q: string) {
     return
   const votes = /(?:大家|组员|大伙|成员|同学们).{0,5}[选填报].{0,4}(?:时段|时间)/.test(q)
   if ((votes && /汇总|合并|统计/.test(q)) || /(?:收到|拿到|收取|粘贴).{0,4}答复码|答复码.{0,8}(?:粘贴|收取|汇总|怎么用)/.test(q))
-    return 'common-availability'
+    return availabilityTopic
   if (/连续签[过了到]?.{0,4}(?:几天|多少天|天数)|[主首]页.{0,5}打卡.{0,12}记录/.test(q))
     return 'daily-checkin'
   if (/待办.{0,8}勾(?:掉|完成)|要办的.{0,3}事.{0,6}自己记/.test(q))
-    return 'personal-agenda'
+    return agendaTopic
   if (/校历.{0,12}[换翻].{0,6}月/.test(q))
     return 'calendar'
   if (/校园服务(?:列表|目录).{0,8}(?:点开|打开|进入)/.test(q))
     return 'places-services'
   if (/发布?(?:寻物|招领).{0,6}选什么/.test(q))
-    return 'community-help'
+    return communityTopic
 }
 
 export function localProductTopicFor(question: string) {
@@ -285,17 +369,35 @@ function asksAboutPreviousSemester(q: string) {
 // A short question can ask about one sentence of the current guide. Quote it
 // from the checked revision so changes to the article cannot leave stale text.
 const articleSteps = {
-  scope: ['timetable-occurrence', /^(?:这样|改完)?会?把?(?:学校|教务|同班|其他同学|别人).{0,8}[改变][动了]?$/, '只影响本机'],
-  time: ['personal-agenda', /全天.{0,3}怎么[关办改]|几点.{0,6}一整天/, '全天'],
-  send: ['common-availability', /[选填]好时间.{0,9}[给交]|答复码给谁/, '答复码'],
-  collect: ['common-availability', /(?:统计|汇总).{0,3}没(?:变|更新)/, '收取答复'],
-  audience: ['material-feedback', /^(?:我[交提].{0,6})?(?:普通同学|其他人|别人).{0,4}看[到见]?$/, '仅提交者'],
-  pending: ['material-feedback', /等待维护者处理/, '还没回复'],
-  read: ['my-messages', /进.{0,6}未读.{0,5}(?:没了|消失)/, '标记为已读'],
-  unfollow: ['student-affairs', /(?:不想|取消|不再)关注(?:这条)?了?$/, '移出近期'],
-  revision: ['student-affairs', /(?:通知|它).{0,3}改了?.{0,6}哪.{0,2}看/, '查看修订'],
-  accept: ['community-help', /对方邀请我.{0,3}(?:接|还要|确认)/, '确认接下'],
-  reward: ['community-help', /酬谢.{0,6}担保/, '担保'],
+  preview: ['home-layout', /预览(?:一下)?(?:首页|效果)?$|看(?:看|下)?效果$/, '预览首页'],
+  hide: ['home-layout', /(?:工具栏|常用工具).{0,8}(?:隐藏|关掉|不显示)/, '始终显示'],
+  scope: [occurrenceTopic, /^(?:这样|改完)?会?把?(?:学校|教务|同班|其他同学|别人).{0,8}[改变][动了]?$/, '只影响本机'],
+  weekly: [occurrenceTopic, /(?:每周|每个?星期|以后都).{0,5}(?:换教室|改时间|改课|调课)/, '编辑课程'],
+  time: [agendaTopic, /全天.{0,3}怎么[关办改]|几点.{0,6}一整天/, '全天'],
+  remind: [agendaTopic, /手机(?:日历)?[也能上设置]*提醒(?:我|一下)?$/, '提醒'],
+  invite: [availabilityTopic, /邀请(?!我).{0,12}(?:共用|群里|都用|[一几]份|所有人)/, '下一份邀请'],
+  pendingVotes: [availabilityTopic, /[收答填].{0,10}(?:全员|都能到|到齐|都同意)/, '已答'],
+  expired: [availabilityTopic, /^(?:它|页面|邀请码?)?(?:说|显示|提示)?已?过期/, '邀请过期'],
+  send: [availabilityTopic, /[选填]好时间.{0,9}[给交]|答复码给谁/, '答复码'],
+  collect: [availabilityTopic, /(?:统计|汇总).{0,3}没(?:变|更新)/, '收取答复'],
+  audience: [correctionTopic, /^(?:我[交提].{0,6})?(?:普通同学|其他人|别人).{0,4}看[到见]?$/, '仅提交者'],
+  pending: [correctionTopic, /等待维护者处理/, '还没回复'],
+  read: [messageTopic, /进.{0,6}未读.{0,5}(?:没了|消失)/, '标记为已读'],
+  unfollow: [affairTopic, /(?:不想|取消|不再)关注(?:这条)?了?$/, '移出近期'],
+  revision: [affairTopic, /(?:通知|它).{0,3}改了?.{0,6}哪.{0,2}看/, '查看修订'],
+  registered: [affairTopic, /^[这样我就算已经是了]*报上?名(?:就算成功)?了?没?$/, '不等于报名'],
+  accept: [communityTopic, /对方邀请我.{0,3}(?:接|还要|确认)/, '确认接下'],
+  reward: [communityTopic, /酬谢.{0,6}担保|完成.{0,8}(?:钱|酬谢)/, '担保'],
+  contact: [communityTopic, /(?:申请人|他们|对方|大家).{0,8}看[到见]?我的?联系方式/, '主动分享'],
+  finish: [communityTopic, /对方.{0,6}完成.{0,8}(?:确认|点|核对)/, '核对并确认完成'],
+  lost: [communityTopic, /(?:我|自己).{0,6}(?:丢了|不见了)$/, '我在寻找'],
+  found: [communityTopic, /(?:找到了|找回了|归还了).{0,8}(?:结|关|标记|状态)/, '标记已找回'],
+  unstar: ['my-favorites', /取消.*(?:帖|发帖人).{0,10}(?:删|没了|还在)/, '不删原帖'],
+  visibility: ['private-reply', /[改转换切][为回成]?公开/, '清空'],
+  note: [proposalTopic, /备注.{0,8}(?:看|公开)/, '仅审核'],
+  review: [proposalTopic, /提交.{0,10}(?:目录|收录|公开)/, '待审核'],
+  pictures: [feedbackTopic, /几张截?图|截图.*(?:几张|多少张)/, '三张'],
+  remove: [feedbackTopic, /^(?:对了,?)?(?:[那这]?个|截图|反馈)?怎么撤[销回掉]?$/, '移除'],
 } as const
 
 function articleStep(kind: string): kind is keyof typeof articleSteps {
@@ -305,26 +407,28 @@ function articleStep(kind: string): kind is keyof typeof articleSteps {
 // Short steps inherit their subject from the current article. A new task goes back to the normal answerer.
 export function productFollowUpKind(question: string, context?: ProductContext): FollowUpKind | undefined {
   const q = question.normalize('NFKC').replace(/\s+/g, '').replace(/[?!.。！]+$/u, '').replace(/^(?:那么?|所以)[，,]?/u, '').replace(/干嘛$/, '做什么').replace(/[呢呀啊吗嘛]$/u, '')
-  if (/顺便|另外|还有个?问题|还想(?:问|查)|再帮我查|换个|再问个/.test(q))
+  if (mixed.test(q) || /还有个?问题|还想查|换个|再问个|视频|游戏|作业|名单|账号|登录/.test(q) || keepsAccountOrInboxLocal(q))
+    return
+  if (context?.topicId === communityTopic && /课表|日程|校历|成绩|学号/.test(q))
     return
   for (const step in articleSteps) {
     if (articleStep(step) && articleSteps[step][0] === context?.topicId && articleSteps[step][1].test(q))
       return step
   }
-  if (context?.topicId === 'my-messages' && asksToMarkInboxRead(q))
+  if (context?.topicId === messageTopic && asksToMarkInboxRead(q))
     return 'markAllRead'
   if (context?.topicId === 'calendar' && asksWhereToSeeSelectedDay(q))
     return 'selectedDate'
-  if (context?.topicId === 'timetable-occurrence' && asksToUndoChange(q))
+  if (context?.topicId === occurrenceTopic && asksToUndoChange(q))
     return 'undo'
   if (context?.topicId === 'timetable-semester' && asksAboutPreviousSemester(q))
     return 'personal'
-  if (context?.topicId === 'common-availability' && /^我?(?:收到|拿到|有)了?(?:一份)?邀请码?,?(?:怎么填|在哪填|然后|怎么办|下一步|接下来|怎么用|往哪粘贴)?$/.test(q))
+  if (context?.topicId === availabilityTopic && /^我?(?:收到|拿到|有)了?(?:一份)?邀请码?,?(?:怎么填|在哪填|然后|怎么办|下一步|接下来|怎么用|往哪粘贴)?$/.test(q))
     return 'personal'
   if (context?.topicId === 'timetable' && asksToAddCourse(q))
     return 'addCourse'
   // Only these next steps document an explicit save. A draft, bookmark or feedback submission has a different action.
-  if ((context?.topicId === 'home-layout' || context?.topicId === 'timetable' || context?.topicId === 'personal-agenda') && asksHowToSaveEdits(q))
+  if ((context?.topicId === 'home-layout' || context?.topicId === 'timetable' || context?.topicId === agendaTopic) && asksHowToSaveEdits(q))
     return 'save'
   if (/^(?:(?:我(?:还是|这里|这边)?)?(?:找不到|没找到|没看到|找不着|看不到|没有)(?:这个|那个|这项)?(?:入口|按钮|选项)|(?:从哪[里儿]?|在哪[里儿]?|怎么)(?:进[去入]?|打开)|(?:入口|按钮)(?:在哪[里儿]?|找不到))$/.test(q))
     return 'entry'
