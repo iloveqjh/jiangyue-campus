@@ -9,6 +9,7 @@ import { WotV2Resolver, ZPagingResolver } from '@uni-helper/vite-plugin-uni-comp
 import { defineConfig, loadEnv, transformWithEsbuild } from 'vite'
 import { localDevServerSecurity } from './scripts/dev-server-security.mjs'
 import { packIconFont } from './scripts/weixin-icon-font'
+import { compactWeixinImports } from './scripts/weixin-imports'
 import { wotStyles } from './scripts/wot-styles'
 import { isPublicAvailability } from './src/utils/availability-public-validation'
 
@@ -129,11 +130,13 @@ export default defineConfig(({ mode }) => ({
       },
     },
     {
-      name: 'wechat-compact-manifest',
+      name: 'wechat-compact-output',
       apply: (_, env) => process.env.UNI_PLATFORM === 'mp-weixin' && env.command === 'build' && process.env.NODE_ENV === 'production',
       enforce: 'post',
-      generateBundle(_, bundle) {
+      generateBundle(output, bundle) {
         for (const asset of Object.values(bundle)) {
+          if (asset.type === 'chunk' && output.format === 'cjs' && !output.sourcemap)
+            asset.code = compactWeixinImports(asset.code)
           if (asset.type === 'asset' && typeof asset.source === 'string'
             && /^(?:app|components\/.+|pages\/(?:assistant\/)?[^/]+)\.json$/.test(asset.fileName)) {
             asset.source = JSON.stringify(JSON.parse(asset.source))
