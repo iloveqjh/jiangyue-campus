@@ -6,6 +6,7 @@ import CampusHeader from '../../components/CampusHeader.vue'
 import CampusState from '../../components/CampusState.vue'
 import { shopDetailUrl, shopMutationRequest, shopPreviewActorEvent, shopPreviewEnabled, shopRepository } from '../../repositories/shops'
 import { useCommunityStore } from '../../stores/community'
+import { reducedMotion } from '../../utils/motion'
 import { useShopInbox } from './inbox'
 import { readPendingPhoto } from './preview-photos'
 import ShopDirectoryManager from './ShopDirectoryManager.vue'
@@ -117,11 +118,11 @@ function open(storeId: string, reviewId?: string, replyId?: string) {
 </script>
 
 <template>
-  <view class="shop-page">
+  <view class="shop-page" :class="{ 'shop-motion': !reducedMotion }">
     <CampusHeader title="点评管理" />
     <view class="shop-content">
       <ShopPreviewActor />
-      <text v-if="notice" class="shop-muted" role="status">{{ notice }}</text>
+      <text v-if="notice" class="shop-muted" :class="{ 'ny-enter': !reducedMotion }" role="status">{{ notice }}</text>
       <text v-if="actionError" class="shop-error" role="alert">{{ actionError }}</text>
       <view v-if="keepDraft" v-show="ready">
         <ShopDirectoryManager />

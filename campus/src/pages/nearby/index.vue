@@ -9,6 +9,7 @@ import { materialProposalEntry, materialProposalsEnabled } from '../../repositor
 import { shopFeatureAvailable } from '../../repositories/shops'
 import { useMaterialsStore } from '../../stores/materials'
 import { useDayRefresh } from '../../utils/day-refresh'
+import { reducedMotion } from '../../utils/motion'
 import { NEARBY_CATEGORIES, nearbyEvidenceLabel, nearbyRouteSummary } from '../../utils/nearby'
 
 const materials = useMaterialsStore()
@@ -72,10 +73,10 @@ function openSearch() {
       </button>
     </CampusState>
     <template v-else>
-      <view v-if="(categories.length > 1 && entries.length > 3) || category !== 'all'" class="filters">
-        <button :aria-pressed="category === 'all'" :class="{ active: category === 'all' }" @click="category = 'all'">
+      <view v-if="(categories.length > 1 && entries.length > 3) || category !== 'all'" class="filters" :class="{ 'filter-motion': !reducedMotion }">
+        <button hover-class="ny-pressed" :aria-pressed="category === 'all'" :class="{ active: category === 'all' }" @click="category = 'all'">
           全部去处
-        </button><button v-for="item in categories" :key="item.value" :aria-pressed="category === item.value" :class="{ active: category === item.value }" @click="category = item.value">
+        </button><button v-for="item in categories" :key="item.value" hover-class="ny-pressed" :aria-pressed="category === item.value" :class="{ active: category === item.value }" @click="category = item.value">
           {{ item.label }}
         </button>
       </view>
@@ -114,6 +115,7 @@ function openSearch() {
 .preview { color: var(--ny-purple); font-weight: 600; }
 .filters { display: flex; flex-wrap: wrap; gap: 12rpx; padding: 0 16px 24rpx; }
 .filters button { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; padding: 12rpx 20rpx; background: var(--ny-surface); color: var(--ny-ink-secondary); font-size: 24rpx; line-height: 1.8; }
+.filter-motion button { transition: background-color var(--ny-motion-fast) var(--ny-motion-out); }
 .filters .active { background: var(--ny-surface-tint); color: var(--ny-purple); }
 .directory { margin: 0 16px; padding: 0 16px; border: 1px solid var(--ny-line); border-radius: 18px; background: var(--ny-surface); }
 .place-row:last-child { border-bottom: 0; }

@@ -68,7 +68,17 @@ export default defineConfig(({ mode }) => ({
       ? {
           postcss: {
             plugins: [{
-              postcssPlugin: 'h5-local-navigation-shadows',
+              postcssPlugin: 'h5-local-navigation-assets',
+              AtRule: {
+                'font-face': function (rule) {
+                  // H5 Wot ships its own local TTF alongside a legacy CDN face.
+                  const fields = rule.nodes?.filter(node => node.type === 'decl')
+                  if (fields?.some(node => node.prop === 'font-family' && node.value.replace(/['"]/g, '') === 'wd-icons')
+                    && fields.some(node => node.prop === 'src' && node.value.includes('at.alicdn.com'))) {
+                    rule.remove()
+                  }
+                },
+              },
               Declaration: {
                 'background-image': function (declaration) {
                   const shadow = declaration.value.match(/^url\(["']?https:\/\/cdn\.dcloud\.net\.cn\/img\/shadow-(grey|blue|green|orange|red|yellow)\.png["']?\)$/)

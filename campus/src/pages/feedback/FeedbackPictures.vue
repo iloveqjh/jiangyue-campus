@@ -2,18 +2,22 @@
 import type { MediaUploadPolicy } from '../../services/media/upload'
 import type { createProductFeedbackRepository } from './repository'
 import { onHide, onShow } from '@dcloudio/uni-app'
-import { getCurrentInstance, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, getCurrentInstance, onUnmounted, ref, shallowRef, watch } from 'vue'
 // #ifndef JY_MP_LOCAL
 import MediaUploadPanel from '../../components/media/MediaUploadPanel.vue'
 // #endif
+import PostPhotoGrid from '../../components/media/PostPhotoGrid.vue'
+import { createResourcePreview } from '../../components/resource-preview'
 import { clientRequestId } from '../../repositories/community/contract'
 import { cloudTransport, communityBackend } from '../../repositories/community/runtime'
 import { mediaPickerNotice, parseCommunityMediaCapabilities, pickCommunityCopies } from '../../services/community-media-ui'
 import { communityImageMime, createWeChatMediaFiles, weChatMediaFailure } from '../../services/media-files'
 import { createMediaAbortController } from '../../services/media/cancellation'
 import { withMediaReadTimeout } from '../../services/media/cloud'
+import { mergePhotoOrder, movePhotoTo, queuedPhotoKey, retainedPhotoKey } from '../../services/media/photo-order'
 import { createMediaUploadQueue } from '../../services/media/upload'
 import { createMediaViewer, mediaAccessErrors } from '../../services/media/view'
+import { reducedMotion } from '../../utils/motion'
 import { createProductFeedbackMediaPorts } from './repository'
 
 const props = withDefaults(defineProps<{
@@ -31,9 +35,20 @@ const vm = getCurrentInstance()
 const notice = ref('')
 const picking = ref(false)
 const visible = ref(true)
+const album = createResourcePreview()
 const pictures = ref<Record<string, string>>({})
 const reserved = ref<string[]>([])
 const queue = shallowRef<ReturnType<typeof createMediaUploadQueue>>()
+const order = ref<string[]>([])
+const uploads = shallowRef<{ key: string, path: string }[]>([])
+const tiles = computed(() => {
+  if (local)
+    return props.assetIds.map(key => ({ key, path: pictures.value[key] }))
+  const sources = new Map(uploads.value.map(item => [item.key, item.path]))
+  const keys = [...reserved.value.map(retainedPhotoKey), ...sources.keys()]
+  return mergePhotoOrder(order.value, keys).map(key => ({ key, path: sources.get(key) }))
+})
+const positions = computed(() => Object.fromEntries(tiles.value.map((tile, index) => [tile.key, index + 1])))
 let ports: ReturnType<typeof createProductFeedbackMediaPorts> | undefined
 let viewer: ReturnType<typeof createMediaViewer> | undefined
 let files: ReturnType<typeof createWeChatMediaFiles> | undefined
@@ -58,12 +73,15 @@ function photoCanvas() {
 }
 
 function clear() {
+  album.close()
   controller.abort()
   controller = createMediaAbortController()
   unsubscribe?.()
   unsubscribe = undefined
   queue.value?.dispose()
   queue.value = undefined
+  uploads.value = []
+  order.value = []
   viewer?.reset()
   viewer = undefined
   ports = undefined
@@ -125,10 +143,10 @@ async function configure(manual = false) {
     const current = createMediaUploadQueue(ports.upload, policy, clientRequestId)
     queue.value = current
     unsubscribe = current.subscribe(() => {
-      try {
-        emit('change', [...reserved.value, ...current.submission()])
-      }
-      catch { /* The existing queue shows uploads awaiting confirmation. */ }
+      const rows = current.snapshot()
+      if (rows.length !== uploads.value.length || rows.some((row, i) => uploads.value[i]?.key !== queuedPhotoKey(row.id)))
+        uploads.value = rows.map(row => ({ key: queuedPhotoKey(row.id), path: row.file.path }))
+      saveOrder()
     })
   }
   catch {
@@ -269,14 +287,99 @@ async function readLocal(manual = false) {
   }))
 }
 
-async function remove(id: string) {
+// Only apply the display order to IDs after the queue verifies every upload.
+// Reserved screenshots are placeholders until the ticket itself is re-authorized.
+function orderedIds(current: ReturnType<typeof createMediaUploadQueue>) {
+  const ready = current.submission()
+  const ids = new Map(reserved.value.map(id => [retainedPhotoKey(id), id]))
+  current.snapshot().forEach((row, index) => ids.set(queuedPhotoKey(row.id), ready[index]!))
+  return mergePhotoOrder(order.value, [...ids.keys()]).map(key => ids.get(key)!)
+}
+
+function saveOrder() {
+  if (!queue.value)
+    return
+  let ids: string[]
+  try {
+    ids = orderedIds(queue.value)
+  }
+  catch (error) {
+    // Pending and failed rows are already explained by the upload panel.
+    if (error instanceof Error && error.message === 'MEDIA_NOT_READY')
+      return
+    throw error
+  }
+  emit('change', ids)
+}
+
+function move(from: string, to: string) {
+  if (!visible.value || props.readonly || props.disabled || picking.value)
+    return
+  const next = movePhotoTo(tiles.value.map(tile => tile.key), from, to)
+  if (!next)
+    return
   if (local) {
+    emit('change', next)
+  }
+  else {
+    order.value = next
+    saveOrder()
+  }
+}
+
+// Batch actions apply only to this queue. Previously attached screenshots
+// keep their own authorization and removal flow.
+function discardUploads(mode: 'failed' | 'unready' | 'all') {
+  const current = queue.value
+  const editable = () => current === queue.value && visible.value && !props.readonly && !props.disabled && !picking.value
+  if (!current || !editable())
+    return
+  const rows = current.snapshot()
+  if (mode === 'all') {
+    if (!rows.length || reserved.value.length || rows.some(row => row.state !== 'failed'))
+      return
+    uni.showModal({
+      title: '移除未上传成功的截图？',
+      content: '移除后可以继续填写文字反馈。',
+      confirmText: '移除',
+      success: ({ confirm }) => {
+        if (!confirm || !editable() || reserved.value.length)
+          return
+        const after = current.snapshot()
+        if (rows.length !== after.length || after.some((row, i) => row.id !== rows[i]?.id || row.state !== 'failed'))
+          return
+        for (const row of rows)
+          void current.remove(row.id)
+      },
+    })
+    return
+  }
+  if (mode === 'unready' ? !rows.some(row => row.state === 'ready') : !reserved.value.length && rows.every(row => row.state === 'failed'))
+    return
+  for (const row of rows) {
+    if (mode === 'unready' ? row.state !== 'ready' : row.state === 'failed')
+      void current.remove(row.id)
+  }
+}
+
+async function remove(id: string) {
+  if (props.readonly || props.disabled || picking.value || !visible.value)
+    return
+  if (local) {
+    const { signal } = controller
+    picking.value = true
     try {
       await props.repository.discardLocalImage(id)
-      emit('change', props.assetIds.filter(item => item !== id))
+      if (!signal.aborted)
+        emit('change', props.assetIds.filter(item => item !== id))
     }
     catch (error) {
-      notice.value = error instanceof Error ? error.message : '截图暂时无法移除。'
+      if (!signal.aborted)
+        notice.value = error instanceof Error ? error.message : '截图暂时无法移除。'
+    }
+    finally {
+      if (!signal.aborted)
+        picking.value = false
     }
   }
   else {
@@ -296,7 +399,7 @@ async function submission() {
   }
   const { signal } = controller
   try {
-    const ids = [...reserved.value, ...queue.value.submission()]
+    const ids = orderedIds(queue.value)
     for (const id of reserved.value) {
       const asset = await ports.upload.status(id, signal)
       if (!['ready', 'attached'].includes(asset.state))
@@ -322,7 +425,7 @@ async function preview(id: string) {
   const ids = props.assetIds.filter(key => pictures.value[key])
   const feedbackId = props.feedbackId
   if (!props.readonly) {
-    uni.previewImage({ current: pictures.value[id], urls: ids.map(key => pictures.value[key]!) })
+    album.open({ current: pictures.value[id], urls: ids.map(key => pictures.value[key]!) })
     return
   }
   const reader = viewer
@@ -342,7 +445,7 @@ async function preview(id: string) {
       reader?.release(pictures.value[key]!)
       pictures.value[key] = urls[index]!
     }
-    uni.previewImage({ current: pictures.value[id], urls })
+    album.open({ current: pictures.value[id], urls })
   }
   catch (cause) {
     if (signal.aborted)
@@ -361,7 +464,7 @@ async function preview(id: string) {
 watch(() => [props.scopeKey, props.repository, props.readonly, props.feedbackId, props.maxImages], () => {
   void configure()
 }, { immediate: true, flush: 'sync' })
-watch(() => props.assetIds.join(','), () => {
+watch(() => (local && !props.readonly ? [...props.assetIds].sort() : props.assetIds).join(','), () => {
   if (local)
     void readLocal()
   else if (props.readonly)
@@ -373,6 +476,7 @@ onShow(() => {
     void configure()
 })
 onHide(() => {
+  album.close()
   visible.value = false
   if (props.readonly)
     clear()
@@ -383,31 +487,40 @@ defineExpose({ submission, committed })
 
 <template>
   <view v-if="!readonly || assetIds.length" class="feedback-pictures">
-    <template v-if="readonly || local">
+    <template v-if="readonly">
       <view v-if="assetIds.length" class="pictures">
         <view v-for="(id, index) in assetIds" :key="id" class="picture">
-          <button v-if="pictures[id]" class="photo" :aria-label="`查看截图 ${index + 1}`" @tap="preview(id)">
+          <button v-if="pictures[id]" class="photo" :class="{ 'ny-enter': !reducedMotion }" hover-class="ny-pressed" :aria-label="`查看截图 ${index + 1}`" @tap="preview(id)">
             <image :src="pictures[id]" mode="aspectFill" />
           </button>
           <text v-else class="photo-placeholder">截图 {{ index + 1 }}</text>
-          <button v-if="!readonly" class="ny-link" :disabled="disabled || picking" @tap="remove(id)">
-            移除{{ index + 1 }}
-          </button>
         </view>
       </view>
-      <button v-if="!readonly && maxImages > 0" class="ny-button-secondary" :disabled="disabled || picking || assetIds.length >= maxImages" @tap="pickLocal">
+    </template>
+    <template v-else-if="local">
+      <PostPhotoGrid
+        v-if="tiles.length" :photos="tiles" :disabled="disabled || picking" removable previewable
+        @move="move" @remove="remove" @preview="preview"
+      />
+      <button v-if="maxImages > 0" class="ny-button-secondary" :disabled="disabled || picking || assetIds.length >= maxImages" @tap="pickLocal">
         添加截图 {{ assetIds.length }}/{{ maxImages }}
       </button>
     </template>
     <template v-else>
-      <view v-for="(id, index) in reserved" :key="id" class="reserved">
-        <text>已保留截图 {{ index + 1 }}</text>
+      <PostPhotoGrid v-if="tiles.length > 1" :photos="tiles" :disabled="disabled" @move="move" />
+      <view v-for="id in reserved" :key="id" class="reserved">
+        <text>已保留截图 {{ positions[retainedPhotoKey(id)] }}</text>
         <button class="ny-link" :disabled="disabled" @tap="remove(id)">
           移除
         </button>
       </view>
       <!-- #ifndef JY_MP_LOCAL -->
-      <MediaUploadPanel v-if="queue" :queue="queue" :pick="pickCloud" :release-unselected="files?.remove" :max-images="policy?.maxImages ?? maxImages" :retained-count="reserved.length" :busy="disabled" />
+      <MediaUploadPanel
+        v-if="queue" :queue="queue" :pick="pickCloud" :release-unselected="files?.remove"
+        :max-images="policy?.maxImages ?? maxImages" :retained-count="reserved.length"
+        :positions="tiles.length > 1 ? positions : undefined" :busy="disabled"
+        @remove-failed="discardUploads('failed')" @keep-ready="discardUploads('unready')" @text-only="discardUploads('all')"
+      />
       <!-- #endif -->
       <!-- #ifdef MP-WEIXIN -->
       <canvas id="feedback-compression" class="compression" type="2d" />

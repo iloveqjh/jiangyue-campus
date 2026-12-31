@@ -6,6 +6,7 @@ import CampusHeader from '../../components/CampusHeader.vue'
 import CampusState from '../../components/CampusState.vue'
 import { shopDetailUrl, shopMutationRequest, shopPreviewActorEvent, shopPreviewEnabled, shopRepository } from '../../repositories/shops'
 import { useCommunityStore } from '../../stores/community'
+import { reducedMotion } from '../../utils/motion'
 import { useShopInbox } from './inbox'
 import ShopPreviewActor from './ShopPreviewActor.vue'
 
@@ -118,11 +119,11 @@ function open(url: string) {
 </script>
 
 <template>
-  <view class="shop-page">
+  <view class="shop-page" :class="{ 'shop-motion': !reducedMotion }">
     <CampusHeader title="我的评价" />
     <view class="shop-content">
       <ShopPreviewActor />
-      <text v-if="notice" class="shop-muted" role="status">{{ notice }}</text>
+      <text v-if="notice" class="shop-muted" :class="{ 'ny-enter': !reducedMotion }" role="status">{{ notice }}</text>
       <text v-if="actionError" class="shop-error" role="alert">{{ actionError }}</text>
       <CampusState v-if="loading && !hasMore" title="正在读取评价" tone="loading" />
       <CampusState v-else-if="error" title="无法读取我的评价" :description="error" tone="error">
@@ -156,7 +157,7 @@ function open(url: string) {
             提交申诉
           </button>
         </view>
-        <view v-if="appealId === review.id" class="shop-entry">
+        <view v-if="appealId === review.id" class="shop-entry" :class="{ 'ny-enter': !reducedMotion }">
           <textarea v-model="reason" class="shop-field" :maxlength="300" aria-label="申诉理由" placeholder="写下需要负责人复核的情况。" />
           <view class="shop-actions">
             <button class="shop-button" :disabled="busy || !reason.trim()" @click="appeal(review)">

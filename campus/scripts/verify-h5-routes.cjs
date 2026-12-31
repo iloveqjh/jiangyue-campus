@@ -182,6 +182,9 @@ async function check(browser, root, destination, row, workshop) {
       issues.push('horizontal overflow')
     await page.screenshot({ path: path.join(destination, screen), animations: 'disabled' })
     if (route === 'pages/index') {
+      const icons = await page.evaluate(async () => (await document.fonts.load('19px wd-icons')).length)
+      if (icons !== 1)
+        issues.push('expected one offline Wot icon font')
       // This context has no prior visit, course selection or student account.
       const start = body.locator('.daily-card').filter({ hasText: '选择专业' })
       await start.tap({ timeout: 4000 })

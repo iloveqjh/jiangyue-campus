@@ -137,7 +137,7 @@ watch(() => notices.value.length, count => emit('count', count))
         探店消息全部已读
       </button>
     </view>
-    <view v-for="notice in notices" :key="notice.id" class="shop-notice" role="button" :aria-disabled="acting || loading" @click="open(notice)">
+    <view v-for="notice in notices" :key="notice.id" class="shop-notice" :hover-class="acting || loading ? 'none' : 'ny-pressed'" role="button" :aria-disabled="acting || loading" @click="open(notice)">
       <view class="shop-notice-heading">
         <text v-if="!notice.readAt" class="shop-notice-unread" aria-label="未读" />
         <text class="shop-notice-actor">{{ notice.actorName || '江粤校园' }}</text>

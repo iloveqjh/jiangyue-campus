@@ -10,6 +10,7 @@ import { courseResourceCatalog, liveCourseResourceLinks } from '../../repositori
 import { materialProposalEntry, materialProposalsEnabled } from '../../repositories/materials/proposal-entry'
 import { createCopyAction } from '../../utils/clipboard'
 import { courseResourceLink, courseResourceSummary, decodeCourseResourceParam, filterCourseResources, resolveCourseResourceLink, resourceCopyActions, searchCourseResources } from '../../utils/course-resources'
+import { reducedMotion } from '../../utils/motion'
 import CourseDiscussionAction from './CourseDiscussionAction.vue'
 
 function recommendResource() {
@@ -109,7 +110,7 @@ function copyCurrent(resource: string, label: string, value: string) {
 </script>
 
 <template>
-  <view class="resources-page">
+  <view class="resources-page" :class="{ 'directory-motion': !reducedMotion }">
     <CampusHeader v-if="!isDirectory" :title="group?.canonicalName || courseName || '学习资源'">
       <template #action>
         <button class="ny-button-secondary directory-button" hover-class="ny-pressed" @click="openDirectory">
@@ -145,7 +146,7 @@ function copyCurrent(resource: string, label: string, value: string) {
       <view class="section-heading">
         <view>
           <text class="section-title">{{ searchTerms.length ? '搜索结果' : '课程目录' }}</text>
-          <text class="section-count">{{ directoryGroups.length }} 门课程<text v-if="!searchTerms.length"> · {{ totalResources }} 项资源</text></text>
+          <text class="section-count" aria-live="polite">{{ directoryGroups.length }} 门课程<text v-if="!searchTerms.length"> · {{ totalResources }} 项资源</text></text>
         </view>
         <button v-if="materialProposalsEnabled" class="ny-button-secondary resource-proposal" hover-class="ny-pressed" @click="recommendResource">
           <text>推荐资料</text>
@@ -175,7 +176,7 @@ function copyCurrent(resource: string, label: string, value: string) {
     <template v-else-if="group?.resources.length">
       <view class="section-heading">
         <text class="section-title">{{ searchTerms.length ? '匹配的资源' : '课程资源' }}</text>
-        <text class="section-count">{{ resources.length }} / {{ group.resources.length }} 项</text>
+        <text class="section-count" aria-live="polite">{{ resources.length }} / {{ group.resources.length }} 项</text>
       </view>
       <scroll-view v-if="!resourceId && typeOptions.length > 1" scroll-x class="filters" enable-flex>
         <view class="filter-row">
@@ -266,6 +267,7 @@ function copyCurrent(resource: string, label: string, value: string) {
 .filters { width: 100%; white-space: nowrap; }
 .filter-row { display: flex; gap: 12rpx; padding: 0 16px 20rpx; }
 .filter { display: flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 104rpx; min-height: 44px; margin: 0; padding: 16rpx 24rpx; border: 1rpx solid var(--ny-line); border-radius: 12rpx; background: var(--ny-surface); color: var(--ny-ink-secondary); font-size: 13px; font-weight: 500; line-height: 1.5; }
+.directory-motion .filter { transition: background-color var(--ny-motion-fast) var(--ny-motion-out), color var(--ny-motion-fast) var(--ny-motion-out); }
 .filter.active { border-color: var(--ny-purple); background: var(--ny-purple); color: var(--ny-on-brand); }
 .resource:last-child { border-bottom: 0; }
 .resource { padding: 32rpx 0; border-bottom: 1rpx solid var(--ny-line); }

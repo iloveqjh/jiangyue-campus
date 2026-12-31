@@ -60,7 +60,7 @@ watch(() => props.refreshTick, refresh, { immediate: true })
 <template>
   <view v-if="shares.length || failed || nextCursor" class="shop-wall-shares">
     <text class="shop-wall-heading">同学的探店评价</text>
-    <view v-for="share in shares" :key="share.id" class="shop-wall-share" role="button" @click="open(share)">
+    <view v-for="share in shares" :key="share.id" class="shop-wall-share" hover-class="ny-pressed" role="button" @click="open(share)">
       <view class="shop-wall-meta">
         <text class="shop-wall-name">{{ share.storeName }}</text>
         <text class="shop-wall-score">{{ share.score }} 分</text>

@@ -22,6 +22,7 @@ import {
   useMaterialsStore,
 } from '../../stores/materials'
 import { tickMaterialClock } from '../../utils/material-display'
+import { reducedMotion } from '../../utils/motion'
 import {
   createCampusSearch,
   normalizeSearchText,
@@ -117,12 +118,12 @@ function open(url: string) {
       重试
     </button>
   </CampusState>
-  <view v-else class="search-page">
+  <view v-else class="search-page" :class="{ 'directory-motion': !reducedMotion }">
     <view class="search-tools">
       <view class="search-field">
         <WdIcon name="search-line" size="34rpx" />
         <input v-model="query" class="search-input" confirm-type="search" :maxlength="80" placeholder="输入问题、地点或办理事项" placeholder-class="search-placeholder" aria-label="搜索校园资料" @confirm="refresh(false)">
-        <button v-if="query" class="clear-search" @click="query = ''">
+        <button v-if="query" class="clear-search" hover-class="ny-pressed" aria-label="清空搜索" @click="query = ''">
           清除
         </button>
       </view>
@@ -131,7 +132,7 @@ function open(url: string) {
       <text v-if="materialsPreviewEnabled" class="search-scope">已显式开启开发隔离预览。标有「隔离预览」的周边条目均为合成测试，不是正式资料。</text>
     </view>
     <view class="nearby-entry">
-      <button class="nearby-link" @click="open('/pages/nearby/index')">
+      <button class="nearby-link" hover-class="ny-pressed" @click="open('/pages/nearby/index')">
         <view><text class="shortcut-title">江粤周边</text><text class="shortcut-description">从学校出发，吃点什么、周末去哪、出校办事。</text></view>
         <WdIcon name="arrow-right" size="28rpx" />
       </button>
@@ -143,9 +144,9 @@ function open(url: string) {
       </button>
     </CampusState>
     <template v-else>
-      <view v-if="answers.length" class="result-group">
+      <view v-if="answers.length" class="result-group" :class="{ 'ny-enter': !reducedMotion }">
         <text class="section-title">{{ hasQuery ? '相关资料' : materials.backendMode === 'local' ? '作者整理资料' : '已发布资料' }}</text>
-        <button v-for="result in visibleAnswers" :key="result.id" class="result-item" @click="openResult(result)">
+        <button v-for="result in visibleAnswers" :key="result.id" class="result-item" hover-class="ny-pressed" @click="openResult(result)">
           <view class="result-title-row">
             <text class="result-title">{{ result.title }}</text><WdIcon name="arrow-right" size="24rpx" />
           </view>
@@ -164,10 +165,10 @@ function open(url: string) {
         </button>
       </CampusState>
     </template>
-    <view v-if="resources.length" class="result-group">
+    <view v-if="resources.length" class="result-group" :class="{ 'ny-enter': !reducedMotion }">
       <text class="section-title">辅助学习资源</text>
       <text class="search-scope">公开学习导航，不作为本校办理或服务答案。</text>
-      <button v-for="result in resources" :key="result.id" class="result-item" @click="openResult(result)">
+      <button v-for="result in resources" :key="result.id" class="result-item" hover-class="ny-pressed" @click="openResult(result)">
         <text class="result-title">{{ result.title }}</text><text class="result-snippet">{{ result.snippet }}</text>
       </button>
     </view>

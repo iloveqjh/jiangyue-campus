@@ -6,6 +6,7 @@ import { clientRequestId, CommunityApiError } from '../../repositories/community
 import { PendingRequest } from '../../repositories/community/pending-request'
 import { materialDiscussionReviewsAvailable, materialDiscussions, materialDiscussionsAvailable } from '../../repositories/materials/discussions'
 import { useCommunityStore } from '../../stores/community'
+import { reducedMotion } from '../../utils/motion'
 import PlacePhotoDraftPreview from './PlacePhotoDraftPreview.vue'
 
 const community = useCommunityStore()
@@ -125,7 +126,10 @@ async function publish() {
       await materialDiscussions.create(target, text, id, options, {
         digests: photoUpload.digests,
         isCurrent,
-        progress: (complete, total) => { photoProgress.value = { complete, total } },
+        progress: (complete, total) => {
+          if (isCurrent())
+            photoProgress.value = { complete, total }
+        },
       })
     }
     else {
@@ -158,7 +162,7 @@ async function publish() {
 
 <template>
   <CampusState v-if="!materialDiscussionsAvailable || !materialId" title="评论入口不可用" />
-  <CampusState v-else-if="!eligible && checking" title="正在确认社区账号" />
+  <CampusState v-else-if="!eligible && checking" title="正在确认社区账号" tone="loading" />
   <CampusState v-else-if="!eligible && accountError" title="暂时无法确认社区账号" :description="accountError" tone="error">
     <button class="ny-button-secondary" @click="loadAccount">
       重试
@@ -179,7 +183,7 @@ async function publish() {
       </view>
       <view class="rating-stars" role="group" aria-label="评分">
         <button v-for="star in ratings" :key="star" class="rating-star" :class="{ selected: rating !== undefined && star <= rating }" :aria-label="`评分 ${star} 星`" :aria-pressed="rating === star" :disabled="saving || checking" @click="rating = star">
-          <text aria-hidden="true">{{ rating !== undefined && star <= rating ? '★' : '☆' }}</text>
+          <text :class="{ 'rating-pick': !reducedMotion && rating === star }" aria-hidden="true">{{ rating !== undefined && star <= rating ? '★' : '☆' }}</text>
         </button>
       </view>
       <text v-if="rating !== undefined" class="discussion-helper" role="status">已选 {{ rating }} 星</text>
@@ -192,7 +196,7 @@ async function publish() {
     <template v-if="placeReview">
       <text class="discussion-helper">评分和文字填一项即可。</text>
       <view class="discussion-photo">
-        <PlacePhotoDraftPreview ref="photoEditor" :scope="`${materialId}:${photoScope}`" :cloud="true" :disabled="saving || checking" photo-mode="review" />
+        <PlacePhotoDraftPreview ref="photoEditor" :scope="`${materialId}:${photoScope}`" :cloud="true" :disabled="saving || checking" :uploaded="photoProgress?.complete" photo-mode="review" />
       </view>
     </template>
     <text v-if="photoProgress" class="discussion-helper" role="status">照片已上传 {{ photoProgress.complete }}/{{ photoProgress.total }} 张</text>
@@ -215,6 +219,8 @@ async function publish() {
 .rating-clear { min-height: 44px; margin: 0; padding: 6rpx 0 6rpx 12rpx; color: var(--ny-purple); background: transparent; font-size: 13px; }
 .rating-stars { display: grid; grid-template-columns: repeat(5, minmax(44px, 1fr)); gap: 8rpx; margin-top: 4rpx; }
 .rating-star { display: flex; align-items: center; justify-content: center; min-height: 44px; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ny-ink-secondary); font-size: 30px; line-height: 1; }
+.rating-pick { display: inline-block; animation: pick-score 210ms var(--ny-motion-ease); }
+@keyframes pick-score { 0% { transform: scale(.88); } 54% { transform: scale(1.12); } 100% { transform: scale(1); } }
 .rating-star.selected { color: var(--ny-purple); }
 .rating-star::after, .rating-clear::after { border: 0; }
 .discussion-count, .discussion-helper { color: var(--ny-ink-secondary); font-size: 13px; line-height: 1.55; }

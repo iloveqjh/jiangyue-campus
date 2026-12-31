@@ -1,0 +1,2 @@
+.resource-photo { transition: opacity var(--ny-motion-slide) var(--ny-motion-out); }
+.resource-photo.pending { opacity: .28; }

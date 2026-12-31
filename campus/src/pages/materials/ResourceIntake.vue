@@ -6,6 +6,7 @@ import { courseResourceCatalog, courseResourceWorkshop, saveWorkshopCourseResour
 import { campusMaterialDay, isMaterialDay } from '../../repositories/materials/availability'
 import { useProposalReviewBadge } from '../../stores/proposal-review-badge'
 import { createCopyAction } from '../../utils/clipboard'
+import { reducedMotion } from '../../utils/motion'
 import { materialProposalsEnabled, materialProposalWorkshop, withWorkshopPublication } from './proposals'
 import { callPublication, generatePublicationDraft, record, resourceTypes } from './publication-intake'
 
@@ -388,7 +389,7 @@ onUnmounted(() => {
           新建另一条资源
         </button>
       </view>
-      <view v-if="noticeOpen" class="resource-notice">
+      <view v-if="noticeOpen" class="resource-notice" :class="{ 'ny-enter': !reducedMotion }">
         <textarea v-model="notice" :disabled="running" :maxlength="6000" aria-label="资源原文" placeholder="粘贴可公开的资源介绍" />
         <button class="ny-button" :disabled="running || !notice.trim()" @click="generate">
           {{ running ? '正在生成草稿…' : '生成资源草稿' }}

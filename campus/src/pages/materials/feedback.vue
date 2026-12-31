@@ -28,6 +28,7 @@ import {
   useCommunityStore,
 } from '../../stores/community'
 import { unavailableMaterialTitles } from '../../utils/material-display'
+import { reducedMotion } from '../../utils/motion'
 import { materialTitle } from '../../utils/nearby'
 
 const community = useCommunityStore()
@@ -285,7 +286,7 @@ function time(value: number) {
         以演示维护者身份查看纠错
       </button>
     </view>
-    <view v-if="message" class="section">
+    <view v-if="message" class="section" :class="{ 'ny-enter': !reducedMotion }">
       <text class="notice" role="status">{{ message }}</text>
     </view>
     <CampusState v-if="loading" title="正在读取私密反馈" tone="loading" />
@@ -295,7 +296,7 @@ function time(value: number) {
       </button>
     </CampusState>
     <template v-else>
-      <view v-if="targetLoading || targetMessage" class="section">
+      <view v-if="targetLoading || targetMessage" class="section" :class="{ 'ny-await': targetLoading }">
         <text class="notice" role="status">{{ targetLoading ? '正在核对对应资料…' : targetMessage }}</text>
       </view>
       <view v-if="material && !managed && !inboxAvailable" class="section">

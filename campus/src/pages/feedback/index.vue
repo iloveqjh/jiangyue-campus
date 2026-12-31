@@ -9,6 +9,7 @@ import { clientRequestId } from '../../repositories/community/contract'
 import { PendingRequest } from '../../repositories/community/pending-request'
 import { getProductFeedbackDemoActor, productFeedbackDemoEnabled, setProductFeedbackDemoActor } from '../../repositories/product-feedback-session'
 import { useCommunityStore } from '../../stores/community'
+import { reducedMotion } from '../../utils/motion'
 import FeedbackPictures from './FeedbackPictures.vue'
 import { createProductFeedbackRepository } from './repository'
 
@@ -464,7 +465,7 @@ function saveReply() {
 </script>
 
 <template>
-  <view class="feedback-page">
+  <view class="feedback-page" :class="{ 'feedback-motion': !reducedMotion }">
     <CampusHeader v-if="detailId" title="反馈详情" />
     <view v-if="productFeedbackDemoEnabled" class="role-switch">
       <text>本机体验身份</text>
@@ -472,7 +473,7 @@ function saveReply() {
         {{ label }}
       </button>
     </view>
-    <view v-if="ready" class="tabs">
+    <view v-if="ready" class="tabs resource-tabs" :class="{ 'thirds': canManage, 'mine': tab === 'mine', 'queue': canManage && tab === 'queue', 'tab-motion': !reducedMotion }">
       <button class="tab" :aria-pressed="tab === 'new'" :class="{ selected: tab === 'new' }" :disabled="busy" @tap="go('new')">
         写反馈
       </button>
@@ -483,7 +484,7 @@ function saveReply() {
         处理队列
       </button>
     </view>
-    <view v-if="notice" class="notice" role="status">
+    <view v-if="notice" class="notice" :class="{ 'ny-enter': !reducedMotion }" role="status">
       {{ notice }}
     </view>
     <view v-if="error" class="error" role="alert">
@@ -602,15 +603,17 @@ function saveReply() {
   </view>
 </template>
 
+<style scoped src="../../styles/resource-tabs.css"></style>
+
 <style scoped>
 .feedback-page { min-height: 100vh; padding-bottom: calc(36rpx + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }
-.tabs, .choices, .role-switch, .other-links, .line { display: flex; align-items: center; flex-wrap: wrap; gap: 12rpx; }
-.tabs { padding: 0 32rpx; background: var(--ny-surface); border-bottom: 1rpx solid var(--ny-line); }
+.choices, .role-switch, .other-links, .line { display: flex; align-items: center; flex-wrap: wrap; gap: 12rpx; }
 .tab, .choice { display: flex; align-items: center; justify-content: center; margin: 0; min-height: 44px; padding: 6px 10px; background: transparent; color: var(--ny-ink-secondary); font-size: 14px; line-height: 1.4; }
-.tab { flex: 1; border-bottom: 4rpx solid transparent; border-radius: 0; font-weight: 650; }
-.tab.selected { border-color: var(--ny-purple); color: var(--ny-purple); }
+.tab { flex: 1 1 0; min-width: 0; padding: 6px 2px; overflow-wrap: anywhere; border-bottom: 4rpx solid transparent; border-radius: 0; font-weight: 650; }
+.tab.selected { color: var(--ny-purple); }
 .choice { border: 1rpx solid var(--ny-line); border-radius: 12rpx; }
 .choice.selected, .status { background: var(--ny-surface-tint); color: var(--ny-purple); }
+.feedback-motion .choice { transition: background-color var(--ny-motion-fast) var(--ny-motion-out); }
 .choice.selected { border-color: var(--ny-purple); }
 .panel, .role-switch, .notice, .error { margin: 14px var(--ny-page-gutter) 0; padding: 14px; background: var(--ny-surface); border: 1rpx solid var(--ny-line); border-radius: var(--ny-radius-lg); }
 .panel, .section, .entry { display: flex; flex-direction: column; gap: 16rpx; }

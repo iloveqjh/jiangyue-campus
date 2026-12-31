@@ -234,7 +234,7 @@ onUnmounted(() => {
     </view>
     <text v-if="notice" class="shop-muted" role="status">{{ notice }}</text>
     <text v-if="actionError" class="shop-error" role="alert">{{ actionError }}</text>
-    <text v-if="loading" class="shop-muted" role="status">正在读取门店资料</text>
+    <text v-if="loading" class="shop-muted ny-await" role="status">正在读取门店资料</text>
     <view v-else-if="error" class="shop-actions">
       <text class="shop-error" role="alert">{{ error }}</text>
       <button class="shop-button" @click="refresh">

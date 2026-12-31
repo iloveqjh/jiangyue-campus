@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { onHide } from '@dcloudio/uni-app'
 import { onUnmounted, ref, watch } from 'vue'
+import { reducedMotion } from '../utils/motion'
+// #ifndef MP-WEIXIN
+import { createResourcePreview } from './resource-preview'
+// #endif
 // #ifdef MP-WEIXIN
 import ServicePhotoViewer from './ServicePhotoViewer.vue'
 // #endif
@@ -12,24 +16,32 @@ const props = withDefaults(defineProps<{
 }>(), { previewLabel: '查看照片' })
 const opening = ref(false)
 const failed = ref<string[]>([])
+const decoded = ref<boolean[]>([])
 // #ifdef MP-WEIXIN
 const previewList = ref<readonly string[]>([])
 const previewUrl = ref('')
+// #endif
+// #ifndef MP-WEIXIN
+const preview = createResourcePreview()
 // #endif
 let generation = 0
 
 function close() {
   generation++
   opening.value = false
+  // #ifndef MP-WEIXIN
+  preview.close()
+  // #endif
   // #ifdef MP-WEIXIN
   previewList.value = []
   previewUrl.value = ''
   // #endif
 }
 
-watch(() => props.photos, () => {
+watch(() => props.photos, (current, previous) => {
   close()
   failed.value = []
+  decoded.value = current.map((url, i) => url === previous[i] && !!decoded.value[i])
 }, { flush: 'sync' })
 onUnmounted(close)
 onHide(close)
@@ -51,7 +63,7 @@ async function open(index: number) {
     previewUrl.value = current
     // #endif
     // #ifndef MP-WEIXIN
-    uni.previewImage({ current, urls: distinctUrls, fail: showUnavailable })
+    preview.open({ current, urls: distinctUrls, fail: showUnavailable })
     // #endif
   }
   catch {
@@ -68,8 +80,13 @@ function showUnavailable() {
   uni.showToast({ title: '照片暂时无法打开，请重试', icon: 'none' })
 }
 
+function imageReady(index: number, url: string) {
+  if (props.photos[index] === url)
+    decoded.value[index] = true
+}
+
 function imageFailed(url: string) {
-  if (!failed.value.includes(url))
+  if (props.photos.includes(url) && !failed.value.includes(url))
     failed.value = [...failed.value, url]
 }
 
@@ -85,17 +102,22 @@ function selectPreview(url: string) {
 <template>
   <view class="material-place-photo-gallery" :class="{ single: photos.length === 1 }">
     <button
-      v-for="(url, index) in photos" :key="index" class="material-place-photo-item"
+      v-for="(url, index) in photos" :key="index" class="material-place-photo-item" hover-class="ny-pressed"
       :aria-label="`${previewLabel} ${index + 1}`" :disabled="opening" @tap="open(index)"
     >
       <text v-if="failed.includes(url)" class="material-place-photo-error">点击重试</text>
-      <image v-else class="material-place-photo-image" :src="url" mode="aspectFill" :show-menu-by-longpress="false" @error="imageFailed(url)" />
+      <image
+        v-else class="material-place-photo-image" :class="{ 'resource-photo': !reducedMotion, 'pending': !decoded[index] }"
+        :src="url" mode="aspectFill" :show-menu-by-longpress="false" @load="imageReady(index, url)" @error="imageFailed(url)"
+      />
     </button>
     <!-- #ifdef MP-WEIXIN -->
     <ServicePhotoViewer v-if="previewList.length" :active-url="previewUrl" :urls="previewList" @update:active-url="selectPreview" />
     <!-- #endif -->
   </view>
 </template>
+
+<style scoped src="../styles/resource-photo.css"></style>
 
 <style scoped>
 .material-place-photo-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12rpx; }

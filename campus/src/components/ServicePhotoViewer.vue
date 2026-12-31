@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { reducedMotion } from '../utils/motion'
 
 const props = defineProps<{ urls: readonly string[], activeUrl: string }>()
 const emit = defineEmits<{ 'update:activeUrl': [url: string] }>()
 const index = computed(() => props.activeUrl ? props.urls.indexOf(props.activeUrl) : -1)
 const zoomed = ref(false)
 const failed = ref<string[]>([])
+const decoded = ref<boolean[]>([])
 const session = ref(0)
 const atStart = computed(() => index.value <= 0)
 const atEnd = computed(() => index.value >= props.urls.length - 1)
@@ -16,6 +18,7 @@ watch(() => props.activeUrl, (url) => {
   if (!url) {
     session.value++
     failed.value = []
+    decoded.value = []
   }
 })
 
@@ -41,6 +44,12 @@ function isCurrent(event: PhotoEvent) {
 function onSlide(event: PhotoEvent & { detail: { current: number, source: string } }) {
   if (event.detail.source === 'touch' && !zoomed.value && isCurrent(event))
     select(event.detail.current)
+}
+
+function imageReady(event: PhotoEvent) {
+  const position = Number(event.currentTarget?.dataset?.photo)
+  if (props.urls[position] && isCurrent(event))
+    decoded.value[position] = true
 }
 
 function imageFailed(event: PhotoEvent) {
@@ -70,17 +79,20 @@ function imageFailed(event: PhotoEvent) {
         <movable-area v-if="zoomed && !unavailable" class="photo-viewer-movable" scale-area>
           <movable-view
             class="photo-viewer-movable" direction="all" scale
-            :scale-value="2" :scale-min="1" :scale-max="3"
+            :scale-value="2" :scale-min="1" :scale-max="3" :animation="!reducedMotion"
           >
             <image class="photo-viewer-image" :src="activeUrl" :data-session="session" :data-photo="index" mode="aspectFit" @error="imageFailed" />
           </movable-view>
         </movable-area>
-        <swiper v-else class="photo-viewer-swiper" :current="index" :duration="180" :data-session="session" @change="onSlide">
+        <swiper v-else class="photo-viewer-swiper" :current="index" :duration="reducedMotion ? 0 : 180" :data-session="session" @change="onSlide">
           <swiper-item v-for="(url, position) in urls" :key="url">
             <view v-if="failed.includes(url)" class="photo-viewer-error" role="status">
               图片暂时无法打开
             </view>
-            <image v-else class="photo-viewer-image" :src="url" :data-session="session" :data-photo="position" mode="aspectFit" @error="imageFailed" />
+            <image
+              v-else class="photo-viewer-image" :class="{ 'resource-photo': !reducedMotion, 'pending': !decoded[position] }"
+              :src="url" :data-session="session" :data-photo="position" mode="aspectFit" @load="imageReady" @error="imageFailed"
+            />
           </swiper-item>
         </swiper>
       </view>
@@ -99,6 +111,8 @@ function imageFailed(event: PhotoEvent) {
     </view>
   </page-container>
 </template>
+
+<style scoped src="../styles/resource-photo.css"></style>
 
 <style scoped>
 .photo-viewer { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); color: #f7f5f9; background: #141316; }

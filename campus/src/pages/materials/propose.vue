@@ -10,6 +10,7 @@ import { campusMaterialDay } from '../../repositories/materials/availability'
 import { isMaterialProposalKind, materialProposalKinds } from '../../repositories/materials/proposal-entry'
 import { getWorkshopActor, setWorkshopActor } from '../../repositories/materials/workshop'
 import { useCommunityStore } from '../../stores/community'
+import { reducedMotion } from '../../utils/motion'
 import { placePhotoWorkshop } from './place-photo-workshop'
 import { emptyPlaceProposalFields, fieldsForPlaceProposal, isPlaceKind, readPlaceProposalDetails } from './place-proposal.mjs'
 import PlacePhotoDraftPreview from './PlacePhotoDraftPreview.vue'
@@ -625,7 +626,7 @@ function goAccount() {
             重新确认账号
           </button>
         </view>
-        <view class="proposal-tabs">
+        <view class="proposal-tabs resource-tabs" :class="{ 'mine': tab === 'mine', 'tab-motion': !reducedMotion }">
           <button :class="{ active: tab === 'submit' }" :aria-pressed="tab === 'submit'" :disabled="busy" @click="selectTab('submit')">
             <text class="choice-label">新投稿</text>
           </button>
@@ -644,7 +645,7 @@ function goAccount() {
             <text class="kind-current">{{ kinds[form.kind] }}</text>
             <text class="disclosure-symbol" aria-hidden="true">{{ kindOpen ? '−' : '+' }}</text>
           </button>
-          <view v-if="kindOpen" class="kind-options">
+          <view v-if="kindOpen" class="kind-options" :class="{ 'kind-motion': !reducedMotion }">
             <button v-for="(label, kind) in kinds" :key="kind" :class="{ selected: form.kind === kind }" :aria-pressed="form.kind === kind" :disabled="formBusy" @click="selectKind(kind)">
               <text class="choice-label">{{ label }}</text>
             </button>
@@ -749,7 +750,7 @@ function goAccount() {
                 {{ photoReceipt?.id !== item.id ? '查看投稿照片' : photoReceipt.phase === 'error' ? '重试读取照片' : '收起投稿照片' }}
               </button>
               <template v-if="photoReceipt?.id === item.id">
-                <text v-if="photoReceipt.phase === 'loading'" class="helper" role="status">正在读取照片…</text>
+                <text v-if="photoReceipt.phase === 'loading'" class="helper ny-await" role="status">正在读取照片…</text>
                 <text v-else-if="photoReceipt.phase === 'error'" class="action-error" role="alert">暂时无法读取照片，请重试。</text>
                 <MaterialPlacePhotoGallery v-else-if="photoReceipt.photos.length" :photos="photoReceipt.photos" preview-label="查看投稿照片" :authorize-preview="() => readReceiptPhotos(item)" />
                 <text v-else class="helper">这条投稿暂无可查看的照片。</text>
@@ -777,18 +778,20 @@ function goAccount() {
   </view>
 </template>
 
+<style scoped src="../../styles/resource-tabs.css"></style>
+
 <style scoped>
 .proposal-page { min-height: 100vh; padding-bottom: calc(24px + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }
 .proposal-section { margin: 18rpx 0; padding: 26rpx 16px; background: var(--ny-surface); }
 .proposal-section.demo { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; margin: 0; padding-block: 4px; background: var(--ny-surface-tint); }
 .kind-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12rpx; margin: 0 0 18rpx; }
 .proposal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; }
-.proposal-tabs { display: flex; align-items: stretch; gap: 12rpx; padding: 0 16px; border-bottom: 1rpx solid var(--ny-line); background: var(--ny-surface); }
 .proposal-tabs > button, .kind-options > button { box-sizing: border-box; display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; min-height: 44px; margin: 0; padding: 12rpx; color: var(--ny-ink-secondary); background: transparent; font-size: 15px; line-height: 1.45; text-align: center; }
 .choice-label { min-width: 0; white-space: normal; }
 .proposal-tabs > button { border: 0; border-bottom: 4rpx solid transparent; border-radius: 0; }
-.proposal-tabs > button.active { border-bottom-color: var(--ny-purple); color: var(--ny-purple); font-weight: 650; }
+.proposal-tabs > button.active { color: var(--ny-purple); font-weight: 650; }
 .kind-options > button { border: 1rpx solid var(--ny-line); border-radius: 10rpx; }
+.kind-motion > button { transition: background-color var(--ny-motion-fast) var(--ny-motion-out); }
 .kind-options > button.selected { border-color: var(--ny-purple); color: var(--ny-purple); background: var(--ny-surface-tint); font-weight: 600; }
 .kind-toggle, .optional-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; width: 100%; min-height: 44px; margin: 0; padding: 8rpx 0; border: 0; background: transparent; color: var(--ny-purple); font-size: 14px; font-weight: 600; line-height: 1.5; text-align: left; }
 .kind-prompt { color: var(--ny-ink-secondary); font-weight: 500; }

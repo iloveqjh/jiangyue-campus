@@ -390,9 +390,16 @@ export async function verifyCampusServices(output) {
   const placePhotoRead = compiledModule(output, 'components/material-place-photo-read.js', (specifier) => {
     throw new Error(`Unexpected compiled place photo read dependency: ${specifier}`)
   })
+  const motion = compiledModule(output, 'utils/motion.js', (specifier) => {
+    if (specifier === '../common/vendor.js')
+      return vendor
+    return unexpected(specifier)
+  })
   compiledModule(output, 'pages/services/detail.js', (specifier) => {
     if (specifier.endsWith('/common/vendor.js'))
       return vendor
+    if (specifier === '../../utils/motion.js')
+      return motion
     if (specifier.endsWith('/components/material-place-photo-read.js'))
       return placePhotoRead
     if (specifier.endsWith('/data/services.js'))
@@ -488,6 +495,7 @@ export async function verifyCampusServices(output) {
   const photoImage = /<image\b([^>]*)>/.exec(photo[2])
   assert.ok(imageName && photoImage)
   const photoUrl = expression(photoImage[1], 'src')
+  const photoReady = expression(photoImage[1], 'bindload')
   const photoHandler = expression(photo[1], 'bindtap')
   const photoGate = expression(photo[1], 'wx:if')
   const viewerTag = /<service-photo-viewer\b([^>]*)>/.exec(wxml)
@@ -534,6 +542,8 @@ export async function verifyCampusServices(output) {
         const bytes = readFileSync(path.join(output, url.slice(1)))
         assert.ok(bytes.length > 100 && bytes[0] === 0xFF && bytes[1] === 0xD8, 'the full JPEG asset exists in the build')
         assert.equal(typeof value(state, photoHandler, scope), 'function')
+        assert.equal(typeof value(state, photoReady, scope), 'function')
+        value(state, photoReady, scope)()
         value(state, photoHandler, scope)()
         const openState = render({}, {})
         const props = value(openState, viewerProps)
@@ -559,6 +569,8 @@ export async function verifyCampusServices(output) {
   compiledModule(output, 'components/ServicePhotoViewer.js', (specifier) => {
     if (specifier === '../common/vendor.js')
       return vendor
+    if (specifier === '../utils/motion.js')
+      return motion
     return unexpected(specifier)
   }, { wx: { createComponent: value => (viewer = value) } })
   const markup = readFileSync(path.join(output, 'components/ServicePhotoViewer.wxml'), 'utf8')
@@ -576,6 +588,7 @@ export async function verifyCampusServices(output) {
   const renderViewer = () => draw(props, {})
   const visibility = expression(container[1], 'show')
   const current = expression(swiper[1], 'current')
+  assert.equal(value(renderViewer(), expression(swiper[1], 'duration')), 180)
   const itemList = expression(swipeItem[1], 'wx:for')
   const itemName = /wx:for-item="([\w$]+)"/.exec(swipeItem[1])?.[1]
   assert.ok(itemName)

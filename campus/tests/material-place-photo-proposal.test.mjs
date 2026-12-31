@@ -222,7 +222,9 @@ async function verifyStudentProposal(photosEnabled) {
 }
 
 async function verifyNativePickerReturn(hooks, hooksModule, user) {
-  const previewComponent = compileComponent('../src/pages/materials/PlacePhotoDraftPreview.vue')
+  const previewComponent = compileComponent('../src/pages/materials/PlacePhotoDraftPreview.vue', {
+    '../../components/media/PostPhotoGrid.vue': compileComponent('../src/components/media/PostPhotoGrid.vue'),
+  })
   const { default: Page } = await import(compileComponent('../src/pages/materials/propose.vue', {
     '@dcloudio/uni-app': hooksModule,
     './place-proposal.mjs': new URL('../src/pages/materials/place-proposal.mjs', import.meta.url).href,
@@ -303,6 +305,45 @@ async function verifyNativePickerReturn(hooks, hooksModule, user) {
     compose.props.onClick()
     await tick()
     assert.deepEqual(photoPaths(photoEditor()), [first, ...additional], 'opening submission history must preserve the photo draft')
+
+    const paths = [first, ...additional]
+    globalThis.uni.createSelectorQuery = () => ({
+      in() { return this },
+      selectAll() { return this },
+      boundingClientRect(callback) {
+        callback(paths.map((_, i) => {
+          const x = (i % 3) * 100
+          const y = Math.floor(i / 3) * 100
+          return { left: x, right: x + 100, top: y, bottom: y + 100 }
+        }))
+        return this
+      },
+      exec() {},
+    })
+    const grip = byClass(root, 'post-photo-handle').props
+    const drag = () => {
+      grip.onTouchstart({ touches: [{ clientX: 60, clientY: 60 }] })
+      grip.onTouchmove({ touches: [{ clientX: 260, clientY: 260 }], preventDefault() {}, stopPropagation() {} })
+    }
+    drag()
+    await nextTick()
+    assert.deepEqual(photoPaths(photoEditor()), paths, 'hovering a destination must not commit a reorder')
+    grip.onTouchcancel()
+    await nextTick()
+    assert.deepEqual(photoPaths(photoEditor()), paths)
+    drag()
+    grip.onTouchend({ changedTouches: [{ clientX: 260, clientY: 260 }] })
+    await nextTick()
+    assert.deepEqual(photoPaths(photoEditor()), [...additional, first])
+    let opened
+    globalThis.uni.previewImage = options => opened = options
+    byClass(root, 'post-photo-open').props.onTap({ stopPropagation() {} })
+    assert.equal(opened.current, additional[0])
+    assert.deepEqual(opened.urls, [...additional, first])
+    byClass(root, 'post-photo-remove').props.onTap({ stopPropagation() {} })
+    await nextTick()
+    assert.deepEqual(photoPaths(photoEditor()), [...additional.slice(1), first])
+    assert.ok(byClass(photoEditor(), 'place-photos-add'))
   }
   finally {
     accountRead?.release()

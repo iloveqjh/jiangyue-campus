@@ -29,6 +29,7 @@ import {
 } from '../../stores/materials'
 import { normalizeSearchText } from '../../utils/campus-query'
 import { tickMaterialClock } from '../../utils/material-display'
+import { reducedMotion } from '../../utils/motion'
 import {
   affairDeadlineHint,
   affairTimeStatus,
@@ -152,12 +153,12 @@ function recommendAffair() {
 </script>
 
 <template>
-  <view class="affairs-page">
+  <view class="affairs-page" :class="{ 'directory-motion': !reducedMotion }">
     <view class="filter-area">
       <view class="search-field">
         <WdIcon name="search-line" size="32rpx" />
         <input v-model="keyword" class="search-input" :maxlength="60" confirm-type="search" aria-label="搜索学生事务" placeholder="搜索事务、申请对象或材料" placeholder-class="search-placeholder">
-        <button v-if="keyword" class="clear-search" @click="keyword = ''">
+        <button v-if="keyword" class="clear-search" hover-class="ny-pressed" aria-label="清空搜索" @click="keyword = ''">
           清除
         </button>
       </view>
@@ -194,7 +195,7 @@ function recommendAffair() {
         </button>
       </view>
       <text v-if="visibleAffairs.length > 1" class="count">{{ visibleAffairs.length }} 项 · 按办理时间排序</text>
-      <button v-for="affair in visibleAffairs" :key="affair.id" class="affair-row" @click="openAffair(affair.id)">
+      <button v-for="affair in visibleAffairs" :key="affair.id" class="affair-row" hover-class="ny-pressed" @click="openAffair(affair.id)">
         <view class="row-meta">
           <text class="category-label">{{ categoryLabel(affair.category) }}</text>
           <text class="verification">{{ AFFAIR_VERIFICATION_LABELS[affair.verificationStatus] }}</text>
@@ -261,6 +262,7 @@ button::after { border: 0; }
 .count { display: block; color: var(--ny-ink-secondary); font-size: 13px; }
 .time-filters { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0; }
 .time-filter { display: flex; align-items: center; justify-content: center; flex: 1 0 31%; min-height: 44px; margin: 0; padding: 0; border-radius: 12px; background: var(--ny-paper); color: var(--ny-ink-secondary); font-size: 14px; line-height: 1.4; font-weight: 500; }
+.directory-motion .time-filter { transition: background-color var(--ny-motion-fast) var(--ny-motion-out); }
 .time-filter.selected { background: var(--ny-surface-tint); color: var(--ny-purple); font-weight: 650; box-shadow: inset 0 0 0 1px var(--ny-purple); }
 .affair-row { overflow-wrap: anywhere; font-weight: 400; margin: 0; padding: 30rpx 0 36rpx; border-bottom: 1rpx solid var(--ny-line); border-radius: 0; background: transparent; color: var(--ny-ink); text-align: left; line-height: 1.5; }
 .affair-row:last-child { border: 0; }

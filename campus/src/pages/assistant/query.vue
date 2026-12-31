@@ -12,6 +12,7 @@ import { useCampusAccount } from '../../stores/campus-account'
 import { useMaterialsStore } from '../../stores/materials'
 import { isCourseResourceQuery } from '../../utils/course-resources'
 import { tickMaterialClock } from '../../utils/material-display'
+import { reducedMotion } from '../../utils/motion'
 import { createCampusSearch, normalizeSearchText, searchResultDestination } from '../../utils/search'
 import { calendarTitleAnswer } from './calendar-answers'
 import { followUpContext } from './conversation'
@@ -151,6 +152,7 @@ function stopClock() {
   clock = undefined
 }
 function leave() {
+  inputFocused.value = false
   stopClock()
   cancelWork()
   opening.value = false
@@ -279,12 +281,12 @@ function openAcademic() {
 
 <template>
   <view class="campus-query">
-    <view ref="searchField" class="field">
-      <input v-model="input" aria-label="输入校园资料关键词或问题" placeholder="找地点、查资料，或直接提问" :focus="inputFocused" confirm-type="search" :maxlength="140" @blur="inputFocused = false" @confirm="submitQuery($event.detail.value)">
-      <button v-if="input" class="clear-input" aria-label="清空查询" @click="clearQuery">
+    <view ref="searchField" class="field" :class="{ focused: inputFocused, motion: !reducedMotion }">
+      <input v-model="input" aria-label="输入校园资料关键词或问题" placeholder="找地点、查资料，或直接提问" :focus="inputFocused" confirm-type="search" :maxlength="140" @focus="inputFocused = true" @blur="inputFocused = false" @confirm="submitQuery($event.detail.value)">
+      <button v-if="input" class="clear-input" hover-class="ny-pressed" aria-label="清空查询" @click="clearQuery">
         清空
       </button>
-      <button class="ask" :disabled="!canSubmit(input)" @click="submitQuery()">
+      <button class="ask" hover-class="ny-pressed" :disabled="!canSubmit(input)" @click="submitQuery()">
         查询
       </button>
     </view>
@@ -298,15 +300,15 @@ function openAcademic() {
       </CampusState>
       <view v-else-if="submitted && (materials.loaded || independentAnswer)" class="answer">
         <text class="question">{{ submitted }}</text>
-        <text class="body">{{ answer.text }}</text>
-        <button v-if="answer.product" class="source product-source" @click="openProduct(answer.product)">
+        <text class="body" :class="{ 'ny-enter': !reducedMotion }" aria-live="polite">{{ answer.text }}</text>
+        <button v-if="answer.product" class="source product-source" hover-class="ny-pressed" @click="openProduct(answer.product)">
           <text class="source-title">{{ answer.product.title }}</text>
           <text class="meta">{{ answer.product.source }} · {{ answer.product.version }} ›</text>
         </button>
         <button v-if="answer.openAcademic" class="secondary" @click="openAcademic">
           打开我的学业中心
         </button>
-        <button v-for="source in answer.sources" :key="source.id" class="source" @click="open(source)">
+        <button v-for="source in answer.sources" :key="source.id" class="source" hover-class="ny-pressed" @click="open(source)">
           <text class="source-title">{{ source.title }} ›</text>
           <text class="meta">{{ [source.badge, ...source.metadata].filter(Boolean).join(' · ') }}</text>
         </button>
@@ -321,7 +323,7 @@ function openAcademic() {
       </CampusState>
       <view v-if="materialMatches.length" class="matches">
         <text class="section-title">{{ exactIds.size + calendarMatches.length > 1 ? '请选择要查看的资料' : '校园资料' }}</text>
-        <button v-for="result in materialMatches.slice(0, shown)" :key="result.id" class="source" @click="open(result)">
+        <button v-for="result in materialMatches.slice(0, shown)" :key="result.id" class="source" hover-class="ny-pressed" @click="open(result)">
           <text class="source-title">{{ result.title }} ›</text>
           <text v-if="result.snippet" class="result-summary">{{ result.snippet }}</text>
           <text class="meta">{{ [result.badge, ...result.metadata].filter(Boolean).join(' · ') }}</text>
@@ -332,7 +334,7 @@ function openAcademic() {
       </view>
       <view v-if="resourceMatches.length" class="matches">
         <text class="section-title">公开学习资源</text>
-        <button v-for="result in resourceMatches.slice(0, shownResources)" :key="result.id" class="source" @click="open(result)">
+        <button v-for="result in resourceMatches.slice(0, shownResources)" :key="result.id" class="source" hover-class="ny-pressed" @click="open(result)">
           <text class="source-title">{{ result.title }} ›</text>
           <text class="meta">{{ result.snippet }}</text>
         </button>
@@ -362,19 +364,19 @@ function openAcademic() {
       </button>
       <text class="section-title">常见问题</text>
       <view class="examples">
-        <button v-for="example in examples" :key="example" @click="submitQuery(example)">
+        <button v-for="example in examples" :key="example" hover-class="ny-pressed" @click="submitQuery(example)">
           {{ example }}
         </button>
       </view>
       <text class="section-title">校园目录</text>
       <view class="directory">
-        <button class="directory-link" @click="openDirectory('/pages/search/index?browse=1')">
+        <button class="directory-link" hover-class="ny-pressed" @click="openDirectory('/pages/search/index?browse=1')">
           浏览校园资料 ›
         </button>
-        <button v-for="link in directoryLinks" :key="link.url" class="directory-link" @click="openDirectory(link.url)">
+        <button v-for="link in directoryLinks" :key="link.url" class="directory-link" hover-class="ny-pressed" @click="openDirectory(link.url)">
           {{ link.title }}
         </button>
-        <button v-if="materials.workshop" class="directory-link" @click="openDirectory('/pages/materials/manage')">
+        <button v-if="materials.workshop" class="directory-link" hover-class="ny-pressed" @click="openDirectory('/pages/materials/manage')">
           资料演示台
         </button>
       </view>
@@ -387,6 +389,9 @@ function openAcademic() {
 .secondary, .ask, .clear-input, .examples button, .source, .directory-link { margin: 0; min-height: 44px; font-size: 14px; line-height: 1.5; }
 .secondary, .examples button { padding: 14rpx 18rpx; background: var(--ny-surface); color: var(--ny-purple); }
 .field { display: flex; align-items: center; gap: 5px; margin-bottom: 22px; padding: 5px 5px 5px 13px; background: var(--ny-surface); border: 1px solid var(--ny-line); border-radius: 16px; }
+.field.motion { transition: border-color var(--ny-motion-fast) var(--ny-motion-out); }
+.field.focused { border-color: var(--ny-purple); }
+.field.motion .ask { transition: color var(--ny-motion-fast) var(--ny-motion-out), background-color var(--ny-motion-fast) var(--ny-motion-out); }
 .field input { flex: 1; min-width: 0; height: 44px; font-size: 15px; }
 .ask { padding: 10px 14px; background: var(--ny-brand-purple); color: var(--ny-on-brand); }
 button.ask[disabled] { opacity: 1; background: var(--ny-surface-tint); color: var(--ny-ink-secondary); }

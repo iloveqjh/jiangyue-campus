@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ReviewActor, ReviewReport, ReviewView, ShopReview } from './workshop-reviews'
 import { computed, ref, watch } from 'vue'
+import { reducedMotion } from '../../utils/motion'
 import { createWorkshopReviews, reviewActors } from './workshop-reviews'
 
 const props = defineProps<{ shop: string }>()
@@ -120,7 +121,7 @@ function processReport(report: ReviewReport, decision: 'dismissed' | 'hidden') {
 </script>
 
 <template>
-  <view class="reviews">
+  <view class="reviews" :class="{ 'review-motion': !reducedMotion }">
     <view class="head">
       <text class="heading">同学点评</text>
       <text v-if="view" class="count">{{ view.average ? `${view.average} 分 · ` : '' }}{{ view.reviews.length }} 人评价</text>
@@ -164,7 +165,7 @@ function processReport(report: ReviewReport, decision: 'dismissed' | 'hidden') {
         <view v-else-if="writing" class="form">
           <text class="author">我的评分</text>
           <view class="roles">
-            <button v-for="n in scores" :key="n" class="tag" :class="{ active: score === n }" @click="score = n">
+            <button v-for="n in scores" :key="n" class="tag" :class="{ active: score === n }" :aria-pressed="score === n" @click="score = n">
               {{ n }} 分
             </button>
           </view>
@@ -214,6 +215,7 @@ function processReport(report: ReviewReport, decision: 'dismissed' | 'hidden') {
 .row,.form { border-top: 1rpx solid var(--ny-line); margin-top: 16rpx; padding-top: 20rpx; }
 .copy { display: block; font-size: 28rpx; overflow-wrap: anywhere; white-space: pre-wrap; }
 .tag,.link,.primary { margin: 0; padding: 14rpx 16rpx; border: 0; border-radius: 10rpx; line-height: 1.5; font-size: 24rpx; color: var(--ny-ink-secondary); background: var(--ny-surface-tint); }
+.review-motion .tag { transition: color var(--ny-motion-fast) var(--ny-motion-out); }
 .tag.active,.link { color: var(--ny-purple); }.tag.active { box-shadow: inset 0 0 0 2rpx var(--ny-purple); }.link { background: transparent; }.primary { background: var(--ny-brand-purple); color: var(--ny-on-brand); }
 .field { display: block; box-sizing: border-box; width: 100%; min-height: 120rpx; height: 155rpx; margin: 14rpx 0; padding: 14rpx; color: var(--ny-ink); background: var(--ny-paper); font-size: 27rpx; }.error { color: var(--ny-danger); font-size: 24rpx; }
 </style>

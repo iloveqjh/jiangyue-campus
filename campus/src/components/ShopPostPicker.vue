@@ -4,6 +4,7 @@ import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
 import WdPopup from '@wot-ui/ui/components/wd-popup/wd-popup.vue'
 import { onScopeDispose, ref, watch } from 'vue'
 import { shopDetailUrl, shopRepository } from '../repositories/shops'
+import { reducedMotion } from '../utils/motion'
 import { uniqueById } from '../utils/pagination'
 import CampusState from './CampusState.vue'
 
@@ -110,10 +111,10 @@ onScopeDispose(() => {
     </button>
   </view>
   <WdPopup
-    v-model="visible" position="bottom" round custom-class="ny-popup" safe-area-inset-bottom
-    custom-style="bottom: var(--window-bottom, 0px)"
+    v-model="visible" position="bottom" :z-index="999" :duration="reducedMotion ? 0 : 220" round custom-class="ny-popup" safe-area-inset-bottom
+    custom-style="bottom:var(--window-bottom,0px)"
   >
-    <view class="shop-post-popup">
+    <view class="shop-post-popup" :class="{ 'picker-motion': !reducedMotion }">
       <view class="shop-post-header">
         <text>选择门店</text>
         <button class="shop-post-clear" @click="visible = false">
@@ -130,7 +131,7 @@ onScopeDispose(() => {
       <template v-else>
         <scroll-view scroll-y class="shop-post-results">
           <button
-            v-for="item in stores" :key="item.id" class="shop-post-result"
+            v-for="item in stores" :key="item.id" class="shop-post-result" hover-class="ny-pressed"
             :class="{ selected: selected?.id === item.id }"
             :aria-pressed="selected?.id === item.id" @click="selected = item"
           >
@@ -181,6 +182,7 @@ onScopeDispose(() => {
 }
 .shop-post-popup > .shop-post-clear { flex-shrink: 0; }
 .shop-post-result { display: flex; flex-direction: column; align-items: flex-start; gap: 4rpx; width: 100%; min-height: 84rpx; margin: 0; padding: 14rpx 18rpx; border-bottom: 1rpx solid var(--ny-line); border-radius: 0; background: var(--ny-surface); color: var(--ny-ink); font-size: 27rpx; line-height: 1.35; text-align: left; }
+.picker-motion .shop-post-result { transition: background-color var(--ny-motion-fast) var(--ny-motion-out); }
 .shop-post-result.selected { background: var(--ny-surface-tint); color: var(--ny-purple); }
 .shop-post-meta { color: var(--ny-ink-secondary); font-size: 23rpx; }
 .shop-post-actions { display: flex; flex-shrink: 0; justify-content: flex-end; gap: 12rpx; margin-top: 24rpx; }

@@ -1,17 +1,25 @@
 <script setup lang="ts">
 import type { MediaAbortController, MediaAbortSignal } from '../../services/media/cancellation'
+import { onHide } from '@dcloudio/uni-app'
 import { computed, getCurrentInstance, onUnmounted, ref, watch } from 'vue'
+import PostPhotoGrid from '../../components/media/PostPhotoGrid.vue'
+import { createResourcePreview } from '../../components/resource-preview'
 import { createWeChatMediaFiles, weChatMediaFailure } from '../../services/media-files'
 import { createMediaAbortController } from '../../services/media/cancellation'
+import { movePhotoTo } from '../../services/media/photo-order'
+import { reducedMotion } from '../../utils/motion'
 import { isPlacePhotoThumbnail, materialPlacePhotoLimit, placePhotoPreviewLimit, placePhotoPreviewPaths, placePhotoThumbnailBytes, placePhotoThumbnailEdge, updatePlacePhotoPreview } from './place-photo-preview'
 
 // Scope belongs to the current local editor and must change when its identity changes.
-const props = defineProps<{ scope: string, cloud?: boolean, disabled?: boolean, photoMode?: 'review' }>()
+const props = defineProps<{ scope: string, cloud?: boolean, disabled?: boolean, photoMode?: 'review', uploaded?: number }>()
+const album = createResourcePreview()
 const photos = ref<string[]>([])
+const tiles = computed(() => photos.value.map(path => ({ key: path, path })))
 const picking = ref(false)
 const capturing = ref(false)
 const hasSelection = computed(() => picking.value || capturing.value || photos.value.length > 0)
 const captureDone = ref(0)
+const completed = computed(() => capturing.value ? captureDone.value : props.uploaded)
 const message = ref('')
 const limit = computed(() => props.cloud ? materialPlacePhotoLimit : placePhotoPreviewLimit)
 const remaining = computed(() => limit.value - photos.value.length)
@@ -29,6 +37,7 @@ function release(path: string) {
 }
 
 function clear() {
+  album.close()
   version++
   captureController?.abort()
   captureController = undefined
@@ -43,6 +52,7 @@ function clear() {
 }
 
 watch([() => props.scope, () => props.cloud], clear, { flush: 'sync' })
+onHide(album.close)
 onUnmounted(clear)
 
 function choose() {
@@ -115,6 +125,14 @@ function choose() {
   }
 }
 
+function move(from: string, to: string) {
+  if (props.disabled || capturing.value || picking.value)
+    return
+  const next = movePhotoTo(photos.value, from, to)
+  if (next)
+    photos.value = next
+}
+
 function remove(path: string) {
   if (props.disabled || capturing.value || picking.value)
     return
@@ -125,7 +143,8 @@ function remove(path: string) {
 }
 
 function preview(path: string) {
-  uni.previewImage({ current: path, urls: photos.value })
+  if (!props.disabled && !capturing.value && !picking.value && photos.value.includes(path))
+    album.open({ current: path, urls: photos.value })
 }
 
 function compressionCanvas() {
@@ -238,21 +257,16 @@ defineExpose({ capture, hasSelection })
       <text class="place-photos-title">{{ photoMode === 'review' ? '评价照片（选填）' : cloud ? '投稿照片（选填）' : '本机照片预览' }}</text>
       <text class="place-photos-count" aria-live="polite">已选 {{ photos.length }}/{{ limit }} 张</text>
     </view>
-    <view class="place-photos-grid">
-      <view v-for="(path, index) in photos" :key="path" class="place-photos-item">
-        <button class="place-photos-open" :aria-label="`预览第 ${index + 1} 张照片`" :disabled="disabled || capturing || picking" @tap="preview(path)">
-          <image :src="path" mode="aspectFill" lazy-load class="place-photos-thumb" />
-        </button>
-        <button class="place-photos-remove" :aria-label="`移除第 ${index + 1} 张照片`" :disabled="disabled || capturing || picking" @tap="remove(path)">
-          <text class="place-photos-remove-icon" aria-hidden="true">×</text>
-        </button>
-      </view>
-      <view v-if="remaining > 0" class="place-photos-item">
-        <button class="place-photos-add" :disabled="!canPick" @tap="choose">
-          <text class="place-photos-plus" aria-hidden="true">+</text>
-          <text>{{ picking ? '正在打开' : photos.length ? '继续添加' : '添加照片' }}</text>
-        </button>
-      </view>
+    <PostPhotoGrid
+      v-if="photos.length" :photos="tiles" :disabled="disabled || capturing || picking" removable previewable
+      @move="move" @remove="remove" @preview="preview"
+    />
+    <button v-if="remaining > 0" class="place-photos-add" hover-class="ny-pressed" :disabled="!canPick" @tap="choose">
+      <text class="place-photos-plus" aria-hidden="true">+</text>
+      <text>{{ picking ? '正在打开' : photos.length ? '继续添加' : '添加照片' }}</text>
+    </button>
+    <view v-if="completed !== undefined" class="photo-progress" :class="{ moving: !reducedMotion }" aria-hidden="true">
+      <view v-for="(path, index) in photos" :key="path" class="photo-step" :class="{ done: index < completed }" />
     </view>
     <text v-if="capturing" class="place-photos-hint" role="status">正在处理照片 {{ captureDone }}/{{ photos.length }} 张</text>
     <text v-else-if="message" class="place-photos-hint" role="status">{{ message }}</text>
@@ -269,14 +283,13 @@ defineExpose({ capture, hasSelection })
 .place-photos-title { color: var(--ny-ink); font-weight: 600; }
 .place-photos-count, .place-photos-hint { color: var(--ny-ink-secondary); font-size: 24rpx; }
 .place-photos-count { font-variant-numeric: tabular-nums; }
-.place-photos-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12rpx; width: 100%; }
-.place-photos-item { position: relative; min-width: 0; height: 0; padding-bottom: 100%; }
-.place-photos-open, .place-photos-add { position: absolute; top: 0; left: 0; width: 100%; height: 100%; padding: 0; border-radius: 12rpx; overflow: hidden; }
-.place-photos-thumb { display: block; width: 100%; height: 100%; }
-.place-photos-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6rpx; border: 1rpx dashed var(--ny-line); background: var(--ny-surface); color: var(--ny-purple); font-size: 24rpx; line-height: 1.3; }
+.place-photos-add { display: flex; align-items: center; justify-content: center; gap: 10rpx; width: 100%; min-height: 44px; border: 1rpx dashed var(--ny-line); background: var(--ny-surface); color: var(--ny-purple); font-size: 26rpx; line-height: 1.3; }
 .place-photos-plus { font-size: 42rpx; font-weight: 400; line-height: 1; }
-.place-photos-remove { position: absolute; top: 0; right: 0; display: flex; justify-content: flex-end; align-items: flex-start; min-width: 44px; width: 88rpx; height: 88rpx; padding: 8rpx; background: transparent; }
-.place-photos-remove-icon { display: flex; justify-content: center; align-items: center; width: 42rpx; height: 42rpx; border-radius: 50%; background: rgb(20 18 25 / 76%); color: #fff; font-size: 32rpx; line-height: 1; }
-.place-photos-open::after, .place-photos-add::after, .place-photos-remove::after { border: 0; }
+.place-photos-add::after { border: 0; }
+.photo-progress { display: flex; gap: 4px; width: 100%; }
+.photo-step { flex: 1; height: 4px; background: var(--ny-line); border-radius: 4px; }
+.photo-step.done { background: var(--ny-purple); }
+.moving .photo-step.done { transform-origin: left; animation: photo-confirmed var(--ny-motion-fast) var(--ny-motion-out); }
+@keyframes photo-confirmed { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .place-photos-canvas { position: fixed; top: -10000px; left: -10000px; width: 1px; height: 1px; }
 </style>

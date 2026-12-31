@@ -8,6 +8,7 @@ import CampusState from '../../components/CampusState.vue'
 import { allMaterialPages } from '../../repositories/materials/load-all'
 import { shopDetailUrl, shopFeatureAvailable, shopPreviewEnabled, shopRepository } from '../../repositories/shops'
 import { normalizeSearchText } from '../../utils/campus-query'
+import { reducedMotion } from '../../utils/motion'
 
 type Scope = ShopStore['scope'] | 'all'
 
@@ -122,7 +123,7 @@ function openDirectory(kind: ShopStore['scope']) {
 </script>
 
 <template>
-  <view class="shops-page">
+  <view class="shops-page" :class="{ 'directory-motion': !reducedMotion }">
     <CampusHeader :title="title" :description="shopPreviewEnabled ? '合成演示门店' : undefined" />
     <CampusState v-if="state === 'loading'" title="正在读取门店" tone="loading" />
     <CampusState
@@ -145,33 +146,33 @@ function openDirectory(kind: ShopStore['scope']) {
         <view class="search-field">
           <WdIcon name="search-line" size="32rpx" />
           <input v-model="keyword" class="search-input" confirm-type="search" :maxlength="60" placeholder="搜索店名或地点" aria-label="搜索店名或地点">
-          <button v-if="keyword" class="clear-search" @click="keyword = ''">
+          <button v-if="keyword" class="clear-search" hover-class="ny-pressed" aria-label="清空搜索" @click="keyword = ''">
             清除
           </button>
         </view>
         <picker v-if="areas.length" mode="selector" :range="[`全部${areaLabel}`, ...areas]" :value="areas.indexOf(area) + 1" @change="area = areas[Number($event.detail.value) - 1] ?? ''">
-          <view class="filter-row" role="button" :aria-label="`选择${areaLabel}`">
+          <view class="filter-row" hover-class="ny-pressed" role="button" :aria-label="`选择${areaLabel}`">
             <text>{{ areaLabel }}</text>
             <text>{{ area || '全部' }}</text>
             <WdIcon name="arrow-right" size="24rpx" />
           </view>
         </picker>
         <picker mode="selector" :range="['全部类别', ...categories]" :value="categories.indexOf(category) + 1" @change="category = categories[Number($event.detail.value) - 1] ?? ''">
-          <view class="filter-row" role="button" aria-label="选择类别">
+          <view class="filter-row" hover-class="ny-pressed" role="button" aria-label="选择类别">
             <text>类别</text>
             <text>{{ category || '全部' }}</text>
             <WdIcon name="arrow-right" size="24rpx" />
           </view>
         </picker>
       </view>
-      <view v-if="scanning || incomplete" role="status" class="directory-progress">
+      <view v-if="scanning || incomplete" role="status" class="directory-progress" :class="{ 'ny-await': scanning && !incomplete }">
         <text>{{ scanning ? '正在读取更多门店…' : '只读到部分门店' }}</text>
         <button v-if="incomplete" class="ny-button-secondary" @click="refresh">
           重新读取
         </button>
       </view>
       <view v-if="visibleStores.length" class="directory">
-        <button v-for="store in visibleStores" :key="store.id" class="store-row" @click="openStore(store.id)">
+        <button v-for="store in visibleStores" :key="store.id" class="store-row" hover-class="ny-pressed" @click="openStore(store.id)">
           <view class="row-body">
             <text class="store-name">{{ store.name }}</text>
             <text class="store-area">{{ [store.scope === 'campus' ? '校内' : '校外', storeArea(store), store.category].filter(Boolean).join(' · ') }}</text>

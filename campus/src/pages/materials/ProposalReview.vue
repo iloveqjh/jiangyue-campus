@@ -313,7 +313,7 @@ onUnmounted(() => {
     </view>
     <text v-if="error" class="review-message" role="alert">{{ error }}</text>
     <text v-if="status" class="review-message" role="status">{{ status }}</text>
-    <text v-if="loading" class="review-message" role="status">正在读取待审核推荐…</text>
+    <text v-if="loading" class="review-message ny-await" role="status">正在读取待审核推荐…</text>
     <text v-else-if="!proposals.length && !error" class="review-message">暂无待审核推荐。</text>
     <view v-for="proposal in proposals" :key="proposal.id" class="review-row">
       <text class="review-kind">{{ materialProposalKinds[proposal.kind] }}</text>
@@ -338,7 +338,7 @@ onUnmounted(() => {
           <button class="ny-link" @click="clearPhotos">
             收起照片
           </button>
-          <text v-if="photoLoading" class="review-label" role="status">正在读取照片…</text>
+          <text v-if="photoLoading" class="review-label ny-await" role="status">正在读取照片…</text>
           <template v-else-if="photoError">
             <text class="review-label" role="status">{{ photoError }}</text>
             <button class="ny-link" :disabled="busy" @click="openCloudPhotos(proposal)">

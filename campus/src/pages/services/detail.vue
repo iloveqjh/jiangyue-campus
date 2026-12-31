@@ -24,6 +24,9 @@ import { createMaterialPlacePhotoRead } from '../../components/material-place-ph
 import MaterialDiscussion from '../../components/MaterialDiscussion.vue'
 // #endif
 import MaterialPlacePhotoGallery from '../../components/MaterialPlacePhotoGallery.vue'
+// #ifndef MP-WEIXIN
+import { createResourcePreview } from '../../components/resource-preview'
+// #endif
 // #ifdef MP-WEIXIN
 import ServicePhotoViewer from '../../components/ServicePhotoViewer.vue'
 // #endif
@@ -41,6 +44,7 @@ import {
 } from '../../stores/materials'
 import { createMaterialCopy } from '../../utils/material-copy'
 import { materialPeriodLabel, materialReadNotice, tickMaterialClock } from '../../utils/material-display'
+import { reducedMotion } from '../../utils/motion'
 import {
   SERVICE_NOTICE,
   serviceDateLabel,
@@ -58,7 +62,11 @@ import {
   shareQuery,
 } from '../../utils/share'
 
+// #ifndef MP-WEIXIN
+const album = createResourcePreview()
+// #endif
 const serviceId = ref('')
+const decoded = ref<Partial<Record<keyof typeof SERVICE_IMAGES, boolean>>>({})
 const now = ref(new Date())
 const materials = useMaterialsStore()
 const prefs = useHomePreferences()
@@ -184,6 +192,9 @@ onShow(() => {
   }, 60000)
 })
 function leave() {
+  // #ifndef MP-WEIXIN
+  album.close()
+  // #endif
   visible = false
   ++loadRequest
   photoRead.clear()
@@ -213,7 +224,7 @@ function previewPhoto(url: string) {
   previewUrl.value = url
   // #endif
   // #ifndef MP-WEIXIN
-  uni.previewImage({
+  album.open({
     current: url,
     urls: imageUrls.value,
     fail: () => uni.showToast({ title: '图片暂时无法打开，请重试', icon: 'none' }),
@@ -319,8 +330,11 @@ function openDirectory() {
         <text class="body">{{ section.text }}</text>
         <view v-if="section.images?.length" class="photo-gallery" :class="{ compact: section.images.length > 1 }">
           <template v-for="key in section.images" :key="key">
-            <button v-if="SERVICE_IMAGES[key]" class="photo-button" @click="previewPhoto(SERVICE_IMAGES[key].url)">
-              <image class="source-photo" :src="SERVICE_IMAGES[key].url" :mode="section.images.length > 1 ? 'aspectFit' : 'widthFix'" />
+            <button v-if="SERVICE_IMAGES[key]" class="photo-button" hover-class="ny-pressed" @click="previewPhoto(SERVICE_IMAGES[key].url)">
+              <image
+                class="source-photo" :class="{ 'resource-photo': !reducedMotion, 'pending': !decoded[key] }"
+                :src="SERVICE_IMAGES[key].url" :mode="section.images.length > 1 ? 'aspectFit' : 'widthFix'" @load="decoded[key] = true"
+              />
               <view class="photo-caption">
                 <text>{{ SERVICE_IMAGES[key].caption }}</text>
                 <text class="enlarge-label">点击放大</text>
@@ -367,6 +381,8 @@ function openDirectory() {
     </template>
   </view>
 </template>
+
+<style scoped src="../../styles/resource-photo.css"></style>
 
 <style scoped>
 .detail-page { min-height: 100vh; padding-bottom: calc(56rpx + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }

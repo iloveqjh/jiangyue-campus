@@ -33,6 +33,7 @@ import {
 } from '../../stores/materials'
 import { createMaterialCopy } from '../../utils/material-copy'
 import { materialPeriodLabel, materialReadNotice, tickMaterialClock } from '../../utils/material-display'
+import { reducedMotion } from '../../utils/motion'
 import {
   shareQuery,
 } from '../../utils/share'
@@ -255,10 +256,10 @@ function openDirectory() {
       </view>
 
       <view v-if="affair.deadline" class="follow-controls">
-        <button class="ny-button-secondary" @click="toggleFollow">
+        <button class="ny-button-secondary" hover-class="ny-pressed" :aria-pressed="follows.entries.some(row => row.id === affairId)" @click="toggleFollow">
           {{ follows.entries.some(row => row.id === affairId) ? '移出近期' : '加入近期' }}
         </button>
-        <text v-if="followMessage" class="source-body">{{ followMessage }}</text>
+        <text v-if="followMessage" class="source-body" role="status">{{ followMessage }}</text>
       </view>
       <view class="essentials">
         <view class="section-heading">
@@ -362,7 +363,7 @@ function openDirectory() {
           <button class="source-link" :aria-expanded="originalOpen" @click="originalOpen = !originalOpen">
             {{ originalOpen ? '收起原文' : '阅读通知原文' }}
           </button>
-          <text v-if="originalOpen" class="source-body original-text" user-select>{{ affair.originalText }}</text>
+          <text v-if="originalOpen" class="source-body original-text" :class="{ 'ny-enter': !reducedMotion }" user-select>{{ affair.originalText }}</text>
         </template>
         <template v-if="affair.sourceUrl?.trim()">
           <text class="source-body selectable" user-select>{{ affair.sourceUrl }}</text>

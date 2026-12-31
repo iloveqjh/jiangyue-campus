@@ -253,7 +253,7 @@ async function remove(row: MaterialDiscussionItem) {
           <button class="ny-link discussion-photo-action" @click="clearPhotos">
             收起照片
           </button>
-          <text v-if="photoStatus === 'loading'" class="discussion-state" role="status">正在读取照片…</text>
+          <text v-if="photoStatus === 'loading'" class="discussion-state ny-await" role="status">正在读取照片…</text>
           <text v-else-if="photoStatus === 'unavailable'" class="discussion-state" role="status">照片已不可查看。</text>
           <button v-else-if="photoStatus === 'error'" class="ny-link discussion-photo-action" :disabled="saving" @click="readPhotos(row)">
             重试读取照片
@@ -266,7 +266,7 @@ async function remove(row: MaterialDiscussionItem) {
       </button>
     </view>
     <text v-if="listError" class="discussion-error" role="alert">{{ listError }}</text>
-    <text v-else-if="loading" class="discussion-state" role="status">正在读取评论…</text>
+    <text v-else-if="loading" class="discussion-state ny-await" role="status">正在读取评论…</text>
     <text v-else-if="!rows.length && !cursor" class="discussion-state">暂无评论</text>
     <button v-if="listError" class="ny-link" :disabled="loading" @click="read()">
       重新读取

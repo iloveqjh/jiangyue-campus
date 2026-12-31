@@ -8,6 +8,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import CampusHeader from '../../components/CampusHeader.vue'
 import CampusState from '../../components/CampusState.vue'
 import MaterialPlacePhotoGallery from '../../components/MaterialPlacePhotoGallery.vue'
+// #ifndef MP-WEIXIN
+import { createResourcePreview } from '../../components/resource-preview'
+// #endif
 // #ifdef MP-WEIXIN
 import ServicePhotoViewer from '../../components/ServicePhotoViewer.vue'
 // #endif
@@ -21,6 +24,7 @@ import { useCommunityStore } from '../../stores/community'
 import { useMaterialsStore } from '../../stores/materials'
 import { useProposalReviewBadge } from '../../stores/proposal-review-badge'
 import { createCopyAction } from '../../utils/clipboard'
+import { reducedMotion } from '../../utils/motion'
 import { materialTitle, NEARBY_EVIDENCE } from '../../utils/nearby'
 import { editorPhotoUrl, SERVICE_IMAGES } from '../../utils/service-images'
 import { affairIntakePrompt, parseAffairIntakeDraft } from './affair-intake'
@@ -132,6 +136,9 @@ const { importResults, confirmImport } = useInitialServiceImport({
     return refresh()
   },
 })
+// #ifndef MP-WEIXIN
+const album = createResourcePreview()
+// #endif
 // #ifdef MP-WEIXIN
 const previewUrl = ref('')
 // #endif
@@ -407,6 +414,9 @@ onShow(() => {
     void loadReviewPhotos()
 })
 onHide(() => {
+  // #ifndef MP-WEIXIN
+  album.close()
+  // #endif
   refreshToken++
   loading.value = false
   clearReviewPhotos()
@@ -422,7 +432,7 @@ function previewImage(key: ServiceImageKey) {
   previewUrl.value = editorPhotoUrl(key)
   // #endif
   // #ifndef MP-WEIXIN
-  uni.previewImage({ urls: [editorPhotoUrl(key)], current: editorPhotoUrl(key) })
+  album.open({ urls: [editorPhotoUrl(key)], current: editorPhotoUrl(key) })
   // #endif
 }
 function startImport() {
@@ -624,19 +634,19 @@ function openFeedback() {
           <button class="ny-button" :disabled="busy || intakePending" @click="startCompetition">
             录入比赛或活动
           </button>
-          <button class="intake-secondary" :aria-expanded="aiIntakeOpen" :disabled="busy || intakePending" @click="toggleAiIntake">
+          <button class="intake-secondary" hover-class="ny-pressed" :aria-expanded="aiIntakeOpen" :disabled="busy || intakePending" @click="toggleAiIntake">
             粘贴通知起草
           </button>
-          <button class="intake-secondary" :aria-expanded="resourceIntakeOpen" :disabled="busy || intakePending" @click="toggleResources">
+          <button class="intake-secondary" hover-class="ny-pressed" :aria-expanded="resourceIntakeOpen" :disabled="busy || intakePending" @click="toggleResources">
             录入学习资源
           </button>
-          <button v-if="materialProposalsEnabled" class="intake-secondary review-entry" :aria-label="reviewBadge.hasPending ? '待审核推荐，有待处理的推荐' : '待审核推荐'" :aria-expanded="proposalReviewOpen" :disabled="busy || intakePending" @click="proposalReviewOpen = !proposalReviewOpen">
+          <button v-if="materialProposalsEnabled" class="intake-secondary review-entry" hover-class="ny-pressed" :aria-label="reviewBadge.hasPending ? '待审核推荐，有待处理的推荐' : '待审核推荐'" :aria-expanded="proposalReviewOpen" :disabled="busy || intakePending" @click="proposalReviewOpen = !proposalReviewOpen">
             <text>待审核推荐</text>
             <view v-if="reviewBadge.hasPending" class="proposal-review-dot" aria-hidden="true" />
           </button>
         </view>
         <ProposalReview v-if="proposalReviewOpen" :is-current="currentAdmin()" :disabled="busy || intakePending" @open="openProposal" @published="refreshPublishedEntries" />
-        <view v-if="aiIntakeOpen" class="intake-panel">
+        <view v-if="aiIntakeOpen" class="intake-panel" :class="{ 'ny-enter': !reducedMotion }">
           <text class="helper">{{ materialsRepository.workshop ? '本机演示会从带字段名的通知提取草稿。' : '粘贴可公开的原通知。起草后请核对来源、报名条件和截止时间。' }}</text>
           <textarea v-model="affairNotice" :disabled="generatingDraft || intakePending" :maxlength="6000" aria-label="原通知" placeholder="粘贴比赛或办事通知原文" />
           <button v-if="materialsRepository.workshop && !affairNotice.trim()" class="ny-link" @click="affairNotice = workshopNotice">
@@ -855,7 +865,7 @@ function openFeedback() {
         <view v-if="reviewPhotoCount" class="review-photo-options">
           <text class="label">投稿照片（{{ reviewPhotoCount }} 张）</text>
           <MaterialPlacePhotoGallery v-if="reviewPhotos.length" :photos="reviewPhotos" :authorize-preview="recheckReviewPhotos" preview-label="查看投稿照片" />
-          <text v-if="reviewPhotoLoading" class="helper" role="status">正在读取投稿照片…</text>
+          <text v-if="reviewPhotoLoading" class="helper ny-await" role="status">正在读取投稿照片…</text>
           <template v-if="reviewPhotoError">
             <text class="notice" role="alert">{{ reviewPhotoError }}</text>
             <button class="ny-link" :disabled="busy" @click="loadReviewPhotos">

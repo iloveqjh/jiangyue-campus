@@ -26,6 +26,7 @@ import {
 } from '../../stores/materials'
 import { normalizeSearchText } from '../../utils/campus-query'
 import { tickMaterialClock } from '../../utils/material-display'
+import { reducedMotion } from '../../utils/motion'
 import {
   commonServiceDate,
   serviceDateLabel,
@@ -123,23 +124,23 @@ function chooseFeedback() {
 </script>
 
 <template>
-  <view class="services-page">
+  <view class="services-page" :class="{ 'directory-motion': !reducedMotion }">
     <view class="directory-tools">
       <view class="search-field">
         <WdIcon name="search-line" size="32rpx" />
         <input v-model="keyword" class="search-input" confirm-type="search" :maxlength="60" aria-label="搜索校园服务" placeholder="找服务、地点或设施" placeholder-class="search-placeholder">
-        <button v-if="keyword" class="clear-search" @click="keyword = ''">
+        <button v-if="keyword" class="clear-search" hover-class="ny-pressed" aria-label="清空搜索" @click="keyword = ''">
           清除
         </button>
       </view>
       <view class="shortcuts">
-        <button class="shortcut" @click="openStudentAffairs">
+        <button class="shortcut" hover-class="ny-pressed" @click="openStudentAffairs">
           学生事务 <WdIcon name="arrow-right" size="24rpx" />
         </button>
         <navigator class="shortcut" url="/pages/rooms/index" hover-class="ny-pressed">
           查空教室 <WdIcon name="arrow-right" size="24rpx" />
         </navigator>
-        <button v-if="shopFeatureAvailable()" class="shortcut" @click="openShops">
+        <button v-if="shopFeatureAvailable()" class="shortcut" hover-class="ny-pressed" @click="openShops">
           校内店铺 <WdIcon name="arrow-right" size="24rpx" />
         </button>
       </view>
@@ -164,7 +165,7 @@ function chooseFeedback() {
       <view class="section-heading">
         <text>{{ choosingFeedback ? '选择资料' : keyword ? '搜索结果' : category === 'all' ? '校园日常' : categoryLabel(category) }}</text>
         <text class="count">{{ visibleServices.length }} 项</text>
-        <button v-if="entries.length" class="feedback-link" :aria-pressed="choosingFeedback" @click="chooseFeedback">
+        <button v-if="entries.length" class="feedback-link" hover-class="ny-pressed" :aria-pressed="choosingFeedback" @click="chooseFeedback">
           {{ choosingFeedback ? '取消选择' : '资料纠错' }}
         </button>
         <button v-if="materialProposalsEnabled && !choosingFeedback" class="ny-button-secondary recommend-entry" hover-class="ny-pressed" @click="recommendService">

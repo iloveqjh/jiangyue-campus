@@ -5,13 +5,16 @@ import { onHide, onLoad, onShareAppMessage, onShow, onUnload } from '@dcloudio/u
 import { computed, nextTick, ref, watch } from 'vue'
 import CampusHeader from '../../components/CampusHeader.vue'
 import CampusState from '../../components/CampusState.vue'
+import { createResourcePreview } from '../../components/resource-preview'
 import { getCommunityRepository } from '../../repositories/community'
 import { getShopPreviewActor, shopDetailUrl, shopMutationRequest, shopPhotoUrl, shopPreviewActorEvent, shopPreviewEnabled, shopPreviewPhotos, shopRepository } from '../../repositories/shops'
 import { useCommunityStore } from '../../stores/community'
+import { reducedMotion } from '../../utils/motion'
 import { uniqueById } from '../../utils/pagination'
 import { choosePhotos, readPendingPhoto, registerPhoto } from './preview-photos'
 import ShopPreviewActor from './ShopPreviewActor.vue'
 
+const album = createResourcePreview()
 const reviewsPerPage = 12
 const storeId = ref('')
 const detail = ref<Omit<ShopDetail, 'rating'> & { rating?: ShopDetail['rating'] }>()
@@ -258,6 +261,7 @@ function closeDiscussion() {
   highlightedReply.value = ''
 }
 function resetContext() {
+  album.close()
   ++requestSequence
   ++actorSequence
   resetReviewPages()
@@ -310,6 +314,7 @@ onShow(() => {
   void refresh(reviewId)
 })
 function leave() {
+  album.close()
   visible = false
   ++requestSequence
   ++threadSequence
@@ -580,12 +585,12 @@ function publicPhotos(review: ShopReview): string[] {
 }
 function showPhoto(url: string, review: ShopReview) {
   photoReviewId = review.id
-  uni.previewImage({ current: url, urls: publicPhotos(review) })
+  album.open({ current: url, urls: publicPhotos(review) })
 }
 </script>
 
 <template>
-  <view class="shop-page">
+  <view class="shop-page" :class="{ 'shop-motion': !reducedMotion }">
     <CampusHeader :title="detail?.store.name || '门店详情'" :eyebrow="detail ? (detail.store.scope === 'campus' ? '校内店铺' : '江粤周边') : undefined" />
     <view class="shop-content">
       <ShopPreviewActor />
@@ -631,7 +636,7 @@ function showPhoto(url: string, review: ShopReview) {
             </button>
           </view>
           <text v-if="mine && mine.status !== 'public'" class="shop-muted">我的评价{{ reviewStatus[mine.status] }}{{ mine.status === 'pending' && mine.visible ? '，上次通过的版本仍公开。' : '。' }}</text>
-          <text v-if="notices" class="shop-muted" role="status">{{ notices }}</text>
+          <text v-if="notices" class="shop-muted" :class="{ 'ny-enter': !reducedMotion }" role="status">{{ notices }}</text>
           <text v-if="actionError" class="shop-error" role="alert">{{ actionError }}</text>
           <view v-for="(note, i) in detached" :key="i" class="shop-entry">
             <text class="shop-text" role="status">{{ note.reason }}。原内容已变化或不可查看，请重新核对。</text>
@@ -700,7 +705,7 @@ function showPhoto(url: string, review: ShopReview) {
             </view>
             <text class="shop-text">{{ review.content }}</text>
             <view v-if="publicPhotos(review).length" class="photos">
-              <button v-for="url in publicPhotos(review)" :key="url" class="photo" aria-label="查看评价图片" @click="showPhoto(url, review)">
+              <button v-for="url in publicPhotos(review)" :key="url" class="photo" hover-class="ny-pressed" aria-label="查看评价图片" @click="showPhoto(url, review)">
                 <image :src="url" mode="aspectFill" />
               </button>
             </view>
@@ -721,7 +726,7 @@ function showPhoto(url: string, review: ShopReview) {
               </button>
             </view>
             <view v-if="threadId === review.id" class="shop-entry">
-              <text v-if="repliesLoading" class="shop-muted">正在读取讨论</text>
+              <text v-if="repliesLoading" class="shop-muted ny-await" role="status">正在读取讨论</text>
               <button v-else-if="repliesError" class="shop-link shop-danger" @click="loadThread(review.id, replySeekId || undefined)">
                 {{ repliesError }} 点击重试
               </button>
@@ -776,10 +781,10 @@ function showPhoto(url: string, review: ShopReview) {
         </view>
         <view class="shop-panel">
           <text class="shop-section-title">校园墙相关讨论</text>
-          <text v-if="postsState === 'loading'" class="shop-muted">正在读取校园墙讨论…</text>
+          <text v-if="postsState === 'loading'" class="shop-muted ny-await" role="status">正在读取校园墙讨论…</text>
           <text v-else-if="postsState === 'error'" class="shop-muted">校园墙讨论暂时无法读取。</text>
           <text v-else-if="!linkedPosts.length" class="shop-muted">还没有关联探店帖。</text>
-          <button v-for="post in linkedPosts" :key="post.id" class="shop-link linked-post" @click="showPost(post.id)">
+          <button v-for="post in linkedPosts" :key="post.id" class="shop-link linked-post" hover-class="ny-pressed" @click="showPost(post.id)">
             {{ post.content }}
           </button>
         </view>
@@ -800,6 +805,8 @@ function showPhoto(url: string, review: ShopReview) {
 .photo image { width: 100%; height: 100%; }
 .reply { display: grid; gap: 4rpx; padding: 12rpx; border-left: 3rpx solid var(--ny-line); }
 .nested { margin-left: 20rpx; }
-.highlighted { background: var(--ny-surface-tint); }
+.highlighted { border-left-color: var(--ny-purple); background: var(--ny-surface-tint); }
+.shop-motion .highlighted { animation: locate-reply 520ms var(--ny-motion-out); }
+@keyframes locate-reply { from { background-color: var(--ny-magenta-tint); } to { background-color: var(--ny-surface-tint); } }
 .linked-post { max-width: 100%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 </style>
