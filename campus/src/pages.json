@@ -41,6 +41,11 @@
     "navigationStyle": "default"
   },
   "tabBar": {
+    "custom": true,
+    "height": "72px",
+    "iconWidth": "25px",
+    "fontSize": "11px",
+    "spacing": "2px",
     "color": "@tabFontColor",
     "selectedColor": "@tabSelectedColor",
     "backgroundColor": "@tabBgColor",

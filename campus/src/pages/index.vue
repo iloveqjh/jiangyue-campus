@@ -25,6 +25,7 @@ import { dateKey } from '../utils/calendar'
 import { formatCommunityTime, sortPosts, typeLabel } from '../utils/community'
 import { useCommunityFeedPage } from '../utils/community-feed-page'
 import { LatestRequest } from '../utils/latest-request'
+import { reducedMotion } from '../utils/motion'
 import { CAMPUS_SHARE_COVER } from '../utils/share'
 import { readSparkDays, recordSparkDay, shanghaiDay, sparkStats, sparkStorage } from '../utils/spark-days'
 import { dateStamp, homeCourseView, scheduleForDate, scheduleNotice, teachingWeek } from '../utils/timetable'
@@ -379,6 +380,8 @@ const weekText = computed(() => {
   return week.value >= 1 && week.value <= timetable.settings.totalWeeks ? `第 ${week.value} 教学周` : '学期之外'
 })
 let clock: ReturnType<typeof setTimeout> | undefined
+const roomChanged = ref(false)
+let previousLesson: { name: string, time: string, date: string, room: string } | undefined
 function tickClock() {
   now.value = new Date()
   // 让课程和签到按实际分钟切换，慢帧后也重新对时。
@@ -399,6 +402,11 @@ onShow(() => {
   timetable.load()
   stopClock()
   tickClock()
+  const lesson = featuredCourse.value
+  roomChanged.value = !!(previousLesson && lesson && !personal.value
+    && previousLesson.name === lesson.name && previousLesson.time === lesson.time
+    && previousLesson.date === lesson.date && previousLesson.room !== lesson.room)
+  previousLesson = undefined
   postsDue = true
   refreshVisiblePosts()
 })
@@ -407,6 +415,8 @@ function stopClock() {
   clock = undefined
 }
 function leaveHome() {
+  previousLesson = personal.value ? undefined : featuredCourse.value
+  roomChanged.value = false
   homeActive.value = false
   dismissLoginGuide()
   resetRecentRead()
@@ -490,6 +500,7 @@ function openMessages() {
             class="daily-card"
             :class="{ 'is-setup': needsCourseSetup, 'is-ongoing': personal ? personalNext?.ongoing : courseState?.status === 'ongoing', 'needs-attention': !personal && !!timetable.storageIssue }"
             hover-class="course-pressed"
+            :hover-start-time="28" :hover-stay-time="70"
             role="button"
             tabindex="0"
             @click="openHomeCourse"
@@ -522,7 +533,7 @@ function openMessages() {
             </view>
             <view class="course-bottom">
               <view v-if="featuredCourse" class="course-location">
-                <WdIcon name="location" size="27rpx" /><text class="course-room">{{ featuredCourse.previousRoom ? `场地变更 · ${featuredCourse.previousRoom} → ${featuredCourse.room}` : featuredCourse.room }}</text>
+                <WdIcon name="location" size="27rpx" /><text class="course-room" :class="{ 'room-changed': roomChanged && !reducedMotion }">{{ featuredCourse.previousRoom ? `场地变更 · ${featuredCourse.previousRoom} → ${featuredCourse.room}` : featuredCourse.room }}</text>
               </view>
               <text v-if="needsCourseSetup" class="setup-local">无需登录</text>
               <view class="course-open">
@@ -555,7 +566,7 @@ function openMessages() {
           <view v-if="academic.preview" class="spark-card">
             <button class="spark-link" aria-label="每日签到，查看记录" @click="open('/pages/academic/spark')">
               <view class="spark-tile" :class="{ lit: sparkSummary?.litToday }" aria-hidden="true">
-                <view class="spark-character" :class="sparkEffect ? sparkMotion[sparkToday % sparkMotion.length] : undefined">
+                <view class="spark-character" :class="sparkEffect && !reducedMotion ? sparkMotion[sparkToday % sparkMotion.length] : undefined">
                   <image class="spark-flame" :src="sparkSummary?.litToday ? '/static/spark-lit.png' : '/static/spark-dim.png'" mode="aspectFit" alt="" />
                   <view class="spark-face" />
                 </view>
@@ -610,7 +621,7 @@ function openMessages() {
 
 <style scoped>
 .reply-discovery { display: flex; align-items: center; gap: 12rpx; min-height: 88rpx; margin-bottom: 24rpx; color: var(--ny-purple); font-size: 25rpx; }
-.dashboard { min-height: 100vh; box-sizing: border-box; padding: 0 var(--ny-page-gutter) 54px; background: var(--ny-paper); color: var(--ny-ink); }
+.dashboard { min-height: calc(100vh - var(--window-top, 0px) - var(--window-bottom, 0px)); box-sizing: border-box; padding: 0 var(--ny-page-gutter) calc(42px + var(--ny-dock) + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }
 .masthead { display: flex; align-items: center; justify-content: space-between; padding-top: 18rpx; }
 .search-button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 44px; margin: 0; padding: 0 15px; font-size: 14px; border: 1rpx solid var(--ny-line); border-radius: 22px; background: var(--ny-surface); color: var(--ny-ink); }
 .today-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 17px 2px 10px; font-size: 14px; font-weight: 600; }
@@ -657,6 +668,10 @@ function openMessages() {
 .needs-attention .course-label { color: var(--ny-danger); }
 .needs-attention .course-open { color: var(--ny-danger); }
 .course-pressed { border-color: var(--course-muted); }
+.daily-card::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: #241332; opacity: 0; transition: opacity var(--ny-motion-fast); }
+.daily-card.course-pressed::before { opacity: .12; }
+.room-changed { animation: jy-room 580ms var(--ny-motion-ease); }
+@keyframes jy-room { 0%, 35% { background: var(--course-ring); color: var(--course-ink); } to { background: transparent; color: var(--course-muted); } }
 .daily-card:focus-visible { outline: 2px solid var(--ny-purple-deep); outline-offset: 2px; }
 .agenda-entry { display: flex; align-items: center; gap: 16rpx; width: 100%; min-height: 60px; margin: 10px 0 0; padding: 9px 14px; border-radius: var(--ny-radius-lg); border: 1rpx solid var(--ny-line); background: var(--ny-surface); color: var(--ny-purple); line-height: 1.4; text-align: left; }
 .agenda-entry:focus-visible { outline: 2px solid var(--ny-purple-deep); outline-offset: 2px; }

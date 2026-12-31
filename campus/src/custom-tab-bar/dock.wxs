@@ -1,0 +1,128 @@
+// The gesture stays on the view thread until release. Use the measured rail,
+// not a design width, so that rotation and narrow windows keep all five hits.
+function clear(owner) {
+  var s = owner.getState()
+  if (s.rail) s.rail.removeClass('drag')
+  if (s.down) s.down.removeClass('down')
+  if (s.near) s.near.removeClass('near')
+  s.live = false
+  s.drag = false
+  s.rail = s.near = s.down = null
+  s.slot = -1
+}
+
+function reset(value, old, owner) {
+  var s = owner.getState()
+  if (s.live) s.interrupted = true
+  clear(owner)
+}
+
+function start(e, owner) {
+  var s = owner.getState()
+  if (s.live || e.touches.length !== 1) {
+    cancel(e, owner)
+    return
+  }
+  var d = e.currentTarget.dataset
+  s.block = -1
+  s.interrupted = false
+  s.box = d.box
+  s.selected = d.selected
+  if (!s.box || !s.box.width || s.selected < 0) return
+  s.quiet = d.quiet
+  var pt = e.touches[0]
+  s.x = pt.clientX
+  s.y = pt.clientY
+  s.live = true
+  s.rail = e.instance
+  s.down = owner.selectComponent('.slot' + slot(pt, s))
+  s.down.addClass('down')
+  s.slot = -1
+}
+
+function position(pt, s) {
+  return Math.max(0, Math.min(4, (pt.clientX - s.box.left) * 5 / s.box.width - 0.5))
+}
+
+function slot(pt, s) {
+  return Math.round(position(pt, s))
+}
+
+function preview(e, pt, owner) {
+  var s = owner.getState()
+  var x = pt.clientX - s.box.left
+  var y = pt.clientY - s.box.top
+  var dx = Math.abs(pt.clientX - s.x)
+  var dy = Math.abs(pt.clientY - s.y)
+  if (x < -14 || x > s.box.width + 14 || y < -14 || y > 86 || (!s.drag && dy >= 7 && dy > dx)) {
+    cancel(e, owner)
+    return
+  }
+  if (!s.drag && dx < 7) return
+  if (!s.drag) {
+    s.drag = true
+    s.down.removeClass('down')
+    s.lead = owner.selectComponent('.pointer')
+    s.echo = owner.selectComponent('.trail')
+    if (!s.quiet) s.rail.addClass('drag')
+  }
+  s.pos = position(pt, s)
+  var i = Math.round(s.pos)
+  if (s.slot !== i) {
+    if (s.near) s.near.removeClass('near')
+    s.near = owner.selectComponent('.slot' + i)
+    s.near.addClass('near')
+    s.slot = i
+  }
+  if (!s.quiet) {
+    var style = { transform: 'translateX(' + s.pos * 100 + '%)' }
+    s.lead.setStyle(style)
+    s.echo.setStyle(style)
+  }
+}
+
+function move(e, owner) {
+  if (!owner.getState().live) return
+  if (e.touches.length !== 1) {
+    cancel(e, owner)
+    return
+  }
+  preview(e, e.touches[0], owner)
+}
+
+function release(e, owner, cancelled) {
+  var s = owner.getState()
+  if (cancelled || s.drag) s.block = e.timeStamp
+  if (s.live && s.drag) {
+    s.live = false
+    owner.callMethod('choose', { index: cancelled ? s.selected : s.slot, from: s.pos, cancelled: cancelled })
+  } else {
+    clear(owner)
+  }
+}
+
+function cancel(e, owner) {
+  release(e, owner, true)
+}
+
+function end(e, owner) {
+  var s = owner.getState()
+  if (s.interrupted) {
+    s.block = e.timeStamp
+    return
+  }
+  if (e.touches.length) {
+    cancel(e, owner)
+    return
+  }
+  if (s.live && e.changedTouches.length) preview(e, e.changedTouches[0], owner)
+  if (s.live) release(e, owner, false)
+}
+
+function tap(e, owner) {
+  var s = owner.getState()
+  if (s.block >= 0 && e.timeStamp - s.block < 500) return
+  owner.callMethod('choose', { index: e.currentTarget.dataset.idx })
+}
+
+module.exports = { start: start, move: move, end: end, cancel: cancel, tap: tap, reset: reset }

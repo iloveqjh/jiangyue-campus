@@ -1,0 +1,19 @@
+<wxs module="hand" src="./dock.wxs" />
+<view class="area {{dark ? 'night' : ''}} {{quiet ? 'quiet' : ''}}">
+  <view class="dock {{moving ? 'moving' : ''}} {{alternate ? 'again' : ''}}" style="--pos: {{pos}}%; --from: {{from}}%; --span: {{ms}}ms; --lag: -{{elapsed}}ms;"
+    data-box="{{box}}" data-selected="{{selected}}" data-quiet="{{quiet}}"
+    change:epoch="{{hand.reset}}" epoch="{{epoch}}"
+    bindtouchstart="{{hand.start}}" catchtouchmove="{{hand.move}}" bindtouchend="{{hand.end}}" bindtouchcancel="{{hand.cancel}}">
+    <view wx:if="{{selected >= 0}}" class="track echo" aria-hidden="true"><view /></view>
+    <view wx:if="{{selected >= 0}}" class="track lead" aria-hidden="true"><view /></view>
+    <view class="live trail" aria-hidden="true"><view /></view>
+    <view class="live pointer" aria-hidden="true"><view /></view>
+    <view wx:for="{{tabs}}" wx:key="route" data-idx="{{index}}" bindtap="{{hand.tap}}"
+      class="item slot{{index}} {{selected === index ? 'chosen' : ''}} {{landing && selected === index ? 'land' : ''}}"
+      aria-role="button" aria-label="{{item.title}}{{selected === index ? '，当前页' : ''}}{{dot && index === 4 ? '，有新消息' : ''}}">
+      <image aria-hidden="true" class="icon" src="/static/tabbar/{{item.icon}}{{selected === index ? '-active' : ''}}{{dark ? '-dark' : ''}}.png" />
+      <text>{{item.title}}</text>
+      <view wx:if="{{dot && index === 4}}" class="dot" aria-hidden="true" />
+    </view>
+  </view>
+</view>

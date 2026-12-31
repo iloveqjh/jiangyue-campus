@@ -4,6 +4,7 @@ import type { HomeLayout, SectionId, ToolId } from '../stores/home-preferences'
 import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { defaultLayout, homeSections, homeToolKey, homeToolView, isCampusAssistantEnabled, maxQuickTools, selectableHomeTools, useHomePreferences } from '../stores/home-preferences'
+import { reducedMotion } from '../utils/motion'
 
 const props = defineProps<{ layout?: HomeLayout, error: string }>()
 const emit = defineEmits<{ cancel: [], preview: [layout: HomeLayout], save: [layout: HomeLayout] }>()
@@ -200,7 +201,7 @@ onBeforeUnmount(() => keyboardRoot?.removeEventListener('keydown', activate))
     </view>
     <text v-if="error" class="error" role="alert">{{ error }}</text>
 
-    <view class="tabs" aria-label="首页编辑范围">
+    <view class="tabs" :class="{ sections: tab === 'sections', glide: !reducedMotion }" aria-label="首页编辑范围">
       <button class="editor-btn editor-tab" :class="{ active: tab === 'tools' }" role="button" tabindex="0" :aria-pressed="tab === 'tools'" @click="switchTab('tools')">
         常用工具
       </button>
@@ -370,7 +371,12 @@ onBeforeUnmount(() => keyboardRoot?.removeEventListener('keydown', activate))
 .error { display: block; margin: 8rpx 0 16rpx; color: var(--ny-danger); font-size: 24rpx; }
 .tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4rpx; padding: 5rpx; border-radius: 22rpx; background: var(--ny-surface-tint); }
 .tabs .editor-tab { color: var(--ny-ink-secondary); }
-.tabs .editor-tab.active { background: var(--ny-surface); color: var(--ny-purple); box-shadow: 0 2rpx 6rpx rgba(31,21,43,.10); }
+.tabs { position: relative; }
+.tabs::before { content: ""; position: absolute; top: 5rpx; left: 5rpx; bottom: 5rpx; width: calc(50% - 7rpx); background: var(--ny-surface); border-radius: 16rpx; box-shadow: 0 2rpx 6rpx rgba(31,21,43,.10); }
+.tabs.glide::before { transition: transform var(--ny-motion-slide) var(--ny-motion-ease); }
+.tabs.sections::before { transform: translateX(calc(100% + 4rpx)); }
+.tabs .editor-tab.active { color: var(--ny-purple); }
+.home-editor .tool-tile { transition: background-color var(--ny-motion-fast), border-color var(--ny-motion-fast); }
 .content { display: grid; gap: 16rpx; padding-top: 26rpx; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
 .section-summary { display: flex; align-items: center; gap: 12rpx; min-width: 0; }

@@ -24,7 +24,12 @@ export function verifyTabbar(source, output) {
     const app = readJson(path.join(output, 'app.json'))
     assert.equal(app.darkmode, true, 'WeChat package must enable themes')
     assert.equal(app.themeLocation, 'theme.json', 'WeChat package theme location')
-    assert.deepEqual(app.tabBar, pages.tabBar, 'WeChat navigation differs from source; rebuild this output directory')
+    // uni-app omits H5 layout fields when emitting the native app.json.
+    // Compare every other field, including custom, order and both icon bindings.
+    const native = { ...pages.tabBar }
+    for (const field of ['height', 'iconWidth', 'fontSize', 'spacing'])
+      delete native[field]
+    assert.deepEqual(app.tabBar, native, 'WeChat navigation differs from source; rebuild this output directory')
     assert.deepEqual(readJson(path.join(output, 'theme.json')), theme, 'WeChat themes differ from source; rebuild this output directory')
   }
   for (const name of ['light', 'dark']) {

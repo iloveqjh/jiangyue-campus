@@ -6,6 +6,7 @@ import { needsLearningCatalog } from '../pages/assistant/learning-resources'
 import { clearlyAsksProductUI, productFollowUpKind, productTopicFor } from '../pages/assistant/product-guide'
 import { courseResourceCatalog } from '../repositories/course-resources'
 import { useMaterialsStore } from '../stores/materials'
+import { reducedMotion } from '../utils/motion'
 import AssistantMark from './AssistantMark.vue'
 
 const props = defineProps<{ compact?: boolean, active?: boolean }>()
@@ -172,9 +173,9 @@ onScopeDispose(() => {
         </text>
         <view :id="anchor" class="compact-turn">
           <text class="compact-question">{{ conversation.current.question }}</text>
-          <text v-if="checking" class="compact-answer">正在查询…</text>
+          <text v-if="checking" class="compact-answer ny-await">正在查询…</text>
           <template v-else>
-            <text class="compact-answer">{{ answer.text }}</text>
+            <text :key="conversation.current.id" class="compact-answer" :class="{ 'ny-enter': answerTurn === conversation.current.id && !reducedMotion }">{{ answer.text }}</text>
             <view v-if="answer.sources.length" class="compact-sources">
               <text class="compact-label">原资料</text>
               <button v-for="source in answer.sources" :key="source.id" class="compact-source" @click="openSource(source)">

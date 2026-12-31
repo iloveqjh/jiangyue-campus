@@ -19,6 +19,7 @@ import { useCampusAccount } from '../../stores/campus-account'
 import { isCampusAssistantEnabled, useHomePreferences } from '../../stores/home-preferences'
 import { useMaterialsStore } from '../../stores/materials'
 import { useMessagesStore } from '../../stores/messages'
+import { reducedMotion } from '../../utils/motion'
 import { askCampusAgent, localOnlyQuestion, resolveAgentReply } from './agent'
 import { affairFieldFollowUp } from './answers'
 import CampusNoticePanel from './CampusNoticePanel.vue'
@@ -673,7 +674,7 @@ function openTaskFallback() {
               <text v-if="agentPending" class="meta">DeepSeek 正在整理答复…</text>
               <text v-else-if="agentAnswer" class="meta">DeepSeek 助手</text>
               <text v-else-if="agentNote" class="meta">{{ agentNote }}</text>
-              <text v-if="!agentPending" class="body">{{ answer.text }}</text>
+              <text v-if="!agentPending" :key="turnAnchor" class="body" :class="{ 'ny-enter': answerTurn === conversation.current?.id && !reducedMotion }">{{ answer.text }}</text>
               <button v-if="!agentPending && answer.product && !currentPageGuide" class="source product-source" @click="openProduct(answer.product)">
                 <text class="source-title">{{ answer.product.title }}</text>
                 <text class="meta">{{ answer.product.source }} · {{ answer.product.version }} · 打开对应功能 ›</text>
@@ -711,7 +712,7 @@ function openTaskFallback() {
       </scroll-view>
       <view v-if="noticeInput === undefined" class="composer">
         <view ref="questionField" class="field">
-          <input :key="fieldKey" v-model="input" aria-label="向小粤提问" placeholder="问小粤，或接着追问" confirm-type="send" :maxlength="maxCampusNoticeLength + 1" @focus="composing = true" @blur="composing = false" @confirm="ask($event.detail.value)">
+          <input :key="fieldKey" v-model="input" aria-label="向小粤提问" placeholder="问小粤，或接着追问" confirm-type="send" :cursor-spacing="16" :maxlength="maxCampusNoticeLength + 1" @focus="composing = true" @blur="composing = false" @confirm="ask($event.detail.value)">
           <button class="ask" :disabled="!canAsk(input)" @click="ask(input)">
             <text class="send-label">发送</text>
           </button>
@@ -736,7 +737,7 @@ function openTaskFallback() {
 </template>
 
 <style scoped>
-.assistant { display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; overflow: hidden; color: var(--ny-ink); }
+.assistant { display: flex; flex-direction: column; height: calc(100vh - var(--ny-dock) - env(safe-area-inset-bottom)); box-sizing: border-box; overflow: hidden; color: var(--ny-ink); }
 /* #ifdef H5 */
 .assistant { height: calc(100dvh - var(--window-top, 0px) - var(--window-bottom, 0px)); }
 /* #endif */
@@ -759,6 +760,7 @@ function openTaskFallback() {
 .field { padding: 5px; background: var(--ny-paper); border: 1px solid var(--ny-line); border-radius: 18px; }
 .field input { flex: 1; min-width: 0; height: 44px; padding: 0 6px; font-size: 16px; }
 .field:focus-within { border-color: var(--ny-purple); }
+.field, .ask { transition: background-color var(--ny-motion-fast), color var(--ny-motion-fast), border-color var(--ny-motion-fast); }
 .ask { display: flex; flex: none; align-items: center; justify-content: center; min-width: 60px; height: 44px; padding: 0 8px; border-radius: 14px; background: var(--ny-brand-purple); color: var(--ny-on-brand); text-align: center; }
 .send-label { display: block; line-height: 1.2; }
 .ask[disabled] { opacity: 1; background: var(--ny-surface-tint); color: var(--ny-ink-secondary); }

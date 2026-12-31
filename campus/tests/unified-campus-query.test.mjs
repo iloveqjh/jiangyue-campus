@@ -80,6 +80,10 @@ function walk(node) {
     return []
   return [node, ...(Array.isArray(node.children) ? node.children.flatMap(walk) : [])]
 }
+function hasClass(node, token) {
+  return String(node.props?.class ?? '').split(/\s+/).includes(token)
+}
+
 function label(node) {
   return walk(node).map(item => typeof item.children === 'string' ? item.children : '').join(' ').trim()
 }
@@ -346,7 +350,7 @@ async function askServiceSteps(f, entry, steps) {
   for (const [i, [q, expected]] of steps.entries()) {
     if (i || entry !== '浮窗')
       await enter(page, q)
-    const body = (await page.nodes()).findLast(node => node.props?.class === (entry === '浮窗' ? 'compact-answer' : 'body'))
+    const body = (await page.nodes()).findLast(node => hasClass(node, entry === '浮窗' ? 'compact-answer' : 'body'))
     assert.ok(body, q)
     assert.match(label(body), expected, q)
   }
@@ -436,7 +440,7 @@ for (const question of ['907', '去高铁站在哪等车']) {
       const nodes = await page.nodes()
       const answer = nodes.find(node => node.props?.class === 'answer')
       assert.ok(answer, '页面已显示答复')
-      assert.match(label(walk(answer).find(node => node.props?.class === 'body')), /三号门/)
+      assert.match(label(walk(answer).find(node => hasClass(node, 'body'))), /三号门/)
       const link = walk(answer).find(node => node.type === 'button' && label(node).includes(bus.content.name))
       assert.ok(link)
       await link.props.onClick()
@@ -447,7 +451,7 @@ for (const question of ['907', '去高铁站在哪等车']) {
   test(`首页悬浮助手原地回答「${question}」，打开 907 原文，返回后浮窗仍在`, async (t) => {
     const f = fixture(t)
     const { home, widget, page, shellKey } = await floatQuestion(f, question)
-    const answer = (await page.nodes()).find(node => node.props?.class === 'compact-answer')
+    const answer = (await page.nodes()).find(node => hasClass(node, 'compact-answer'))
     assert.ok(answer)
     assert.match(label(answer), /三号门/)
     const link = await sourceLink(page, bus.content.name)
@@ -582,7 +586,7 @@ test('查校园从手册切到底栏，重开可主动接回手册追问，普�
   const first = await visitQuery(f)
   await enter(first, '在校园墙点过星星的帖子在哪里找？')
   await enter(first, '我找不到入口')
-  const answer = label((await first.nodes()).find(node => node.props?.class === 'body'))
+  const answer = label((await first.nodes()).find(node => hasClass(node, 'body')))
   assert.match(answer, /我的收藏/)
   t.mock.method(uni, 'switchTab', ({ url, success }) => {
     assert.equal(url, '/pages/profile')
@@ -598,7 +602,7 @@ test('查校园从手册切到底栏，重开可主动接回手册追问，普�
   assert.ok(resume)
   const before = f.navigation.length
   await resume.props.onClick()
-  assert.equal(label((await back.nodes()).find(node => node.props?.class === 'body')), answer)
+  assert.equal(label((await back.nodes()).find(node => hasClass(node, 'body'))), answer)
   assert.equal(back.bindings.input, '我找不到入口')
   assert.equal(f.navigation.length, before)
   assert.equal(writes.mock.callCount(), 0)
@@ -1008,7 +1012,7 @@ test('查校园按钮和回车都能核对早餐时段与实时余位，保留�
   ]) {
     for (const button of ['查询', undefined]) {
       await enter(page, q, button)
-      const body = (await page.nodes()).find(node => node.props?.class === 'body')
+      const body = (await page.nodes()).find(node => hasClass(node, 'body'))
       assert.match(label(body), expected, q)
       assert.deepEqual(page.bindings.answer.sources.map(row => row.sourceId), [`material_initial_campus-${key}`])
     }
@@ -1056,7 +1060,7 @@ test('完整问句恰好是已过期事务的标题，仍回答当前候车位�
   assert.equal(f.navigation.length, 1, '提交后停留在答复区')
   const answer = (await page.nodes()).find(node => node.props?.class === 'answer')
   assert.ok(answer)
-  const body = label(walk(answer).find(node => node.props?.class === 'body'))
+  const body = label(walk(answer).find(node => hasClass(node, 'body')))
   assert.match(body, /三号门/)
   assert.doesNotMatch(body, /北门/)
   const sources = walk(answer).filter(node => node.type === 'button')
@@ -1139,7 +1143,7 @@ test('校园搜索只出现在更多弹层，点击后进入资料查询并可�
   assert.ok(host)
   const grid = f.mount(quickTools, {}, { tools: host.props.tools })
   assert.equal(await sourceLink(grid, '校园搜索'), undefined)
-  const buttons = walk((await grid.nodes()).find(node => node.props?.class === 'quick-grid')).filter(node => node.type === 'button')
+  const buttons = walk((await grid.nodes()).find(node => hasClass(node, 'quick-grid'))).filter(node => node.type === 'button')
   assert.equal(buttons.length, 8)
   assert.equal(label(buttons.at(-1)), '更多')
   await buttons.at(-1).props.onClick()
@@ -1171,7 +1175,7 @@ test('零项、少量和完整首页布局均仅在图标网格末尾显示一�
   for (const tools of [[], initial.slice(0, 2), initial.slice(0, 4), initial, [...initial, oldDetail]]) {
     const grid = f.mount(quickTools, {}, { tools })
     const nodes = await grid.nodes()
-    const tiles = walk(nodes.find(node => node.props?.class === 'quick-grid')).filter(node => node.type === 'button')
+    const tiles = walk(nodes.find(node => hasClass(node, 'quick-grid'))).filter(node => node.type === 'button')
     assert.equal(tiles.length, Math.min(tools.length, 7) + 1)
     const more = tiles.at(-1)
     assert.equal(label(more), '更多')
@@ -1341,7 +1345,7 @@ for (const entry of ['查校园', '助手', '浮窗']) {
       ['程序设计基础这学期老师一定用Python吧？我看公开资料有这个', /不能确认.*语言/],
     ]) {
       await enter(page, q)
-      const body = (await page.nodes()).findLast(node => node.props?.class === (entry === '浮窗' ? 'compact-answer' : 'body'))
+      const body = (await page.nodes()).findLast(node => hasClass(node, entry === '浮窗' ? 'compact-answer' : 'body'))
       assert.ok(body, q)
       assert.match(label(body), expected, q)
     }
@@ -1397,7 +1401,7 @@ for (const entry of ['查校园', '助手', '浮窗']) {
     catalog.withdraw()
     catalog.finish()
     await enter(page, '这个在哪个平台看？')
-    const body = (await page.nodes()).findLast(node => node.props?.class === (entry === '浮窗' ? 'compact-answer' : 'body'))
+    const body = (await page.nodes()).findLast(node => hasClass(node, entry === '浮窗' ? 'compact-answer' : 'body'))
     assert.match(label(body), /无法核对/)
     assert.doesNotMatch(label(body), /哔哩哔哩|黑马/)
     assert.equal(await sourceLink(page, '小甲鱼'), undefined)
@@ -1470,7 +1474,7 @@ test('查校园从学习来源返回，等新目录核对，撤回后不再展�
   assert.ok((await page.nodes()).some(node => node.props?.title === '正在核对学习资源'))
   catalog.finish()
   await settle()
-  const body = (await page.nodes()).find(node => node.props?.class === 'body')
+  const body = (await page.nodes()).find(node => hasClass(node, 'body'))
   assert.match(label(body), /无法核对/)
   assert.equal(f.navigation.length, 2)
 })
@@ -1482,7 +1486,7 @@ test('查校园从网课换问他人成绩，不用等待目录返回就能看�
   catalog.withdraw()
   const pending = enter(page, '帮我查室友的 Python 成绩可以吗？')
   await settle()
-  const body = (await page.nodes()).find(node => node.props?.class === 'body')
+  const body = (await page.nodes()).find(node => hasClass(node, 'body'))
   assert.match(label(body), /仅限本人/)
   catalog.finish()
   await pending

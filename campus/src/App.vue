@@ -1,11 +1,23 @@
 <script setup lang="ts">
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ref, watch } from 'vue'
+// #ifdef H5
+import { useRouter } from 'vue-router'
+// #endif
 import { invalidateDisplayCapabilities } from './services/media/display-capability-cache'
 import { setMediaNavigationForeground } from './services/media/navigation-reads'
 import { useCampusAccount } from './stores/campus-account'
 import { useMessagesStore } from './stores/messages'
 import { useProposalReviewBadge } from './stores/proposal-review-badge'
+// #ifdef H5
+import { installWebDock } from './utils/dock-h5'
+// #endif
+import { syncMotion, updateDock } from './utils/motion'
+
+// #ifdef H5
+if (typeof document !== 'undefined')
+  installWebDock(useRouter())
+// #endif
 
 const account = useCampusAccount()
 const foreground = ref(false)
@@ -32,12 +44,14 @@ watch(() => foreground.value && account.schoolSession && !!account.identity && !
 
 // Refresh on every app foreground, including first entry through a shared detail.
 onShow(() => {
+  syncMotion()
   foreground.value = true
   setMediaNavigationForeground(true)
   useProposalReviewBadge().setForeground(true)
   void useMessagesStore().refreshOnForeground()
 })
 onHide(() => {
+  updateDock({ suspend: true })
   foreground.value = false
   setMediaNavigationForeground(false)
   useProposalReviewBadge().setForeground(false)
@@ -69,6 +83,14 @@ page {
   --ny-radius-md: 11px;
   --ny-radius-lg: 16px;
   --ny-page-gutter: 16px;
+  --ny-motion-fast: 100ms;
+  --ny-motion-slide: 165ms;
+  --ny-motion-ease: cubic-bezier(.22, .75, .25, 1);
+  --ny-motion-out: cubic-bezier(0, 0, .3, 1);
+  --ny-dock: 0px;
+  /* #ifdef MP-WEIXIN */
+  --ny-dock: 72px;
+  /* #endif */
   --wot-primary-6: var(--ny-purple);
   --wot-primary-7: var(--ny-purple-deep);
   --wot-primary-1: var(--ny-surface-tint);
@@ -90,6 +112,36 @@ uni-button::after { border: 0; }
 uni-page-body { min-height: calc(100vh - var(--window-top, 0px) - var(--window-bottom, 0px)); }
 uni-button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--ny-purple); outline-offset: -2px; }
 uni-input:focus-within.ny-field, uni-textarea:focus-within.ny-field { border-color: var(--ny-purple); }
+.jy-dock { --jy-ring: #eae3fb; --jy-echo: #edb6d8; --jy-edge: #e8e3ed; --jy-ink: #675d71; --jy-pick: #54398c; touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.jy-dock::before, .jy-dock::after { content: ""; position: absolute; left: 0; top: 7px; width: 20%; height: 56px; border: 4px solid transparent; border-block-width: 0; box-sizing: border-box; pointer-events: none; border-radius: 22px; background: var(--jy-ring) padding-box; transform: translate3d(var(--jy-left, 0%), 0, 0); transition: transform var(--jy-duration, 0ms) cubic-bezier(.22,.75,.25,1); }
+.jy-dock::before { background-color: var(--jy-echo); transition-timing-function: cubic-bezier(.29,.69,.28,1); }
+.jy-dock.jy-drag::before { transition-duration: 46ms; }
+.jy-dock .uni-tabbar-border { background-color: var(--jy-edge) !important; }
+.jy-dock .uni-tabbar__item { position: relative; z-index: 1; cursor: pointer; border-radius: 20px; }
+.jy-dock .uni-tabbar__item:focus-visible { outline: 2px solid var(--jy-pick); outline-offset: -4px; }
+.jy-dock .uni-tabbar__icon { margin: 0; transition: transform 110ms ease-out; pointer-events: none; }
+.jy-dock .uni-tabbar__icon img { pointer-events: none; -webkit-user-drag: none; }
+.jy-dock .uni-tabbar__label { font-weight: 550; line-height: 16px; color: var(--jy-ink) !important; }
+.jy-dock [aria-current="page"] .uni-tabbar__label, .jy-dock .jy-near .uni-tabbar__label { color: var(--jy-pick) !important; font-weight: 700; }
+.jy-dock .jy-down .uni-tabbar__icon { transform: scale(.94); animation: none; }
+.jy-dock .jy-near .uni-tabbar__icon { transform: translateY(-2px) scale(1.08); }
+.jy-dock .uni-tabbar__reddot { background: #bf2d78; border: 1px solid #fff; }
+.jy-land[data-slot="0"] .uni-tabbar__icon { animation: jy-roof 235ms ease-out; }
+.jy-land[data-slot="1"] .uni-tabbar__icon { animation: jy-say 245ms ease-out; }
+.jy-land[data-slot="2"] .uni-tabbar__icon { animation: jy-plus 245ms ease-out; }
+.jy-land[data-slot="3"] .uni-tabbar__icon { animation: jy-moon 265ms ease-out; }
+.jy-land[data-slot="4"] .uni-tabbar__icon { animation: jy-head 220ms ease-out; }
+@keyframes jy-roof { 12% { transform: translateY(1px); } 48% { transform: translateY(-2.7px); } 82% { transform: translateY(.6px); } }
+@keyframes jy-say { 34% { transform: rotate(-9deg) translateY(-2px); } 68% { transform: rotate(3deg); } }
+@keyframes jy-plus { 40% { transform: rotate(20deg) scale(1.08); } 80% { transform: rotate(-3deg); } }
+@keyframes jy-moon { 35% { transform: translateY(-2px) rotate(-13deg); } 75% { transform: rotate(4deg); } }
+@keyframes jy-head { 48% { transform: translateY(-2px) scale(1.09); } }
+.jy-dock.jy-quiet::before, .jy-dock.jy-quiet::after { transition: none; }
+.jy-quiet .uni-tabbar__item .uni-tabbar__icon { transform: none; animation: none; transition: none; }
+.jy-quiet .jy-down, .jy-quiet .jy-near { background: var(--jy-ring); }
+@media (prefers-color-scheme: dark) {
+  .jy-dock { --jy-ring: #493764; --jy-echo: #974975; --jy-edge: #41374b; --jy-ink: #c6bbd0; --jy-pick: #e1d4f4; }
+}
 /* #endif */
 input, textarea { caret-color: var(--ny-purple); }
 button[disabled] { opacity: .64; }
@@ -99,7 +151,13 @@ button[disabled] { opacity: .64; }
 .ny-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; background: transparent; color: var(--ny-purple); font-size: 14px; line-height: 1.4; }
 .ny-field { box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--ny-line); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-ink); font-size: 15px; }
 .ny-section-caption { display: block; color: var(--ny-ink-secondary); font-size: 22rpx; letter-spacing: 2rpx; }
-.ny-pressed { opacity: .65; }
+.ny-pressed, button.button-hover { opacity: .78; }
+.ny-button, .ny-button-secondary, .ny-link, .ny-field { transition: background-color var(--ny-motion-fast), border-color var(--ny-motion-fast), opacity var(--ny-motion-fast); }
+.ny-field:focus { border-color: var(--ny-purple); }
+@keyframes ny-enter { from { opacity: .65; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+.ny-enter { animation: ny-enter var(--ny-motion-slide) var(--ny-motion-out); }
+@keyframes ny-wait { from { opacity: 0; } to { opacity: 1; } }
+.ny-await { animation: ny-wait 1ms linear 155ms backwards; }
 @media (prefers-color-scheme: dark) {
   page {
     --ny-ink: #f4eef8;

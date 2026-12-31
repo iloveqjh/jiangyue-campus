@@ -3,6 +3,7 @@ import type { HomeShortcutTarget, HomeTool } from '../stores/home-preferences'
 import WdPopup from '@wot-ui/ui/components/wd-popup/wd-popup.vue'
 import { computed, ref, watch } from 'vue'
 import { homeToolView, maxQuickTools, useHomePreferences } from '../stores/home-preferences'
+import { reducedMotion } from '../utils/motion'
 
 const props = defineProps<{ target?: HomeShortcutTarget, removeOnly?: boolean }>()
 const prefs = useHomePreferences()
@@ -65,7 +66,7 @@ function replace(tool: HomeTool) {
   <button v-if="pinned || canAdd" class="home-pin" :aria-pressed="pinned" @click="toggle">
     {{ pinned ? '从首页移除' : '添加到首页' }}
   </button>
-  <WdPopup v-if="choosing && canAdd" v-model="choosing" position="bottom" safe-area-inset-bottom>
+  <WdPopup v-if="choosing && canAdd" v-model="choosing" position="bottom" :duration="reducedMotion ? 0 : 220" safe-area-inset-bottom>
     <view class="sheet">
       <view class="sheet-heading">
         <text class="sheet-title">替换哪个首页入口？</text>

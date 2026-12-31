@@ -1,0 +1,40 @@
+.area { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; padding-bottom: env(safe-area-inset-bottom); background: #fff; color: #675d71; box-shadow: 0 -1rpx 0 #e8e3ed; }
+.dock { display: flex; position: relative; height: 72px; }
+.track, .live { position: absolute; top: 7px; left: 0; width: 20%; height: 56px; pointer-events: none; }
+.track { transform: translateX(var(--pos)); }
+.track view, .live view { margin: 0 6px; height: 100%; border-radius: 19px; background: #eae3fb; }
+.echo view, .trail view { background: #edb6d8; }
+.live, .drag .track { visibility: hidden; }
+.drag .live { visibility: visible; }
+.trail { transition: transform 46ms ease-out; }
+.moving .track { animation: jy-glide var(--span) cubic-bezier(.22,.75,.25,1) var(--lag) both; }
+.moving .echo { animation-timing-function: cubic-bezier(.29,.69,.28,1); }
+/* A second release can arrive without a page hide. A fresh name restarts the track. */
+.moving.again .track { animation-name: jy-again; }
+@keyframes jy-again { from { transform: translateX(var(--from)); } to { transform: translateX(var(--pos)); } }
+@keyframes jy-glide { from { transform: translateX(var(--from)); } to { transform: translateX(var(--pos)); } }
+.item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding-bottom: 2px; font-size: 11px; line-height: 16px; font-weight: 550; }
+.icon { display: block; width: 25px; height: 25px; margin-bottom: 2px; transition: transform 110ms ease-out; }
+.chosen, .near { color: #54398c; font-weight: 700; }
+.dot { position: absolute; top: 10px; left: 50%; margin-left: 8px; width: 8px; height: 8px; border: 1px solid #fff; border-radius: 50%; background: #bf2d78; }
+.night { background: #211b29; color: #c6bbd0; box-shadow: 0 -1rpx 0 #41374b; }
+.night .chosen, .night .near { color: #e1d4f4; }
+.night .track view, .night .live view { background: #493764; }
+.night .echo view, .night .trail view { background: #974975; }
+.night .dot { border-color: #211b29; background: #ff88c8; }
+.land.slot0 .icon { animation: jy-roof 235ms ease-out; }
+.land.slot1 .icon { animation: jy-say 245ms ease-out; }
+.land.slot2 .icon { animation: jy-plus 245ms ease-out; }
+.land.slot3 .icon { animation: jy-moon 265ms ease-out; }
+.land.slot4 .icon { animation: jy-head 220ms ease-out; }
+@keyframes jy-roof { 12% { transform: translateY(1px); } 48% { transform: translateY(-2.7px); } 82% { transform: translateY(.6px); } }
+@keyframes jy-say { 34% { transform: rotate(-9deg) translateY(-2px); } 68% { transform: rotate(3deg); } }
+@keyframes jy-plus { 40% { transform: rotate(20deg) scale(1.08); } 80% { transform: rotate(-3deg); } }
+@keyframes jy-moon { 35% { transform: translateY(-2px) rotate(-13deg); } 75% { transform: rotate(4deg); } }
+@keyframes jy-head { 48% { transform: translateY(-2px) scale(1.09); } }
+.drag .item .icon, .dock .down .icon { animation: none; }
+.dock .down .icon { transform: scale(.94); }
+.dock .near .icon { transform: translateY(-2px) scale(1.08); }
+.quiet .dock .track, .quiet .item .icon { animation: none; transition: none; }
+.quiet .item .icon { transform: none; }
+.quiet .near .icon, .quiet .down .icon { opacity: .72; }

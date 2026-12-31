@@ -23,7 +23,9 @@ test('native package inspection catches the old iconless pack, stale themes and 
   const output = mkdtempSync(path.join(tmpdir(), 'campus-tabbar-'))
   const pages = JSON.parse(readFileSync(path.join(source, 'pages.json'), 'utf8'))
   const theme = JSON.parse(readFileSync(path.join(source, 'theme.json'), 'utf8'))
-  const app = { darkmode: true, themeLocation: 'theme.json', tabBar: pages.tabBar }
+  const { height, iconWidth, fontSize, spacing, ...tabBar } = pages.tabBar
+  assert.deepEqual([height, iconWidth, fontSize, spacing], ['72px', '25px', '11px', '2px'])
+  const app = { darkmode: true, themeLocation: 'theme.json', tabBar }
   const saveApp = value => writeFileSync(path.join(output, 'app.json'), JSON.stringify(value))
   const saveTheme = value => writeFileSync(path.join(output, 'theme.json'), JSON.stringify(value))
   try {
@@ -31,6 +33,10 @@ test('native package inspection catches the old iconless pack, stale themes and 
     saveApp(app)
     saveTheme(theme)
     assert.deepEqual(verifyTabbar(source, output), { entries: 5, assets: 20 })
+    saveApp({ ...app, tabBar: { ...tabBar, custom: false } })
+    assert.throws(() => verifyTabbar(source, output), /navigation differs from source/)
+    saveApp({ ...app, tabBar: { ...tabBar, list: tabBar.list.toReversed() } })
+    assert.throws(() => verifyTabbar(source, output), /navigation differs from source/)
     const stale = structuredClone(app)
     for (const item of stale.tabBar.list) {
       delete item.iconPath

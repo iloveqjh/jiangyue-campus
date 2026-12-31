@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { MotionAction } from './motion'
 import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useHomePreferences } from '../../stores/home-preferences'
+import { reducedMotion } from '../../utils/motion'
 import AssistantMotion from './AssistantMotion.vue'
 import { motionActions } from './motion'
 
@@ -20,8 +21,9 @@ function preview(action: MotionAction) {
   sequence.value++
 }
 function restingAction() {
-  return prefs.preferences.motion ? 'idle' : 'still'
+  return prefs.preferences.motion && !reducedMotion.value ? 'idle' : 'still'
 }
+watch(reducedMotion, () => preview(restingAction()))
 function ready(active: string) {
   if (active !== ticket.value)
     return
@@ -49,12 +51,13 @@ onUnload(() => clearTimeout(timer))
       <image v-if="!portraitReady || imageFailed" class="portrait-fallback" src="/static/assistant/xiaoyue-portrait.png" mode="aspectFit" alt="" />
       <AssistantMotion :action="current" :ticket="ticket" @ready="ready" @unavailable="imageFailed = true" />
     </view>
-    <button class="motion-toggle" role="switch" :aria-checked="prefs.preferences.motion" @click="toggleMotion">
+    <text v-if="reducedMotion" class="quiet-note" role="status">已减少动态效果。可在“我的”或系统设置中恢复。</text>
+    <button v-else class="motion-toggle" role="switch" :aria-checked="prefs.preferences.motion" @click="toggleMotion">
       <text>使用动效</text><view class="motion-switch" :class="{ enabled: prefs.preferences.motion }" aria-hidden="true" />
     </button>
     <text v-if="prefs.error" class="motion-error" role="alert">{{ prefs.error }}</text>
     <text v-if="imageFailed" class="motion-error" role="status">动作加载失败，点下方动作重试。</text>
-    <view class="motion-choices">
+    <view v-if="!reducedMotion" class="motion-choices">
       <button v-for="action in choices" :key="action" class="motion-choice" :aria-pressed="current === action" @click="preview(action)">
         {{ motionActions[action].label }}
       </button>
@@ -71,6 +74,7 @@ onUnload(() => clearTimeout(timer))
 .motion-toggle { width: 100%; justify-content: space-between; padding-inline: 23rpx; margin-bottom: 24rpx; }
 .motion-switch { display: flex; align-items: center; width: 42px; padding: 3px; border-radius: 20px; background: var(--ny-ink-tertiary); }
 .motion-switch.enabled { justify-content: flex-end; background: var(--ny-brand-purple); }
+.quiet-note { display: block; text-align: center; color: var(--ny-ink-secondary); }
 .motion-switch::before { content: ''; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
 .motion-choice[aria-pressed=true] { color: var(--ny-purple); font-weight: 700; }
 .motion-choice[aria-pressed=true] { background: var(--ny-surface-tint); border-color: var(--ny-purple); }

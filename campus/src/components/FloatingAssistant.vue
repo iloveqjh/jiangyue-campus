@@ -2,6 +2,7 @@
 import type { Ref } from 'vue'
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { campusAssistantPage, useHomePreferences } from '../stores/home-preferences'
+import { reducedMotion } from '../utils/motion'
 import AssistantConversation from './AssistantConversation.vue'
 import AssistantMark from './AssistantMark.vue'
 
@@ -23,7 +24,12 @@ const finger = ref<Point>()
 const range = computed(() => bounds.value.bottom - bounds.value.top - size)
 const x = computed(() => finger.value?.x ?? (prefs.preferences.side === 'left' ? bounds.value.left : bounds.value.right - size))
 const y = computed(() => finger.value?.y ?? bounds.value.top + prefs.preferences.height * range.value)
-const launcherStyle = computed(() => ({ left: `${x.value}px`, top: `${y.value}px` }))
+const launcherStyle = computed(() => ({
+  left: '0px',
+  top: '0px',
+  transform: `translate3d(${x.value}px, ${y.value}px, 0)`,
+  transition: finger.value || reducedMotion.value || props.preview ? 'none' : 'transform 195ms cubic-bezier(.22,.75,.25,1)',
+}))
 const panelStyle = computed(() => {
   const { left, right, top, bottom } = bounds.value
   const width = Math.min(380, right - left)
@@ -55,6 +61,10 @@ function readBounds() {
   const right = Math.max(left + size, info.windowWidth - edge - (safe?.right ?? 0))
   let top = edge + (safe?.top ?? 0)
   let bottom = info.windowHeight - edge - (safe?.bottom ?? 0)
+  // #ifdef MP-WEIXIN
+  if (typeof wx !== 'undefined')
+    bottom -= 72
+  // #endif
   // #ifdef H5
   const viewport = typeof window === 'undefined' ? undefined : window.visualViewport
   const windowTop = info.windowTop ?? 0
@@ -165,6 +175,10 @@ function pointerDown(event: PointerEvent) {
   if (event.isPrimary && event.button === 0 && begin(event.pointerId, event.clientX, event.clientY)) {
     pointerStartedAt = event.timeStamp
     const element = event.currentTarget as HTMLElement | null
+    if (element && origin) {
+      const box = element.getBoundingClientRect()
+      origin.button = { x: box.left, y: box.top }
+    }
     element?.setPointerCapture(event.pointerId)
   }
 }
@@ -331,7 +345,7 @@ function expand() {
   </template>
   <view v-else class="shade">
     <view class="backdrop" aria-hidden="true" @click="close()" />
-    <view ref="panel" class="panel yue-float-card" :style="panelStyle" role="dialog" tabindex="-1" aria-label="小粤校园助手">
+    <view ref="panel" class="panel yue-float-card" :class="{ 'panel-in': !reducedMotion }" :style="panelStyle" role="dialog" tabindex="-1" aria-label="小粤校园助手">
       <AssistantConversation compact :active="active" @close="close()" @expand="expand" />
     </view>
   </view>
@@ -340,6 +354,8 @@ function expand() {
 <style scoped>
 .floating { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 5; box-sizing: border-box; width: 58px; height: 58px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: transparent; font-size: 0; line-height: 0; touch-action: none; user-select: none; cursor: grab; }
 .floating::after { border: 0; }
+.panel-in { animation: assistant-open 180ms var(--ny-motion-out); }
+@keyframes assistant-open { from { opacity: .64; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .floating:focus-visible { outline: 2px solid var(--ny-purple); outline-offset: 3px; }
 .floating-preview, .mark-host { pointer-events: none; }
 .mark-host { display: flex; flex: none; align-items: center; justify-content: center; width: 56px; height: 56px; font-size: 0; line-height: 0; }

@@ -15,6 +15,7 @@ import { useCampusAccount } from '../stores/campus-account'
 import { useCommunityStore } from '../stores/community'
 import { useMessagesStore } from '../stores/messages'
 import { useProposalReviewBadge } from '../stores/proposal-review-badge'
+import { reducedMotion, systemQuiet, toggleMotion } from '../utils/motion'
 import { getWornTitleForPreview, shanghaiDay, sparkStorage } from '../utils/spark-days'
 
 const store = useCommunityStore()
@@ -78,6 +79,7 @@ function readWearingTitle() {
 watch(() => academic.student, readWearingTitle)
 function leaveProfile() {
   visit++
+  aboutOpen.value = false
   canManageStudents.value = false
 }
 onHide(leaveProfile)
@@ -219,11 +221,19 @@ function openTool(url: string) {
         <button class="account-link" hover-class="ny-pressed" @click="openTool('/pages/profile/data')">
           <text>数据与隐私</text><WdIcon name="arrow-right" size="24rpx" />
         </button>
+        <button class="account-link" role="switch" :aria-checked="reducedMotion" :disabled="systemQuiet" hover-class="ny-pressed" @click="toggleMotion">
+          <text>减少动态效果</text>
+          <text v-if="systemQuiet">跟随系统</text>
+          <view v-else class="motion-switch" :class="{ checked: reducedMotion }" aria-hidden="true" />
+        </button>
         <button class="account-link" hover-class="ny-pressed" @click="openTool('/pages/feedback/index')">
           <text>意见反馈</text><WdIcon name="arrow-right" size="24rpx" />
         </button>
         <button class="account-link" :aria-expanded="moreOpen" hover-class="ny-pressed" @click="moreOpen = !moreOpen">
-          <text>{{ moreOpen ? '收起更多入口' : '更多入口' }}</text><WdIcon :name="moreOpen ? 'arrow-up' : 'arrow-down'" size="24rpx" />
+          <text>{{ moreOpen ? '收起更多入口' : '更多入口' }}</text>
+          <view class="more-arrow" :class="{ expanded: moreOpen }" :style="{ transitionDuration: reducedMotion ? '0ms' : '165ms' }">
+            <WdIcon name="arrow-down" size="24rpx" />
+          </view>
         </button>
         <template v-if="moreOpen">
           <button v-if="store.backendMode === 'local'" class="account-link" hover-class="ny-pressed" @click="openTool('/pages/academic/spark')">
@@ -264,7 +274,7 @@ function openTool(url: string) {
         重试读取
       </button>
     </CampusState>
-    <WdPopup v-model="aboutOpen" position="bottom" safe-area-inset-bottom>
+    <WdPopup v-model="aboutOpen" position="bottom" :z-index="999" :duration="reducedMotion ? 0 : 220" safe-area-inset-bottom custom-style="bottom: var(--window-bottom, 0px)">
       <view class="about-sheet">
         <view class="sheet-handle" />
         <CampusBrand />
@@ -280,7 +290,13 @@ function openTool(url: string) {
 </template>
 
 <style scoped>
-.profile { min-height: 100vh; padding-bottom: calc(46rpx + var(--window-bottom, 0px) + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }
+.profile { box-sizing: border-box; min-height: calc(100vh - var(--window-top, 0px) - var(--window-bottom, 0px)); padding-bottom: calc(46rpx + var(--ny-dock) + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }
+.motion-switch { flex: none; width: 40px; padding: 3px; background: var(--ny-ink-tertiary); border-radius: 18px; }
+.motion-switch::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--ny-surface); }
+.motion-switch.checked { background: var(--ny-purple); }
+.motion-switch.checked::before { transform: translateX(20px); }
+.more-arrow { display: flex; transition: transform var(--ny-motion-slide) var(--ny-motion-ease); }
+.more-arrow.expanded { transform: rotate(180deg); }
 .proposal-review-dot { flex: none; width: 14rpx; height: 14rpx; border-radius: 50%; background: var(--ny-danger); }
 .profile-section { display: block; padding: 20px var(--ny-page-gutter) 0; }
 .profile-intro { padding-top: 18px; }

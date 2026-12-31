@@ -4,6 +4,7 @@ import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { computed, ref, watch } from 'vue'
 import CampusState from '../../components/CampusState.vue'
 import YouTiaoMark from '../../components/YouTiaoMark.vue'
+import { reducedMotion } from '../../utils/motion'
 import { useAcademicSession } from './session'
 import { getWornTitleForPreview, nextShanghaiMidnight, readSparkDays, recordSparkDay, saveWornSpark, shanghaiDay, SparkReadError, sparkStats, sparkStorage, sparkTitle, sparkTitleState, sparkWeek } from './spark-days'
 
@@ -202,7 +203,7 @@ onUnload(leavePage)
           <view class="run">
             <text class="numeral">{{ stats.current }}</text><text class="unit">天</text>
           </view>
-          <view class="hearth" :class="{ lit: stats.litToday, renewing }" aria-hidden="true">
+          <view class="hearth" :class="{ lit: stats.litToday, renewing: renewing && !reducedMotion }" aria-hidden="true">
             <view class="glow" />
             <view class="fire">
               <view class="flame" />

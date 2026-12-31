@@ -2,6 +2,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import AssistantMotion from '../pages/assistant-motion/AssistantMotion.vue'
 import { useHomePreferences } from '../stores/home-preferences'
+import { reducedMotion } from '../utils/motion'
 
 const props = withDefaults(defineProps<{
   size?: number
@@ -16,7 +17,7 @@ const props = withDefaults(defineProps<{
 const durations = { greet: 1350, tap: 900, reply: 900, success: 1450, sorry: 1550, wake: 1500 }
 type Reaction = keyof typeof durations
 const prefs = useHomePreferences()
-const playing = computed(() => props.animated && prefs.preferences.motion)
+const playing = computed(() => props.animated && prefs.preferences.motion && !reducedMotion.value)
 const reaction = ref<Reaction>()
 const sleeping = ref(false)
 const visibleBusy = ref<typeof props.busy>()

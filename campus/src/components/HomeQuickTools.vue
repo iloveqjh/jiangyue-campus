@@ -4,6 +4,7 @@ import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
 import WdPopup from '@wot-ui/ui/components/wd-popup/wd-popup.vue'
 import { computed, ref } from 'vue'
 import { homeTools, homeToolView, maxQuickTools } from '../stores/home-preferences'
+import { reducedMotion } from '../utils/motion'
 
 const props = defineProps<{ tools?: HomeTool[] }>()
 const emit = defineEmits<{ edit: [] }>()
@@ -29,7 +30,7 @@ function edit() {
 
 <template>
   <view class="quick-section" aria-label="常用工具">
-    <view class="quick-grid">
+    <view class="quick-grid" :class="{ kinetic: !reducedMotion }">
       <button v-for="tool in shortcuts" :key="tool.id" class="quick-tool" hover-class="ny-pressed" :aria-label="tool.title" @click="openTool(tool.url)">
         <view class="quick-icon">
           <WdIcon :name="tool.icon" size="25px" />
@@ -43,7 +44,7 @@ function edit() {
         <text class="quick-title">更多</text>
       </button>
     </view>
-    <WdPopup v-model="directoryOpen" position="bottom" safe-area-inset-bottom custom-style="bottom: var(--window-bottom, 0px)">
+    <WdPopup v-model="directoryOpen" :duration="reducedMotion ? 0 : 220" :z-index="999" position="bottom" safe-area-inset-bottom custom-style="bottom: var(--window-bottom, 0px)">
       <view class="sheet">
         <view class="sheet-head">
           <text class="heading">全部工具</text>
@@ -74,6 +75,8 @@ function edit() {
 .quick-tool::after, .directory-tool::after, .edit::after, .close::after { border: 0; }
 .quick-tool { display: flex; min-width: 0; min-height: 68px; flex-direction: column; justify-content: center; align-items: center; gap: 7px; padding: 6px 2px; color: var(--ny-purple); }
 .quick-icon { display: flex; align-items: center; justify-content: center; height: 28px; }
+.kinetic .quick-icon { transition: transform 130ms var(--ny-motion-out); }
+.kinetic .ny-pressed .quick-icon, .kinetic .quick-tool:active .quick-icon { transform: scale(.92) translateY(1px); transition-duration: 80ms; }
 .quick-title { display: -webkit-box; overflow: hidden; width: 100%; max-height: 2.9em; color: var(--ny-ink); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sheet { padding: 12rpx var(--ny-page-gutter) 24rpx; background: var(--ny-surface); color: var(--ny-ink); }
 .sheet-head { display: flex; align-items: center; gap: 12rpx; }

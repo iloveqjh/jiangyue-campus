@@ -128,6 +128,12 @@ function inspect(output) {
   const expectedTabs = (source.tabBar?.list || []).map(tab => tab.pagePath)
   const missingTabs = expectedTabs.filter(page => !compiledPages.has(page) || !compiledTabs.has(page))
   check('tabBarRoutes', missingTabs.length === 0, missingTabs.length ? missingTabs.join(', ') : `${expectedTabs.length} source tab routes are registered`)
+  if (source.tabBar?.custom) {
+    const native = ['index.js', 'index.json', 'index.wxml', 'index.wxss', 'dock.wxs']
+    const missing = native.filter(name => !main.some(file => file.path === `custom-tab-bar/${name}` && file.bytes > 0))
+    const ordered = expectedTabs.every((route, i) => app.tabBar?.list?.[i]?.pagePath === route)
+    check('customTabBar', app.tabBar?.custom === true && ordered && !missing.length, missing.length ? `missing native files: ${missing.join(', ')}` : `custom=${app.tabBar?.custom}, ordered=${ordered}, native bar and gesture packaged`)
+  }
 
   function packagedTarget(owner, reference) {
     const target = reference.startsWith('/') ? path.join(output, reference.slice(1)) : path.resolve(path.dirname(owner), reference)

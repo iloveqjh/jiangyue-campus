@@ -7,6 +7,7 @@ import { getProductFeedbackDemoActor, productFeedbackDemoEnabled } from '../repo
 import { getShopPreviewActor, shopFeatureAvailable, shopPreviewActorEvent, shopPreviewEnabled, shopRepository } from '../repositories/shops'
 import { LatestRequest } from '../utils/latest-request'
 import { filterNotifications, waitForInbox } from '../utils/messages'
+import { updateDock } from '../utils/motion'
 import { uniqueById } from '../utils/pagination'
 import { useCommunityStore } from './community'
 import { useProposalReviewBadge } from './proposal-review-badge'
@@ -170,6 +171,8 @@ export const useMessagesStore = defineStore('messages', () => {
   }
   function syncBadge() {
     try {
+      if (updateDock({ dot: totalUnreadCount.value > 0 || proposalReview.hasPending }))
+        return
       const applyDot = () => {
         const options = { index: profileTabIndex, fail: () => {} }
         if (totalUnreadCount.value > 0 || proposalReview.hasPending)
