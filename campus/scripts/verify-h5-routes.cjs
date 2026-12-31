@@ -68,7 +68,9 @@ async function checkAssistantViewport(page, body) {
   const input = body.locator('.field input')
   const draft = '907 去哪里坐？'
   await input.fill(draft)
-  const heights = [viewport.width === 320 ? 422 : 606, 380, viewport.height]
+  // The 72px dock and the input must leave the last row of shortcuts reachable
+  // on both sides of the compact welcome layout, including keyboard resizes.
+  const heights = [viewport.width === 320 ? 422 : 606, 380, 352, 401, 505, 590, 651, 667, 737, viewport.height]
   for (const height of heights) {
     await page.setViewportSize({ ...viewport, height })
     const visible = await body.evaluate((root) => {

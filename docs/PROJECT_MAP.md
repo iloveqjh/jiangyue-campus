@@ -323,13 +323,13 @@
 
 **本地**　助手 → 查询或提问 → 来源，或助手动作
 
-问 907 候车点、票价和返程，打开原资料再返回。换问图书馆，追问周末和预约。只说京东再选驿站，问代领后换食堂早餐。问下一节课，再改问室友的课。试慢加载、连点和通知草稿。
+问 907 候车点、票价和返程，打开原资料再返回。换问图书馆，追问周末和预约。只说京东再选驿站，问代领后换食堂早餐。问下一节课，再改问室友的课。试慢加载、连点和通知草稿。输入半句后缩短可视高度，再恢复。去我的开启减少动态效果后再试。
 
-**预期**　候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，资料改版后旧轮提示重问，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。
+**预期**　候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，资料改版后旧轮提示重问，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。快捷问题不被输入栏挡住。切换时保留输入内容，关闭动效后状态仍可辨认。
 
 **实现**　[index.vue](../campus/src/pages/assistant/index.vue) · [turns.ts](../campus/src/pages/assistant/turns.ts) · [campus-scope.ts](../campus/src/pages/assistant/campus-scope.ts) · [service-capability.ts](../campus/src/pages/assistant/service-capability.ts) · [product-guide.ts](../campus/src/pages/assistant/product-guide.ts) · [boarding.ts](../campus/src/pages/assistant/boarding.ts) · [campus-area.mjs](../campus/cloudfunctions/communityApi/lib/campus-area.mjs) · [agent.ts](../campus/src/pages/assistant/agent.ts) · [index.vue](../campus/src/pages/assistant-motion/index.vue) · [campus-agent.js](../campus/cloudfunctions/communityApi/lib/campus-agent.js)
 
-**复查**　[assistant-request-scope.test.mjs](../campus/tests/assistant-request-scope.test.mjs) · [assistant-product-follow-up.test.mjs](../campus/tests/assistant-product-follow-up.test.mjs) · [assistant-product-operations.test.mjs](../campus/tests/assistant-product-operations.test.mjs) · [assistant-academic-guidance.test.mjs](../campus/tests/assistant-academic-guidance.test.mjs) · [campus-boarding.test.mjs](../campus/tests/campus-boarding.test.mjs) · [assistant-service-dialogue.test.mjs](../campus/tests/assistant-service-dialogue.test.mjs) · [unified-campus-query.test.mjs](../campus/tests/unified-campus-query.test.mjs) · [assistant-material-sources.test.mjs](../campus/tests/assistant-material-sources.test.mjs) · [assistant-source-selection.test.mjs](../campus/tests/assistant-source-selection.test.mjs) · [assistant-cloud-reading.test.mjs](../campus/tests/assistant-cloud-reading.test.mjs) · [evaluate-assistant-live.mjs](../campus/scripts/evaluate-assistant-live.mjs) · [replay-local-answers.mjs](../tools/replay-local-answers.mjs)
+**复查**　[assistant-request-scope.test.mjs](../campus/tests/assistant-request-scope.test.mjs) · [assistant-product-follow-up.test.mjs](../campus/tests/assistant-product-follow-up.test.mjs) · [assistant-product-operations.test.mjs](../campus/tests/assistant-product-operations.test.mjs) · [assistant-academic-guidance.test.mjs](../campus/tests/assistant-academic-guidance.test.mjs) · [campus-boarding.test.mjs](../campus/tests/campus-boarding.test.mjs) · [assistant-service-dialogue.test.mjs](../campus/tests/assistant-service-dialogue.test.mjs) · [unified-campus-query.test.mjs](../campus/tests/unified-campus-query.test.mjs) · [assistant-material-sources.test.mjs](../campus/tests/assistant-material-sources.test.mjs) · [assistant-source-selection.test.mjs](../campus/tests/assistant-source-selection.test.mjs) · [assistant-cloud-reading.test.mjs](../campus/tests/assistant-cloud-reading.test.mjs) · [evaluate-assistant-live.mjs](../campus/scripts/evaluate-assistant-live.mjs) · [replay-local-answers.mjs](../tools/replay-local-answers.mjs) · [verify-h5-routes.cjs](../campus/scripts/verify-h5-routes.cjs)
 
 **[问题记录](REVIEW.md)**　JY-18 · JY-01 · JY-19 · JY-20 · JY-03 · JY-10 · JY-11 · JY-12 · JY-16
 
@@ -346,13 +346,13 @@
 
 **模拟后端**　校园墙九图、投稿、评价、反馈截图
 
-检查删除后旧入口，重复提交与照片归属，再区分缩略图和清晰图的耗时。
+检查删除后旧入口，重复提交与照片归属，再区分缩略图和清晰图的耗时。拖动第三张到第一张，失焦后立刻再拖。用合成进度回执与单张失败验证改序、重试与撤销。
 
-**预期**　缩略图和大图各按自身权限读取。重试不重复绑定，撤下后旧引用不能继续取得图片。
+**预期**　缩略图和大图各按自身权限读取。重试不重复绑定，撤下后旧引用不能继续取得图片。中断后能马上再拖，上传进度不会打断持图。已成功的图片不重传。
 
-**实现**　[PostMediaGallery.vue](../campus/src/components/media/PostMediaGallery.vue) · [upload.ts](../campus/src/services/media/upload.ts) · [runtime.js](../campus/cloudfunctions/communityApi/lib/media/runtime.js)
+**实现**　[PostMediaGallery.vue](../campus/src/components/media/PostMediaGallery.vue) · [upload.ts](../campus/src/services/media/upload.ts) · [runtime.js](../campus/cloudfunctions/communityApi/lib/media/runtime.js) · [PostPhotoGrid.vue](../campus/src/components/media/PostPhotoGrid.vue) · [FeedbackPictures.vue](../campus/src/pages/feedback/FeedbackPictures.vue)
 
-**复查**　[media-cloud.test.mjs](../campus/tests/media-cloud.test.mjs) · [media-runtime.test.js](../campus/cloudfunctions/communityApi/test/media-runtime.test.js)
+**复查**　[media-cloud.test.mjs](../campus/tests/media-cloud.test.mjs) · [media-runtime.test.js](../campus/cloudfunctions/communityApi/test/media-runtime.test.js) · [completion-media-editor.test.mjs](../campus/tests/completion-media-editor.test.mjs) · [resource-motion.test.mjs](../campus/tests/resource-motion.test.mjs)
 
 **[问题记录](REVIEW.md)**　JY-04 · JY-06
 
@@ -362,13 +362,13 @@
 
 **模拟后端**　应用入口 → 存储与路由 → 云函数分发
 
-用隔离身份检查切号、过期回包、权限、重试不重复写和存储一致性。
+用隔离身份检查切号、过期回包、权限、重试不重复写和存储一致性。从首页按住底栏，经过发布后折回助手松手。再拖出底栏取消，最后从代码入口跳转。
 
-**预期**　不同身份的状态互不覆盖，较早的响应不能覆盖新会话。重复请求不产生第二条写入。
+**预期**　不同身份的状态互不覆盖，较早的响应不能覆盖新会话。重复请求不产生第二条写入。经过入口不触发业务，松手只进最终页。取消不消耗草稿和红点，代码跳转后高亮跟随实际路由。
 
-**实现**　[App.vue](../campus/src/App.vue) · [runtime.ts](../campus/src/repositories/community/runtime.ts) · [api.js](../campus/cloudfunctions/communityApi/lib/api.js)
+**实现**　[App.vue](../campus/src/App.vue) · [runtime.ts](../campus/src/repositories/community/runtime.ts) · [api.js](../campus/cloudfunctions/communityApi/lib/api.js) · [index.js](../campus/src/custom-tab-bar/index.js) · [dock.wxs](../campus/src/custom-tab-bar/dock.wxs) · [dock-h5.ts](../campus/src/utils/dock-h5.ts) · [motion.ts](../campus/src/utils/motion.ts)
 
-**复查**　[student-account.test.js](../campus/cloudfunctions/communityApi/test/student-account.test.js) · [verify-student-isolation.mjs](../campus/scripts/verify-student-isolation.mjs)
+**复查**　[student-account.test.js](../campus/cloudfunctions/communityApi/test/student-account.test.js) · [verify-student-isolation.mjs](../campus/scripts/verify-student-isolation.mjs) · [navigation-motion.test.mjs](../campus/tests/navigation-motion.test.mjs) · [verify-tabbar.mjs](../campus/scripts/verify-tabbar.mjs)
 
 **[问题记录](REVIEW.md)**　JY-05 · JY-06 · JY-08
 

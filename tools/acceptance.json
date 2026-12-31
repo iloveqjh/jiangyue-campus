@@ -288,8 +288,8 @@
     "id": "assistant",
     "mode": "本地",
     "entry": "助手 → 查询或提问 → 来源，或助手动作",
-    "step": "问 907 候车点、票价和返程，打开原资料再返回。换问图书馆，追问周末和预约。只说京东再选驿站，问代领后换食堂早餐。问下一节课，再改问室友的课。试慢加载、连点和通知草稿。",
-    "expect": "候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，资料改版后旧轮提示重问，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。",
+    "step": "问 907 候车点、票价和返程，打开原资料再返回。换问图书馆，追问周末和预约。只说京东再选驿站，问代领后换食堂早餐。问下一节课，再改问室友的课。试慢加载、连点和通知草稿。输入半句后缩短可视高度，再恢复。去我的开启减少动态效果后再试。",
+    "expect": "候车点能回到原资料，区分去程与返校，线路时段不能代替本站到站时刻。资料不足时直说，资料改版后旧轮提示重问，过期版本不能当成证据。通知整理止于草稿，动作不代发消息。快捷问题不被输入栏挡住。切换时保留输入内容，关闭动效后状态仍可辨认。",
     "code": [
       "src/pages/assistant/index.vue",
       "src/pages/assistant/turns.ts",
@@ -314,7 +314,8 @@
       "tests/assistant-source-selection.test.mjs",
       "tests/assistant-cloud-reading.test.mjs",
       "scripts/evaluate-assistant-live.mjs",
-      "../tools/replay-local-answers.mjs"
+      "../tools/replay-local-answers.mjs",
+      "scripts/verify-h5-routes.cjs"
     ],
     "review": [
       "JY-18",
@@ -332,16 +333,20 @@
     "id": "media",
     "mode": "模拟后端",
     "entry": "校园墙九图、投稿、评价、反馈截图",
-    "step": "检查删除后旧入口，重复提交与照片归属，再区分缩略图和清晰图的耗时。",
-    "expect": "缩略图和大图各按自身权限读取。重试不重复绑定，撤下后旧引用不能继续取得图片。",
+    "step": "检查删除后旧入口，重复提交与照片归属，再区分缩略图和清晰图的耗时。拖动第三张到第一张，失焦后立刻再拖。用合成进度回执与单张失败验证改序、重试与撤销。",
+    "expect": "缩略图和大图各按自身权限读取。重试不重复绑定，撤下后旧引用不能继续取得图片。中断后能马上再拖，上传进度不会打断持图。已成功的图片不重传。",
     "code": [
       "src/components/media/PostMediaGallery.vue",
       "src/services/media/upload.ts",
-      "cloudfunctions/communityApi/lib/media/runtime.js"
+      "cloudfunctions/communityApi/lib/media/runtime.js",
+      "src/components/media/PostPhotoGrid.vue",
+      "src/pages/feedback/FeedbackPictures.vue"
     ],
     "checks": [
       "tests/media-cloud.test.mjs",
-      "cloudfunctions/communityApi/test/media-runtime.test.js"
+      "cloudfunctions/communityApi/test/media-runtime.test.js",
+      "tests/completion-media-editor.test.mjs",
+      "tests/resource-motion.test.mjs"
     ],
     "review": [
       "JY-04",
@@ -352,16 +357,22 @@
     "id": "shared",
     "mode": "模拟后端",
     "entry": "应用入口 → 存储与路由 → 云函数分发",
-    "step": "用隔离身份检查切号、过期回包、权限、重试不重复写和存储一致性。",
-    "expect": "不同身份的状态互不覆盖，较早的响应不能覆盖新会话。重复请求不产生第二条写入。",
+    "step": "用隔离身份检查切号、过期回包、权限、重试不重复写和存储一致性。从首页按住底栏，经过发布后折回助手松手。再拖出底栏取消，最后从代码入口跳转。",
+    "expect": "不同身份的状态互不覆盖，较早的响应不能覆盖新会话。重复请求不产生第二条写入。经过入口不触发业务，松手只进最终页。取消不消耗草稿和红点，代码跳转后高亮跟随实际路由。",
     "code": [
       "src/App.vue",
       "src/repositories/community/runtime.ts",
-      "cloudfunctions/communityApi/lib/api.js"
+      "cloudfunctions/communityApi/lib/api.js",
+      "src/custom-tab-bar/index.js",
+      "src/custom-tab-bar/dock.wxs",
+      "src/utils/dock-h5.ts",
+      "src/utils/motion.ts"
     ],
     "checks": [
       "cloudfunctions/communityApi/test/student-account.test.js",
-      "scripts/verify-student-isolation.mjs"
+      "scripts/verify-student-isolation.mjs",
+      "tests/navigation-motion.test.mjs",
+      "scripts/verify-tabbar.mjs"
     ],
     "review": [
       "JY-05",

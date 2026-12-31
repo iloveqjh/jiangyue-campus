@@ -9,6 +9,7 @@ const proxy = getCurrentInstance()?.proxy
 const selected = ref('')
 const active = ref('')
 const target = ref('')
+const interrupted = ref(false)
 const delta = ref({ x: 0, y: 0 })
 const chosen = computed(() => props.photos.findIndex(photo => photo.key === selected.value))
 const from = computed(() => props.photos.findIndex(photo => photo.key === active.value))
@@ -49,6 +50,7 @@ function begin(key: string, point: Point) {
   if (props.disabled || props.photos.length < 2 || !proxy || typeof uni.createSelectorQuery !== 'function')
     return
   dragged = false
+  interrupted.value = false
   const next = { key, start: point, position: point, tiles: [] as (Tile | undefined)[] }
   gesture = next
   uni.createSelectorQuery().in(proxy).selectAll('.post-photo-slot').boundingClientRect((boxes) => {
@@ -83,10 +85,18 @@ function move(event: TouchEvent) {
   }
 }
 
-function cancel() {
+function resetDrag() {
   gesture = undefined
   active.value = ''
   target.value = ''
+}
+
+function cancel() {
+  // A new press following blur must hit the actual handle immediately.
+  // Normal drops still animate from the pointer to their final slot.
+  if (active.value)
+    interrupted.value = true
+  resetDrag()
 }
 
 function finish(event?: TouchEvent) {
@@ -95,7 +105,7 @@ function finish(event?: TouchEvent) {
   const key = active.value
   const destination = target.value
   dragged = !!key
-  cancel()
+  resetDrag()
   if (key && destination && key !== destination && !props.disabled) {
     selected.value = ''
     emit('move', key, destination)
@@ -162,6 +172,7 @@ function choose(key: string) {
 }
 
 function shift(direction: number) {
+  interrupted.value = false
   const current = props.photos[chosen.value]
   const next = props.photos[chosen.value + direction]
   if (!props.disabled && current && next)
@@ -176,7 +187,7 @@ watch([() => props.disabled, () => JSON.stringify(props.photos.map(photo => phot
 <template>
   <view class="post-photo-layout">
     <text v-if="photos.length > 1" class="post-photo-hint">按住排序按钮拖动，或点按后前移、后移。</text>
-    <view class="post-photo-grid" :class="{ motion: !reducedMotion }">
+    <view class="post-photo-grid" :class="{ motion: !reducedMotion && !interrupted }">
       <view v-for="(photo, index) in photos" :key="index" class="post-photo-slot" :class="{ target: target === photo.key }" aria-hidden="true" />
       <view v-for="(photo, index) in photos" :key="photo.key" class="post-photo-tile" :class="{ selected: selected === photo.key, dragging: active === photo.key }" :style="placement(index)">
         <view class="post-photo-face">
