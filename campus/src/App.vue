@@ -123,21 +123,23 @@ uni-input:focus-within.ny-field, uni-textarea:focus-within.ny-field { border-col
 .jy-dock .uni-tabbar__icon img { pointer-events: none; -webkit-user-drag: none; }
 .jy-dock .uni-tabbar__label { font-weight: 550; line-height: 16px; color: var(--jy-ink) !important; }
 .jy-dock [aria-current="page"] .uni-tabbar__label, .jy-dock .jy-near .uni-tabbar__label { color: var(--jy-pick) !important; font-weight: 700; }
-.jy-dock .jy-down .uni-tabbar__icon { transform: scale(.94); animation: none; }
+.jy-dock .jy-down .uni-tabbar__icon { transform: scale(.94); }
 .jy-dock .jy-near .uni-tabbar__icon { transform: translateY(-2px) scale(1.08); }
 .jy-dock .uni-tabbar__reddot { background: #bf2d78; border: 1px solid #fff; }
-.jy-land[data-slot="0"] .uni-tabbar__icon { animation: jy-roof 235ms ease-out; }
-.jy-land[data-slot="1"] .uni-tabbar__icon { animation: jy-say 245ms ease-out; }
-.jy-land[data-slot="2"] .uni-tabbar__icon { animation: jy-plus 245ms ease-out; }
-.jy-land[data-slot="3"] .uni-tabbar__icon { animation: jy-moon 265ms ease-out; }
-.jy-land[data-slot="4"] .uni-tabbar__icon { animation: jy-head 220ms ease-out; }
+/* Keep the press on the wrapper. Only the image lands, so both transforms can be interrupted independently. */
+.jy-land[data-slot="0"] .uni-tabbar__icon img { animation: jy-roof 235ms ease-out; }
+.jy-land[data-slot="1"] .uni-tabbar__icon img { animation: jy-say 245ms ease-out; }
+.jy-land[data-slot="2"] .uni-tabbar__icon img { animation: jy-plus 245ms ease-out; }
+.jy-land[data-slot="3"] .uni-tabbar__icon img { animation: jy-moon 265ms ease-out; }
+.jy-land[data-slot="4"] .uni-tabbar__icon img { animation: jy-head 220ms ease-out; }
 @keyframes jy-roof { 12% { transform: translateY(1px); } 48% { transform: translateY(-2.7px); } 82% { transform: translateY(.6px); } }
 @keyframes jy-say { 34% { transform: rotate(-9deg) translateY(-2px); } 68% { transform: rotate(3deg); } }
 @keyframes jy-plus { 40% { transform: rotate(20deg) scale(1.08); } 80% { transform: rotate(-3deg); } }
 @keyframes jy-moon { 35% { transform: translateY(-2px) rotate(-13deg); } 75% { transform: rotate(4deg); } }
 @keyframes jy-head { 48% { transform: translateY(-2px) scale(1.09); } }
 .jy-dock.jy-quiet::before, .jy-dock.jy-quiet::after { transition: none; }
-.jy-quiet .uni-tabbar__item .uni-tabbar__icon { transform: none; animation: none; transition: none; }
+.jy-dock .jy-down .uni-tabbar__icon img, .jy-quiet .uni-tabbar__item .uni-tabbar__icon img { animation: none; }
+.jy-quiet .uni-tabbar__item .uni-tabbar__icon { transform: none; transition: none; }
 .jy-quiet .jy-down, .jy-quiet .jy-near { background: var(--jy-ring); }
 @media (prefers-color-scheme: dark) {
   .jy-dock { --jy-ring: #493764; --jy-echo: #974975; --jy-edge: #41374b; --jy-ink: #c6bbd0; --jy-pick: #e1d4f4; }

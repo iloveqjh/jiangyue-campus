@@ -5,7 +5,7 @@
   "repository": "https://github.com/iloveqjh/jiangyue-campus",
   "version": "2.0.0",
   "edition": "public source",
-  "snapshot_date": "2026-12-31",
+  "snapshot_date": "2027-01-01",
   "license": "MIT",
   "targets": ["WeChat Mini Program", "H5"],
   "stack": ["uni-app", "Vue 3", "TypeScript", "Pinia", "Wot UI", "CloudBase"],

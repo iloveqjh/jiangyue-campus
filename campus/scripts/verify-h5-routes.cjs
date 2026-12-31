@@ -122,6 +122,38 @@ async function checkPhotoOrder(page, body, root) {
   }
 }
 
+async function checkDockMotion(page) {
+  const items = page.locator('.jy-dock .uni-tabbar__item')
+  const landings = []
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.locator('.jy-dock:not(.jy-quiet)').waitFor()
+  // Press and landing must not compete for the same transform during repeated taps.
+  for (const index of [0, 1, 2, 3, 4]) {
+    await items.nth(index).tap()
+    await page.locator(`.jy-dock [data-slot="${index}"][aria-current="page"]`).waitFor()
+    const moving = await items.evaluateAll(tabs => tabs.flatMap((tab, i) => {
+      const icon = tab.querySelector('.uni-tabbar__icon')
+      const image = icon.querySelector('img')
+      if (getComputedStyle(icon).animationName !== 'none')
+        throw new Error('Tab press and landing share the same layer')
+      const name = getComputedStyle(image).animationName
+      return name === 'none' ? [] : [{ i, name }]
+    }))
+    if (moving.length !== 1 || moving[0].i !== index)
+      throw new Error(`Expected a single landing on tab ${index}`)
+    landings.push(moving[0].name)
+  }
+  if (new Set(landings).size !== 5)
+    throw new Error('Missing distinct landing for one or more tabs')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('.jy-dock.jy-quiet').waitFor()
+  await items.first().tap()
+  await page.locator('.jy-dock [data-slot="0"][aria-current="page"]').waitFor()
+  if (await page.locator('.jy-dock').evaluate(bar => bar.getAnimations({ subtree: true }).length))
+    throw new Error('Reduced motion must keep the active tab still')
+  return landings
+}
+
 async function check(browser, root, destination, row, workshop) {
   const { route, width, theme } = row
   const issues = []
@@ -199,6 +231,8 @@ async function check(browser, root, destination, row, workshop) {
     }
     if (route === 'pages/assistant/index')
       record.assistantHeights = await checkAssistantViewport(page, body)
+    if (route === 'pages/profile')
+      record.dockLandings = await checkDockMotion(page)
     if (workshop && route === 'pages/nearby/index') {
       await checkBookshop(page)
       record.bookshop = true
