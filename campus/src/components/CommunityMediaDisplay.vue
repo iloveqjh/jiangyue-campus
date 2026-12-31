@@ -15,6 +15,7 @@ import { discardNavigationRead, findNavigationRead, findRecentNavigationRead, ho
 import { createMediaViewer, postMediaLayout, setGridOffscreen } from '../services/media/view'
 import { beginWallMediaVisit } from '../services/media/wall-diagnostics'
 import { useCommunityStore } from '../stores/community'
+import { reducedMotion } from '../utils/motion'
 import PostMediaGallery from './media/PostMediaGallery.vue'
 
 const props = withDefaults(defineProps<{ postId: string, items: PostMediaItem[], scopeKey: string, active?: boolean, inline?: boolean, diagnose?: boolean }>(), { active: true })
@@ -303,7 +304,7 @@ onBeforeUnmount(() => {
 
 <template>
   <view v-if="inline || viewer || retryDetails || unavailable" :class="{ 'inline-media-slot': inline }">
-    <PostMediaGallery v-if="viewer" ref="gallery" :post-id="postId" :items="items" :scope-key="scopeKey" :viewer="viewer" :private-thumbnails="privateThumbnails" :preload-first-preview="!inline && community.backendMode === 'cloud'" :active="active && (visible || suspended)" :inline="inline" :in-viewport="cardInView" :suspended="suspended" :local="community.backendMode === 'local'" :browser-download="browserLocal" :diagnostic="diagnostic" @cover-ready="coverReady = $event" @check-post-access="checkPostAccess" />
+    <PostMediaGallery v-if="viewer" ref="gallery" :post-id="postId" :items="items" :scope-key="scopeKey" :viewer="viewer" :animate="!reducedMotion" :private-thumbnails="privateThumbnails" :preload-first-preview="!inline && community.backendMode === 'cloud'" :active="active && (visible || suspended)" :inline="inline" :in-viewport="cardInView" :suspended="suspended" :local="community.backendMode === 'local'" :browser-download="browserLocal" :diagnostic="diagnostic" @cover-ready="coverReady = $event" @check-post-access="checkPostAccess" />
     <button v-else-if="retryDetails" class="media-retry" @tap.stop="configure">
       图片加载失败，点此重试
     </button>

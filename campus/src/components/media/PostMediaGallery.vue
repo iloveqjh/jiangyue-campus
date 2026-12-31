@@ -14,6 +14,7 @@ const props = withDefaults(defineProps<{
   scopeKey: string
   viewer: ReturnType<typeof createMediaViewer>
   active?: boolean
+  animate?: boolean
   privateThumbnails?: boolean
   preloadFirstPreview?: boolean
   inline?: boolean
@@ -37,7 +38,7 @@ const saveErrors = new Map([
 ])
 const thumbs = ref<Record<string, string>>({})
 const thumbTickets = ref<Record<string, number>>({})
-const decodedThumbs = new Set<string>()
+const decodedThumbs = reactive(new Set<string>())
 const unverifiedThumbs = reactive(new Set<string>())
 const gridSuspended = ref(false)
 const previews = ref<Record<string, string>>({})
@@ -654,7 +655,7 @@ onUnmounted(() => clear())
       >
         <image
           v-if="thumbs[item.id]" class="post-media-image" mode="aspectFill" :lazy-load="index >= layout.columns"
-          :class="{ 'post-media-withheld': gridSuspended || unverifiedThumbs.has(item.id) }"
+          :class="{ 'post-media-withheld': gridSuspended || unverifiedThumbs.has(item.id), 'post-media-ready': animate && !index && !gridSuspended && !unverifiedThumbs.has(item.id) && decodedThumbs.has(item.id) }"
           :src="thumbs[item.id]" :data-ticket="thumbTickets[item.id]" @load="thumbDecoded(item.id, true, $event)" @error="thumbDecoded(item.id, false, $event)"
         />
         <text v-else-if="readLimited.has(`thumb:${item.id}`)" class="post-media-placeholder">今日读图已达上限</text>
@@ -736,6 +737,9 @@ onUnmounted(() => clear())
 
 <style scoped>
 .post-media-withheld { opacity: 0; }
+.post-media-ready { animation: reveal-cover 135ms ease-out; }
+@keyframes reveal-cover { from { opacity: .68; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .post-media-ready { animation: none; } }
 .post-media-grid {
   display: grid;
   gap: 6rpx;

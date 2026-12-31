@@ -16,6 +16,7 @@ import { takeActivityChoice } from '../utils/activity-choice'
 import { normalizeCampusContext } from '../utils/campus-context'
 import { normalizePostInput, postMeta } from '../utils/community'
 import { mayContainContact } from '../utils/contact-privacy'
+import { reducedMotion } from '../utils/motion'
 import CampusState from './CampusState.vue'
 import CommunityMediaEditor from './CommunityMediaEditor.vue'
 import ShopPostPicker from './ShopPostPicker.vue'
@@ -182,6 +183,7 @@ const placeholders: Record<PostType, string> = {
   'activity': '说说想组织的活动吧',
 }
 const placeholder = computed(() => placeholders[form.type])
+const typeIndex = computed(() => availableTypes.value.findIndex(item => item.value === form.type))
 const pendingPostRequest = new PendingRequest(clientRequestId)
 const {
   legacyDraftNotice,
@@ -762,7 +764,7 @@ function chooseContext(context: CampusContext) {
 </script>
 
 <template>
-  <view class="composer">
+  <view class="composer" :class="{ publishing: !postId }">
     <view v-if="legacyDraftNotice" class="legacy-entry">
       <text class="review-content">{{ legacyDraftNotice }}</text>
       <button class="ny-button-secondary" :disabled="store.submitting" @click="openLegacyDraft">
@@ -804,9 +806,12 @@ function chooseContext(context: CampusContext) {
         <view class="type-section">
           <text v-if="postId" class="section-caption">内容类型 · {{ availableTypes[0]?.label || '原帖' }}</text>
           <view v-else class="type-row" role="group" aria-label="内容类型">
-            <view v-for="item in availableTypes" :key="item.value" class="type-item" :class="{ selected: form.type === item.value }" role="button" :aria-pressed="form.type === item.value" :aria-disabled="store.submitting || preparingMedia" @click="selectPostType(item.value)">
-              <text>{{ item.label }}</text>
+            <view class="type-track" aria-hidden="true">
+              <view class="type-fill" :class="{ slide: !reducedMotion }" :style="{ width: `${100 / availableTypes.length}%`, transform: `translateX(${typeIndex * 100}%)` }" />
             </view>
+            <button v-for="item in availableTypes" :key="item.value" class="type-item" :class="{ selected: form.type === item.value }" :aria-pressed="form.type === item.value" :disabled="store.submitting || preparingMedia" hover-class="ny-pressed" @click="selectPostType(item.value)">
+              <text>{{ item.label }}</text>
+            </button>
           </view>
         </view>
 
@@ -928,7 +933,7 @@ function chooseContext(context: CampusContext) {
       </view>
     </template>
 
-    <WdPopup v-model="legacyOpen" position="bottom" :z-index="999" safe-area-inset-bottom>
+    <WdPopup v-model="legacyOpen" position="bottom" :duration="reducedMotion ? 0 : 220" :z-index="999" custom-style="bottom: var(--window-bottom, 0px)" safe-area-inset-bottom>
       <view class="context-picker">
         <view class="picker-heading">
           <text class="picker-title">旧版草稿</text>
@@ -954,7 +959,7 @@ function chooseContext(context: CampusContext) {
         </button>
       </view>
     </WdPopup>
-    <WdPopup v-model="contextPickerOpen" position="bottom" safe-area-inset-bottom>
+    <WdPopup v-model="contextPickerOpen" position="bottom" :duration="reducedMotion ? 0 : 220" :z-index="999" custom-style="bottom: var(--window-bottom, 0px)" safe-area-inset-bottom>
       <view class="context-picker">
         <view class="picker-heading">
           <view><text class="picker-title">与哪门课程有关？</text><text class="picker-note">来自你当前课表的课程</text></view>
@@ -975,6 +980,7 @@ function chooseContext(context: CampusContext) {
 
 <style scoped>
 .composer { box-sizing: border-box; min-height: 100vh; padding-bottom: calc(24px + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }
+.composer.publishing { padding-bottom: calc(24px + var(--ny-dock, 0px) + env(safe-area-inset-bottom)); }
 .composer-content { padding: 16px var(--ny-page-gutter) 0; }
 .edit-conflict { margin-bottom: 28rpx; }
 .current-review { padding: 24rpx; border: 1rpx solid var(--ny-line); background: var(--ny-surface); }
@@ -985,9 +991,11 @@ function chooseContext(context: CampusContext) {
 .legacy-entry { padding: 0 36rpx 24rpx; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-bottom: 18rpx; }
 .section-caption { display: block; color: var(--ny-ink); font-size: 15px; font-weight: 600; }
-.type-row { display: flex; gap: 3px; padding: 4px; border: 1rpx solid var(--ny-line); border-radius: 16px; background: var(--ny-surface); }
-.type-item { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 44px; border-radius: 12px; color: var(--ny-ink-secondary); font-size: 14px; }
-.type-item.selected { background: var(--ny-purple); color: #fff; font-weight: 600; }
+.type-row { position: relative; display: flex; padding: 4px; border: 1rpx solid var(--ny-line); border-radius: 16px; background: var(--ny-surface); }
+.type-track { position: absolute; inset: 4px; pointer-events: none; }
+.type-fill { height: 100%; border-radius: 12px; background: var(--ny-surface-tint); }
+.type-item { position: relative; display: flex; flex: 1; align-items: center; justify-content: center; min-height: 44px; margin: 0; padding: 0; background: transparent; border-radius: 12px; color: var(--ny-ink-secondary); font-size: 14px; font-weight: 400; }
+.type-item.selected { color: var(--ny-purple); font-weight: 650; }
 .writing-section, .extras, .context-area { margin-top: 34rpx; }
 .count, .optional { color: var(--ny-ink-tertiary); font-size: 12px; }
 .writing-area { padding: 26rpx; border: 1rpx solid var(--ny-line); border-radius: 14px; background: var(--ny-surface); }
@@ -1021,5 +1029,6 @@ function chooseContext(context: CampusContext) {
 .picker-cancel { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; padding: 0; background: transparent; color: var(--ny-purple); font-size: 14px; }
 .context-option { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; min-height: 108rpx; border-bottom: 1rpx solid var(--ny-line); font-size: 27rpx; }
 .context-option.selected { color: var(--ny-purple); font-weight: 600; }
-@media (prefers-color-scheme: dark) { .type-item.selected { color: #241332; } }
+.slide { transition: transform var(--ny-motion-slide, 165ms) var(--ny-motion-ease, ease-out); }
+@media (prefers-reduced-motion: reduce) { .slide { transition: none; } }
 </style>

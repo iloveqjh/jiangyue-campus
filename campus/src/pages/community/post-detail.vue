@@ -15,6 +15,7 @@ import { withMediaReadTimeout } from '../../services/media/cloud'
 import { useCommunityStore } from '../../stores/community'
 import { createCopyAction } from '../../utils/clipboard'
 import { canEditPost, statusActions } from '../../utils/community'
+import { reducedMotion } from '../../utils/motion'
 import { postCopyText } from '../../utils/post-copy'
 import { CAMPUS_SHARE_COVER } from '../../utils/share'
 import CommunitySubscription from './components/CommunitySubscription.vue'
@@ -37,6 +38,12 @@ const unavailable = ref(false)
 const confirmed = ref(false)
 const unavailableReason = ref('')
 const targetCommentId = ref('')
+const spotlight = ref(false)
+let followLink = true
+function stopFollowingLink() {
+  followLink = false
+  spotlight.value = false
+}
 const targetIssue = ref('')
 const deletingCommentId = ref('')
 const visible = ref(false)
@@ -169,6 +176,7 @@ async function loadDetail() {
   if (!postId.value)
     return
   const revision = ++detailRevision
+  spotlight.value = false
   detailLoading.value = true
   detailError.value = ''
   targetIssue.value = ''
@@ -235,7 +243,7 @@ async function loadDetail() {
               targetIssue.value = '这条回应已删除或隐藏。'
             if (target.parentCommentId && target.audience !== 'private')
               expandedThreads.value.add(target.parentCommentId)
-            await scrollToReply(`#comment-${target.id}`, 250, () => revision === detailRevision && visible.value)
+            await scrollToReply(`#comment-${target.id}`, 200, () => followLink && revision === detailRevision && visible.value)
           }
         }
         catch (error) {
@@ -271,8 +279,17 @@ async function scrollToReply(selector: string, duration: number, isCurrent: () =
   await nextTick()
   if (!isCurrent())
     return
+  if (reducedMotion.value)
+    duration = 0
+  function reveal() {
+    if (selector === `#comment-${targetCommentId.value}` && isCurrent()) {
+      followLink = false
+      spotlight.value = !targetIssue.value && !reducedMotion.value
+    }
+  }
   if (typeof uni.createSelectorQuery !== 'function') {
     uni.pageScrollTo({ selector, duration })
+    reveal()
     return
   }
   if (!pageReady) {
@@ -292,10 +309,13 @@ async function scrollToReply(selector: string, duration: number, isCurrent: () =
     query.exec(([element, viewport]) => {
       if (!isCurrent())
         return
-      if (typeof element?.top === 'number' && typeof viewport?.scrollTop === 'number')
+      if (typeof element?.top === 'number' && typeof viewport?.scrollTop === 'number') {
         uni.pageScrollTo({ scrollTop: Math.max(0, element.top + viewport.scrollTop), duration })
-      else if (retry)
+        reveal()
+      }
+      else if (retry) {
         setTimeout(measure, 80, false)
+      }
     })
   }
   setTimeout(measure, 250, true)
@@ -329,6 +349,7 @@ onShow(async () => {
     void loadDetail()
 })
 onHide(() => {
+  spotlight.value = false
   actionViewRevision++
   if (visible.value)
     retainDraft()
@@ -721,7 +742,7 @@ function deleteOwnComment(comment: CommunityComment) {
 </script>
 
 <template>
-  <view class="detail-page" :class="{ composing: composerOpen }">
+  <view class="detail-page" :class="{ composing: composerOpen, arriving: spotlight && !reducedMotion && !targetIssue }" @touchmove="stopFollowingLink" @wheel="stopFollowingLink">
     <template v-if="post">
       <text v-if="store.backendMode === 'local'" class="local-note">本机试用 · 同学看不到帖子和回复</text>
       <view v-if="commentsFirst" class="comments-context">
@@ -879,6 +900,10 @@ function deleteOwnComment(comment: CommunityComment) {
 .comments-empty { display: block; padding: 20rpx 0 34rpx; color: var(--ny-ink-secondary); font-size: 26rpx; }
 .comment-thread { border-top: 1rpx solid var(--ny-line); }
 .targeted { border-radius: 12rpx; background: var(--ny-surface-tint); box-shadow: inset 3rpx 0 0 var(--ny-purple); }
+.arriving .targeted { position: relative; }
+.arriving .targeted::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--ny-purple); opacity: 0; animation: reply-focus 520ms 145ms ease-out; }
+@keyframes reply-focus { 0%, 24% { opacity: .16; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .arriving .targeted::after { animation: none; } }
 .branch-toggle { min-height: 44px; gap: 14rpx; margin: -6rpx 0 10rpx 78rpx; color: var(--ny-purple); font-weight: 550; }
 .branch-stem { width: 30rpx; height: 2rpx; background: var(--ny-line); }
 .thread-replies { margin: 0 0 18rpx 78rpx; padding-left: 18rpx; border-left: 2rpx solid var(--ny-line); }

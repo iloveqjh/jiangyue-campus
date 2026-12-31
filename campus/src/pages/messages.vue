@@ -14,6 +14,7 @@ import { useCommunityStore } from '../stores/community'
 import { useMessagesStore } from '../stores/messages'
 import { createCopyAction } from '../utils/clipboard'
 import { formatCommunityTime } from '../utils/community'
+import { reducedMotion } from '../utils/motion'
 
 const community = useCommunityStore()
 const messages = useMessagesStore()
@@ -29,6 +30,7 @@ const filters: { value: NotificationFilter, label: string }[] = [
   { value: 'system', label: '系统' },
 ]
 const visible = computed(() => messages.visibleNotifications(filter.value))
+const filterIndex = computed(() => filters.findIndex(item => item.value === filter.value))
 const systemNotice = ref<CommunityNotification>()
 const noticeTitle = '校园通知'
 const copy = createCopyAction()
@@ -362,11 +364,14 @@ function resetLocalData() {
 </script>
 
 <template>
-  <view class="messages-page">
+  <view class="messages-page" :class="{ motion: !reducedMotion }">
     <view v-if="!messages.storageIssue || messages.partialInbox" class="filters">
-      <button v-for="item in filters" :key="item.value" class="filter" :class="{ active: filter === item.value }" :aria-pressed="filter === item.value" :disabled="managing" @click="filter = item.value">
-        {{ item.label }}
-      </button>
+      <view class="filter-group">
+        <view class="filter-line" aria-hidden="true" :style="{ width: `${100 / filters.length}%`, transform: `translateX(${filterIndex * 100}%)` }" />
+        <button v-for="item in filters" :key="item.value" class="filter" :class="{ active: filter === item.value }" :aria-pressed="filter === item.value" :disabled="managing" @click="filter = item.value">
+          {{ item.label }}
+        </button>
+      </view>
       <button v-if="messages.notifications.length || managing" class="header-button" :disabled="acting" @click="toggleManagement">
         {{ managing ? '完成' : '管理' }}
       </button>
@@ -425,7 +430,7 @@ function resetLocalData() {
               <text v-if="item.type !== 'system' && item.type !== 'like'" class="post-preview">{{ postPreview(item) }}</text>
             </template>
           </view>
-          <view v-if="!item.readAt && !managing" class="unread-dot" />
+          <view v-if="!managing" class="unread-dot" aria-hidden="true" />
         </view>
       </view>
       <CampusState v-else-if="!shopNoticeCount && (filter === 'interaction' || managing || !affairUpdates)" :title="messages.hasMore ? '已加载的消息中暂无此类通知' : filter === 'interaction' ? '还没有收到互动' : filter === 'system' ? '暂无系统通知' : '暂无消息'" icon="notification" />
@@ -444,7 +449,7 @@ function resetLocalData() {
         <text v-else>已经看到全部消息</text>
       </view>
     </template>
-    <WdPopup :model-value="!!systemNotice" position="bottom" safe-area-inset-bottom @update:model-value="closeNotice">
+    <WdPopup :model-value="!!systemNotice" position="bottom" :duration="reducedMotion ? 0 : 220" safe-area-inset-bottom @update:model-value="closeNotice">
       <view v-if="systemNotice" class="system-sheet">
         <view class="sheet-handle" />
         <view class="sheet-heading">
@@ -484,9 +489,12 @@ function resetLocalData() {
 button.mark-all[disabled] { opacity: 1; background: transparent; color: var(--ny-ink-tertiary); }
 .demo-note { display: block; margin: 8px var(--ny-page-gutter) 12px; color: var(--ny-ink-tertiary); font-size: 12px; }
 .storage-warning { margin: 20rpx 36rpx; color: var(--ny-warning); font-size: 25rpx; }
-.filters { display: flex; gap: 16px; padding: 0 var(--ny-page-gutter); border-bottom: 1rpx solid var(--ny-line); background: var(--ny-surface); }
-.filter { min-width: 46px; margin: 0; padding: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--ny-ink-secondary); font-size: 15px; font-weight: 500; line-height: 46px; }
-.filter.active { border-bottom-color: var(--ny-purple); color: var(--ny-purple); font-weight: 650; }
+.filters { display: flex; padding: 0 var(--ny-page-gutter); border-bottom: 1rpx solid var(--ny-line); background: var(--ny-surface); }
+.filter-group { position: relative; display: flex; margin-left: -8px; }
+.filter-line { position: absolute; bottom: 0; left: 0; pointer-events: none; }
+.filter-line::after { content: ''; display: block; height: 2px; margin: 0 8px; background: var(--ny-purple); }
+.filter { min-width: 62px; margin: 0; padding: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--ny-ink-secondary); font-size: 15px; font-weight: 500; line-height: 46px; }
+.filter.active { color: var(--ny-purple); font-weight: 650; }
 .manage-bar { display: flex; align-items: center; gap: 20rpx; padding: 12rpx 36rpx; background: var(--ny-surface); }
 .select-all { min-width: 88rpx; min-height: 88rpx; margin: 0; padding: 0; background: transparent; color: var(--ny-purple); font-size: 25rpx; line-height: 88rpx; }
 .selected-count { flex: 1; color: var(--ny-ink-secondary); font-size: 24rpx; }
@@ -508,6 +516,13 @@ button.mark-all[disabled] { opacity: 1; background: transparent; color: var(--ny
 .post-preview { display: block; overflow: hidden; margin-top: 12rpx; padding-left: 16rpx; border-left: 3rpx solid var(--ny-line); color: var(--ny-ink-secondary); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .unavailable { display: block; margin-top: 8rpx; color: var(--ny-ink-tertiary); font-size: 22rpx; }
 .unread-dot { position: absolute; top: 15px; left: 43px; width: 7px; height: 7px; border: 2px solid var(--ny-surface); border-radius: 50%; background: var(--ny-magenta); }
+.notice:not(.unread) .unread-dot { transform: scale(0); opacity: 0; }
+.motion .filter-line { transition: transform var(--ny-motion-slide, 165ms) var(--ny-motion-ease, ease-out); }
+.motion .notice, .motion .selection-box { transition: background-color var(--ny-motion-fast, 100ms); }
+.motion .unread-dot { transition: transform 140ms, opacity 120ms; }
+@media (prefers-reduced-motion: reduce) {
+  .motion .filter-line, .motion .notice, .motion .selection-box, .motion .unread-dot { transition: none; }
+}
 .page-status { padding: 32rpx 36rpx; color: var(--ny-ink-tertiary); font-size: 23rpx; text-align: center; }
 .reset-link { min-height: 88rpx; margin: 0; padding: 0 12rpx; background: transparent; color: var(--ny-purple); font-size: 24rpx; line-height: 88rpx; }
 .system-sheet { box-sizing: border-box; display: flex; flex-direction: column; height: 76vh; max-height: 1080rpx; overflow: hidden; padding: 20rpx 36rpx 24rpx; background: var(--ny-surface); color: var(--ny-ink); }

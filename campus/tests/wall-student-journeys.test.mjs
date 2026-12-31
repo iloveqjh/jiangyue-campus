@@ -123,6 +123,65 @@ async function openDetail(t, route) {
   return page
 }
 
+test('点赞与收藏只在确认后回应，拒绝、过期和重复点击都不误报', async (t) => {
+  const repository = createLocalCommunityRepository()
+  const device = await studentDevice(repository)
+  const post = await repository.createPost({ type: 'dynamic', content: '本地合成测试' }, 'wall-mark-feedback')
+  const { view } = mount(t, PostCard, { post, wall: true })
+  const pending = Promise.withResolvers()
+  const apply = repository.toggleInteraction
+  let calls = 0
+  repository.toggleInteraction = async (...args) => {
+    calls++
+    await pending.promise
+    return apply(...args)
+  }
+  const first = view.toggle('favoritedBy')
+  await view.toggle('favoritedBy')
+  assert.equal(calls, 1)
+  assert.equal(view.confirmedInteraction.value, undefined)
+  pending.resolve()
+  await first
+  assert.equal(view.confirmedInteraction.value, 'favoritedBy')
+  await view.toggle('favoritedBy')
+  assert.equal(view.confirmedInteraction.value, undefined)
+
+  repository.toggleInteraction = async () => {
+    throw new Error('合成写入失败')
+  }
+  await view.toggle('likedBy')
+  assert.equal(device.toasts.at(-1), '合成写入失败')
+  assert.equal(view.confirmedInteraction.value, undefined)
+  assert.equal(view.pendingInteraction.value, undefined)
+
+  repository.toggleInteraction = apply
+  const stale = view.toggle('likedBy')
+  device.community.accountRevision++
+  await stale
+  assert.equal(view.confirmedInteraction.value, undefined)
+})
+
+test('消息定位等待页面时开始自行阅读，延迟定位不得再次滚动或重播', async (t) => {
+  const repository = createLocalCommunityRepository(undefined, { demo: true })
+  const device = await studentDevice(repository)
+  const detail = mount(t, Detail)
+  const read = repository.getPost
+  const pending = Promise.withResolvers()
+  repository.getPost = async (id) => {
+    await pending.promise
+    return read(id)
+  }
+  detail.hooks.onLoad({ id: 'seed-13', commentId: 'c16' })
+  const opening = showDetail(detail)
+  detail.view.stopFollowingLink()
+  pending.resolve()
+  await opening
+  assert.equal(detail.view.post.value.id, 'seed-13')
+  assert.equal(detail.view.targetIssue.value, '')
+  assert.equal(detail.view.spotlight.value, false)
+  assert.deepEqual(device.selectors, [])
+})
+
 test('本机试用先完善社区资料，返回保留草稿并等用户明确保存', async (t) => {
   const repository = createLocalCommunityRepository()
   const device = await studentDevice(repository)

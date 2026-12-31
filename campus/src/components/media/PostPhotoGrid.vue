@@ -1,18 +1,36 @@
 <script setup lang="ts">
+import { onHide } from '@dcloudio/uni-app'
 import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue'
+import { reducedMotion } from '../../utils/motion'
 
-const props = defineProps<{ photos: { key: string, path?: string, missing?: boolean }[], disabled?: boolean, removable?: boolean }>()
-const emit = defineEmits<{ move: [from: string, to: string], remove: [key: string], imageError: [key: string] }>()
+const props = defineProps<{ photos: { key: string, path?: string, missing?: boolean }[], disabled?: boolean, removable?: boolean, previewable?: boolean }>()
+const emit = defineEmits<{ move: [from: string, to: string], remove: [key: string], preview: [key: string], imageError: [key: string] }>()
 const proxy = getCurrentInstance()?.proxy
 const selected = ref('')
 const active = ref('')
 const target = ref('')
 const delta = ref({ x: 0, y: 0 })
 const chosen = computed(() => props.photos.findIndex(photo => photo.key === selected.value))
+const from = computed(() => props.photos.findIndex(photo => photo.key === active.value))
+const to = computed(() => props.photos.findIndex(photo => photo.key === target.value))
 interface Point { clientX: number, clientY: number }
 interface Tile { left: number, right: number, top: number, bottom: number }
 let gesture: { key: string, start: Point, tiles: (Tile | undefined)[], position: Point } | undefined
 let dragged = false
+
+// Keep the hit areas fixed while the keyed photos move between them. The
+// actual order stays untouched until a valid drop reaches the parent.
+function placement(index: number) {
+  let slot = index
+  if (from.value >= 0 && to.value >= 0 && !reducedMotion.value) {
+    if (index > from.value && index <= to.value)
+      slot--
+    if (index < from.value && index >= to.value)
+      slot++
+  }
+  const drag = index === from.value ? ` translate(${delta.value.x}px, ${delta.value.y}px)` : ''
+  return { transform: `translate(${slot % 3 * 100}%, ${Math.floor(slot / 3) * 100}%)${drag}` }
+}
 
 function hit(touch: Point) {
   if (!gesture)
@@ -33,7 +51,7 @@ function begin(key: string, point: Point) {
   dragged = false
   const next = { key, start: point, position: point, tiles: [] as (Tile | undefined)[] }
   gesture = next
-  uni.createSelectorQuery().in(proxy).selectAll('.post-photo-tile').boundingClientRect((boxes) => {
+  uni.createSelectorQuery().in(proxy).selectAll('.post-photo-slot').boundingClientRect((boxes) => {
     if (gesture === next && Array.isArray(boxes)) {
       next.tiles = boxes.map(({ left, right, top, bottom }) => left === undefined || right === undefined || top === undefined || bottom === undefined
         ? undefined
@@ -48,12 +66,16 @@ function point(event: TouchEvent) {
 }
 
 function start(key: string, event: TouchEvent) {
+  if (event.touches.length > 1)
+    return cancel()
   const touch = point(event)
   if (touch)
     begin(key, touch)
 }
 
 function move(event: TouchEvent) {
+  if (event.touches.length > 1)
+    return cancel()
   const touch = point(event)
   if (gesture && touch) {
     gesture.position = touch
@@ -67,7 +89,9 @@ function cancel() {
   target.value = ''
 }
 
-function finish() {
+function finish(event?: TouchEvent) {
+  if (active.value && event?.changedTouches[0])
+    hit(event.changedTouches[0])
   const key = active.value
   const destination = target.value
   dragged = !!key
@@ -112,7 +136,11 @@ function mouseEnd(event: MouseEvent) {
     cancel()
 }
 
+onBeforeUnmount(detachMouse)
+// #endif
+
 function mouseStart(key: string, event: Point) {
+  // #ifdef H5
   if (gesture)
     return
   begin(key, event)
@@ -122,10 +150,8 @@ function mouseStart(key: string, event: Point) {
     document.addEventListener('mouseup', mouseEnd)
     window.addEventListener('blur', cancelMouse)
   }
+  // #endif
 }
-
-onBeforeUnmount(detachMouse)
-// #endif
 
 function choose(key: string) {
   if (dragged) {
@@ -142,23 +168,30 @@ function shift(direction: number) {
     emit('move', current.key, next.key)
 }
 
-watch(() => [props.disabled, props.photos.map(photo => photo.key).join(',')], cancel)
+onHide(cancel)
+// Replacing upload snapshots must not interrupt a drag when the keys are unchanged.
+watch([() => props.disabled, () => JSON.stringify(props.photos.map(photo => photo.key))], cancel)
 </script>
 
 <template>
   <view class="post-photo-layout">
     <text v-if="photos.length > 1" class="post-photo-hint">按住排序按钮拖动，或点按后前移、后移。</text>
-    <view class="post-photo-grid">
-      <view v-for="(photo, index) in photos" :key="photo.key" class="post-photo-tile" :class="{ selected: selected === photo.key, target: target === photo.key }">
-        <view class="post-photo-face" :class="{ dragging: active === photo.key }" :style="active === photo.key ? { transform: `translate(${delta.x}px, ${delta.y}px)` } : undefined">
+    <view class="post-photo-grid" :class="{ motion: !reducedMotion }">
+      <view v-for="(photo, index) in photos" :key="index" class="post-photo-slot" :class="{ target: target === photo.key }" aria-hidden="true" />
+      <view v-for="(photo, index) in photos" :key="photo.key" class="post-photo-tile" :class="{ selected: selected === photo.key, dragging: active === photo.key }" :style="placement(index)">
+        <view class="post-photo-face">
           <image v-if="photo.path" :src="photo.path" class="post-photo-image" :aria-label="`第 ${index + 1} 张图片`" mode="aspectFill" @error="emit('imageError', photo.key)" />
           <text v-else class="post-photo-placeholder">{{ photo.missing ? '图片无法读取' : `图片 ${index + 1}` }}</text>
+          <button
+            v-if="previewable && photo.path" class="post-photo-open" :disabled="disabled" :aria-label="`预览第 ${index + 1} 张照片`" tabindex="0"
+            @tap.stop="!disabled && emit('preview', photo.key)" @keydown.space.prevent @keyup.enter.space.prevent="!disabled && emit('preview', photo.key)"
+          />
           <button v-if="removable" class="post-photo-remove" :disabled="disabled" :aria-label="`移除第 ${index + 1} 张图片`" @tap.stop="emit('remove', photo.key)">
             ×
           </button>
           <button
             v-if="photos.length > 1" class="post-photo-handle" :disabled="disabled" :aria-label="`调整第 ${index + 1} 张图片的顺序`" :aria-pressed="selected === photo.key"
-            role="button" tabindex="0" @tap.stop="choose(photo.key)" @keyup.enter.prevent="choose(photo.key)" @keydown.space.prevent @keyup.space.prevent="choose(photo.key)"
+            role="button" tabindex="0" @tap.stop="choose(photo.key)" @keydown.space.prevent @keyup.enter.space.prevent="choose(photo.key)"
             @touchstart="start(photo.key, $event)" @touchmove.stop.prevent="move" @touchend="finish" @touchcancel="cancel"
             @mousedown.stop="mouseStart(photo.key, $event)"
           >
@@ -182,18 +215,29 @@ watch(() => [props.disabled, props.photos.map(photo => photo.key).join(',')], ca
 <style scoped>
 .post-photo-layout { width: 100%; margin: 16rpx 0; }
 .post-photo-hint, .post-photo-position { color: var(--ny-ink-secondary); font-size: 24rpx; }
-.post-photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12rpx; margin-top: 8rpx; }
-.post-photo-tile { position: relative; padding-top: 100%; border-radius: 12rpx; background: var(--ny-surface-tint); }
-.post-photo-tile.selected, .post-photo-tile.target { outline: 2px solid var(--ny-purple); outline-offset: -2px; }
-.post-photo-face, .post-photo-image { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: inherit; }
+.post-photo-grid { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 2rpx -6rpx -6rpx; }
+.post-photo-slot { position: relative; padding-top: 100%; }
+.post-photo-tile { position: absolute; top: 0; left: 0; width: 33.333333%; padding-top: 33.333333%; }
+.post-photo-face, .post-photo-slot::before { position: absolute; inset: 6rpx; border-radius: 12rpx; background: var(--ny-surface-tint); }
+.post-photo-slot.target::before { content: ''; }
+.post-photo-tile.selected .post-photo-face, .post-photo-slot.target::before { outline: 2px solid var(--ny-purple); outline-offset: -2px; }
 .post-photo-face { display: grid; place-items: center; }
-.post-photo-face.dragging { z-index: 3; opacity: .88; }
+.post-photo-image { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: inherit; }
+.motion .post-photo-tile { transition: transform var(--ny-motion-slide, 165ms) var(--ny-motion-ease, ease-out); }
+.post-photo-grid .dragging { z-index: 3; opacity: .9; transition: none; }
+.motion .dragging .post-photo-face { transform: scale(1.035); box-shadow: 0 4px 15px #20113730; }
+@media (prefers-reduced-motion: reduce) {
+  .motion .post-photo-tile { transition: none; }
+  .motion .dragging .post-photo-face { transform: none; box-shadow: none; }
+}
 .post-photo-placeholder { color: var(--ny-purple); font-size: 23rpx; }
 .post-photo-remove, .post-photo-handle { position: absolute; right: 4rpx; display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 12rpx; background: transparent; color: #fff; line-height: 1; }
 .post-photo-remove { top: 4rpx; width: 35px; height: 35px; text-shadow: 0 1px 3px #000; font-size: 48rpx; }
-.post-photo-handle { bottom: 4rpx; touch-action: none; cursor: grab; }
+/* Leave the photo centre available for preview on narrow phones. */
+.post-photo-handle { right: 0; bottom: 0; border-top-left-radius: 30px; touch-action: none; cursor: grab; }
 .post-photo-handle text { min-width: 24px; padding: 3px 0; border-radius: 8rpx; background: #000b; text-align: center; font-size: 34rpx; }
-.post-photo-handle:focus-visible { outline: 2px solid var(--ny-purple); }
+.post-photo-open { position: absolute; inset: 0; margin: 0; padding: 0; background: transparent; }
+.post-photo-open:focus-visible, .post-photo-handle:focus-visible { outline: 2px solid var(--ny-purple); }
 .post-photo-position { display: flex; align-items: center; gap: 12rpx; }
 .post-photo-position button { min-height: 44px; margin: 0; }
 </style>

@@ -15,6 +15,53 @@ const composerUrl = compileComponent('../src/components/CommunityComposer.vue', 
 const [{ default: Editor }, { default: Composer }] = await Promise.all([import(editorUrl), import(composerUrl)])
 const { postDraftFingerprint, postDraftKey } = await import('../src/repositories/community/post-draft.ts')
 
+test('拖图时上传进度可以更新，只有图片顺序或可编辑状态改变才撤销操作', async (t) => {
+  const { default: Grid } = await import(compileComponent('../src/components/media/PostPhotoGrid.vue'))
+  const previous = globalThis.uni
+  globalThis.uni = {
+    createSelectorQuery: () => ({
+      in() { return this },
+      selectAll() { return this },
+      boundingClientRect(callback) {
+        callback([0, 100].map(left => ({ left, right: left + 100, top: 0, bottom: 100 })))
+        return this
+      },
+      exec() {},
+    }),
+  }
+  t.after(() => globalThis.uni = previous)
+  const props = reactive({ photos: [{ key: 'a' }, { key: 'b' }], disabled: false })
+  const moves = []
+  const root = element('root')
+  const app = renderer.createApp({ render: () => h(Grid, { ...props, onMove: (...keys) => moves.push(keys) }) })
+  app.mount(root)
+  t.after(() => app.unmount())
+  const handle = () => byClass(root, 'post-photo-handle').props
+  const touch = { clientX: 140, clientY: 30 }
+  async function hold() {
+    handle().onTouchstart({ touches: [{ ...touch, clientX: 40 }] })
+    handle().onTouchmove({ touches: [touch], stopPropagation() {}, preventDefault() {} })
+    await nextTick()
+    assert.ok(byClass(root, 'dragging'))
+  }
+  await hold()
+  props.photos = props.photos.map(photo => ({ ...photo, progress: 51 }))
+  await nextTick()
+  assert.ok(byClass(root, 'dragging'))
+  handle().onTouchend({ changedTouches: [touch] })
+  assert.deepEqual(moves, [['a', 'b']])
+  await hold()
+  props.photos.reverse()
+  await nextTick()
+  assert.ok(!byClass(root, 'dragging'))
+  await hold()
+  props.disabled = true
+  await nextTick()
+  assert.ok(!byClass(root, 'dragging'))
+  handle().onTouchend({ changedTouches: [touch] })
+  assert.deepEqual(moves, [['a', 'b']])
+})
+
 const originalId = 'synthetic-retained-image'
 const photoId = 'synthetic-approved-copy'
 const good = { ok: true, data: { state: 'attached' } }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import WdPopup from '@wot-ui/ui/components/wd-popup/wd-popup.vue'
 import { ref, watch } from 'vue'
+import { reducedMotion } from '../../../utils/motion'
 
 const props = defineProps<{ modelValue: boolean, recipientName: string, disabled?: boolean }>()
 const emit = defineEmits<{
@@ -33,7 +34,7 @@ function share() {
 </script>
 
 <template>
-  <WdPopup :model-value="modelValue" position="bottom" safe-area-inset-bottom @update:model-value="emit('update:modelValue', $event)">
+  <WdPopup :model-value="modelValue" position="bottom" :duration="reducedMotion ? 0 : 220" :z-index="999" safe-area-inset-bottom @update:model-value="emit('update:modelValue', $event)">
     <view class="contact-sheet">
       <view class="sheet-top">
         <text class="sheet-title">分享我的联系方式</text>

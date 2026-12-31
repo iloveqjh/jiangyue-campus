@@ -7,6 +7,7 @@ import { beginPostNavigation, setMediaNavigationTarget } from '../services/media
 import { useCommunityStore } from '../stores/community'
 import { navigateToCommunityContext } from '../utils/campus-context'
 import { formatCommunityTime, formatEditedTime, statusLabel, typeLabel } from '../utils/community'
+import { reducedMotion } from '../utils/motion'
 import CommunityAvatar from './CommunityAvatar.vue'
 import CommunityMediaDisplay from './CommunityMediaDisplay.vue'
 
@@ -30,6 +31,7 @@ const details = computed(() => {
   return entries.filter(item => item.value)
 })
 const pendingInteraction = ref<'likedBy' | 'favoritedBy'>()
+const confirmedInteraction = ref<'likedBy' | 'favoritedBy'>()
 const media = ref<InstanceType<typeof CommunityMediaDisplay>>()
 let mounted = true
 onScopeDispose(() => {
@@ -94,9 +96,13 @@ async function toggle(field: 'likedBy' | 'favoritedBy') {
   }
   if (pendingInteraction.value)
     return
+  const scope = mediaScope.value
+  confirmedInteraction.value = undefined
   pendingInteraction.value = field
   try {
-    await store.toggleInteraction(props.post.id, field)
+    const saved = await store.toggleInteraction(props.post.id, field)
+    if (mounted && scope === mediaScope.value && !store.interactionIssue && !reducedMotion.value && saved[field].includes(store.currentUser.id))
+      confirmedInteraction.value = field
   }
   catch (error) {
     uni.showToast({ title: error instanceof Error ? error.message : '操作失败', icon: 'none' })
@@ -166,11 +172,15 @@ function openStore() {
         <view v-if="!detail" class="action" role="button" aria-label="查看公开回复" @click.stop="open(true)">
           <WdIcon name="message" size="17px" /><text>{{ commentCount === '待同步' ? '回复待同步' : commentCount ? `${commentCount} 回复` : '回复' }}</text>
         </view>
-        <view class="action" :class="{ active: !store.interactionIssue && liked, disabled: pendingInteraction || store.interactionIssue }" role="button" :aria-label="store.interactionIssue ? '赞同状态未知' : liked ? '取消赞同' : '赞同'" @click.stop="toggle('likedBy')">
-          <WdIcon :name="!store.interactionIssue && liked ? 'thumb-up-fill' : 'thumb-up'" size="17px" /><text>{{ store.interactionIssue ? '赞同待恢复' : store.backendMode === 'cloud' ? (liked ? '已赞同' : '赞同') : post.likedBy.length || '赞同' }}</text>
+        <view class="action" :class="{ active: !store.interactionIssue && liked, disabled: pendingInteraction === 'likedBy' || store.interactionIssue }" role="button" :aria-disabled="!!pendingInteraction || !!store.interactionIssue" :aria-label="store.interactionIssue ? '赞同状态未知' : liked ? '取消赞同' : '赞同'" hover-class="ny-pressed" @click.stop="toggle('likedBy')">
+          <view class="mark" :class="{ pop: !reducedMotion && confirmedInteraction === 'likedBy' }" @animationend="confirmedInteraction = undefined">
+            <WdIcon :name="!store.interactionIssue && liked ? 'thumb-up-fill' : 'thumb-up'" size="17px" />
+          </view><text>{{ store.interactionIssue ? '赞同待恢复' : store.backendMode === 'cloud' ? (liked ? '已赞同' : '赞同') : post.likedBy.length || '赞同' }}</text>
         </view>
-        <view class="action favorite" :class="{ active: !store.interactionIssue && favorited, disabled: pendingInteraction || store.interactionIssue }" role="button" :aria-label="store.interactionIssue ? '收藏状态未知' : favorited ? '取消收藏' : '收藏帖子'" @click.stop="toggle('favoritedBy')">
-          <WdIcon :name="!store.interactionIssue && favorited ? 'star-fill' : 'star'" size="17px" /><text>{{ store.interactionIssue ? '收藏待恢复' : favorited ? '已收藏' : '收藏' }}</text>
+        <view class="action favorite" :class="{ active: !store.interactionIssue && favorited, disabled: pendingInteraction === 'favoritedBy' || store.interactionIssue }" role="button" :aria-disabled="!!pendingInteraction || !!store.interactionIssue" :aria-label="store.interactionIssue ? '收藏状态未知' : favorited ? '取消收藏' : '收藏帖子'" hover-class="ny-pressed" @click.stop="toggle('favoritedBy')">
+          <view class="mark" :class="{ pop: !reducedMotion && confirmedInteraction === 'favoritedBy' }" @animationend="confirmedInteraction = undefined">
+            <WdIcon :name="!store.interactionIssue && favorited ? 'star-fill' : 'star'" size="17px" />
+          </view><text>{{ store.interactionIssue ? '收藏待恢复' : favorited ? '已收藏' : '收藏' }}</text>
         </view>
         <slot v-if="detail" name="detail-tools" />
       </view>
@@ -219,4 +229,13 @@ function openStore() {
 .action.active { color: var(--ny-magenta); }
 .action.favorite.active { color: var(--ny-purple); }
 .action.disabled { opacity: .5; }
+.mark { display: flex; }
+.active .pop { animation: wall-confirm 235ms ease-out; }
+@keyframes wall-confirm {
+  0% { transform: scale(.9); }
+  45% { transform: scale(1.19) rotate(-7deg); }
+  76% { transform: scale(.97); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .active .pop { animation: none; } }
 </style>

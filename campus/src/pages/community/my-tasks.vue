@@ -6,6 +6,7 @@ import CampusState from '../../components/CampusState.vue'
 import CommunityPost from '../../components/CommunityPost.vue'
 import { useCommunityStore } from '../../stores/community'
 import { useTasksStore } from '../../stores/tasks'
+import { reducedMotion } from '../../utils/motion'
 
 const community = useCommunityStore()
 const tasks = useTasksStore()
@@ -46,7 +47,7 @@ onReachBottom(more)
 
 <template>
   <view class="my-tasks">
-    <view class="task-tabs">
+    <view class="task-tabs" :class="[active, { motion: !reducedMotion }]">
       <button v-for="tab in tabs" :key="tab.value" class="task-tab" :class="{ active: active === tab.value }" :aria-pressed="active === tab.value" @click="select(tab.value)">
         {{ tab.label }}
       </button>
@@ -87,9 +88,13 @@ onReachBottom(more)
 
 <style scoped>
 .my-tasks { min-height: 100vh; background: var(--ny-paper); color: var(--ny-ink); }
-.task-tabs { display: flex; gap: 30rpx; padding: 0 36rpx; border-bottom: 1rpx solid var(--ny-line); background: var(--ny-surface); }
+.task-tabs { display: flex; position: relative; gap: 30rpx; padding: 0 36rpx; border-bottom: 1rpx solid var(--ny-line); background: var(--ny-surface); }
+.task-tabs::after { content: ""; position: absolute; bottom: 0; left: 36rpx; width: calc(33.33333% - 44rpx); height: 4rpx; border-radius: 4rpx; background: var(--ny-purple); pointer-events: none; }
+.task-tabs.motion::after { transition: transform var(--ny-motion-slide) var(--ny-motion-ease); }
+.task-tabs.applied::after { transform: translateX(calc(100% + 30rpx)); }
+.task-tabs.accepted::after { transform: translateX(calc(200% + 60rpx)); }
 .task-tab { flex: 1; min-height: 46px; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border-bottom: 4rpx solid transparent; border-radius: 0; background: transparent; color: var(--ny-ink-secondary); font-size: 14px; }
-.task-tab.active { border-bottom-color: var(--ny-purple); color: var(--ny-purple); font-weight: 600; }
+.task-tab.active { color: var(--ny-purple); font-weight: 600; }
 .task-list { margin-top: 18rpx; background: var(--ny-surface); }
 .page-status { padding: 26rpx 36rpx 40rpx; color: var(--ny-ink-tertiary); font-size: 23rpx; text-align: center; }
 </style>

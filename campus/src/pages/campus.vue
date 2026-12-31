@@ -18,12 +18,14 @@ import { useCommunityStore } from '../stores/community'
 import { useMessagesStore } from '../stores/messages'
 import { sortPosts } from '../utils/community'
 import { useCommunityFeedPage } from '../utils/community-feed-page'
+import { reducedMotion } from '../utils/motion'
 import { uniqueById } from '../utils/pagination'
 
 const store = useCommunityStore()
 lifecycle.onReady(() => useMessagesStore().syncBadge())
 const filter = ref<PostType | 'all'>('all')
 const filters = [{ value: 'all' as const, label: '全部' }, ...POST_TYPES]
+const filterIndex = computed(() => filters.findIndex(item => item.value === filter.value))
 const activeQuery = computed(() => filter.value === 'all' ? {} : { type: filter.value })
 const view = ref<'latest' | 'history'>('latest')
 const feed = useCommunityFeedPage(store, () => ({ ...activeQuery.value, view: view.value }))
@@ -260,10 +262,12 @@ function resetLocalData() {
 <template>
   <view class="campus">
     <scroll-view scroll-x class="filter-scroll" :show-scrollbar="false">
-      <view class="filter-row">
-        <view v-for="item in filters" :key="item.value" class="filter-item" :class="{ selected: filter === item.value }" role="button" :aria-pressed="filter === item.value" @click="selectFilter(item.value)">
+      <view class="filter-row" :style="{ minWidth: `${filters.length * 44}px` }">
+        <button v-for="item in filters" :key="item.value" class="filter-item" :class="{ selected: filter === item.value }" :aria-pressed="filter === item.value" hover-class="ny-pressed" @click="selectFilter(item.value)">
           <text>{{ item.label }}</text>
-          <view class="filter-indicator" />
+        </button>
+        <view class="filter-indicator" aria-hidden="true" :class="{ slide: !reducedMotion }" :style="{ width: `${100 / filters.length}%`, transform: `translateX(${filterIndex * 100}%)` }">
+          <view class="filter-line" />
         </view>
       </view>
     </scroll-view>
@@ -328,12 +332,15 @@ function resetLocalData() {
 </template>
 
 <style scoped>
-.campus { padding-bottom: 48rpx; color: var(--ny-ink); }
+.campus { padding-bottom: calc(48rpx + var(--ny-dock, 0px) + env(safe-area-inset-bottom)); color: var(--ny-ink); }
 .filter-scroll { width: 100%; border-bottom: 1rpx solid var(--ny-line); background: var(--ny-surface); white-space: nowrap; }
-.filter-row { display: flex; padding: 0 16rpx; }
-.filter-item { position: relative; flex: 1 0 44px; display: flex; align-items: center; justify-content: center; min-height: 46px; color: var(--ny-ink-secondary); font-size: 15px; }
+.filter-row { position: relative; display: flex; margin: 0 16rpx; }
+.filter-item { flex: 1 0 44px; display: flex; align-items: center; justify-content: center; min-height: 46px; margin: 0; padding: 0; background: transparent; color: var(--ny-ink-secondary); font-size: 15px; font-weight: 400; }
 .filter-item.selected { color: var(--ny-purple); font-weight: 650; }
-.selected .filter-indicator { position: absolute; bottom: 0; width: 22px; height: 3px; border-radius: 2px; background: var(--ny-purple); }
+.filter-indicator { position: absolute; bottom: 0; left: 0; pointer-events: none; }
+.filter-line { margin: auto; width: 22px; height: 3px; border-radius: 2px; background: var(--ny-purple); }
+.slide { transition: transform var(--ny-motion-slide, 165ms) var(--ny-motion-ease, ease-out); }
+@media (prefers-reduced-motion: reduce) { .slide { transition: none; } }
 .feed-heading, .feed-actions, .refresh, .write-entry { display: flex; align-items: center; }
 .feed-heading { justify-content: space-between; flex-wrap: wrap; gap: 4px 6px; padding: 8px var(--ny-page-gutter); }
 .feed-title { font-size: 17px; font-weight: 650; }

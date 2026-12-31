@@ -3,6 +3,7 @@ import type { createMediaUploadQueue, PickedMedia, UploadRow } from '@/services/
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { mediaPickerNotice } from '@/services/community-media-ui'
 import { queuedPhotoKey } from '@/services/media/photo-order'
+import { reducedMotion } from '@/utils/motion'
 
 const props = defineProps<{
   queue: ReturnType<typeof createMediaUploadQueue>
@@ -119,7 +120,7 @@ async function choose(retry = false) {
 </script>
 
 <template>
-  <view class="media-upload-panel">
+  <view class="media-upload-panel" :class="{ motion: !reducedMotion }">
     <view class="media-upload-heading">
       <button class="media-upload-add" :disabled="!canChoose" @tap="choose()">
         {{ picking ? '正在处理照片…' : '添加图片' }}
@@ -141,7 +142,12 @@ async function choose(retry = false) {
         <text v-else-if="row.state === 'queued'">等待上传</text>
         <text v-else-if="row.phase === 'preparing'">正在连接上传服务…</text>
         <text v-else-if="row.progress === 0">正在上传…</text>
-        <progress v-else :percent="row.progress" show-info />
+        <view v-else class="upload-progress">
+          <view class="upload-track" aria-hidden="true">
+            <view class="upload-fill" :style="{ transform: `scaleX(${row.progress / 100})` }" />
+          </view>
+          <text>上传 {{ row.progress }}%</text>
+        </view>
         <view class="media-upload-row-actions">
           <button v-if="row.retryable && (row.state === 'pending_review' || row.state === 'failed')" class="media-upload-link" :disabled="busy" @tap="queue.run(row.id)">
             {{ row.state === 'pending_review' ? '刷新审核状态' : '重试' }}
@@ -227,4 +233,9 @@ async function choose(retry = false) {
 .media-upload-description { flex: 1; min-width: 0; padding-top: 5rpx; font-size: 25rpx; line-height: 1.5; }
 .media-upload-ready { color: var(--ny-purple); }
 .media-upload-failed { color: var(--ny-danger); }
+.upload-progress { display: flex; align-items: center; gap: 10rpx; color: var(--ny-ink-secondary); }
+.upload-track { flex: 1; height: 4px; border-radius: 2px; overflow: hidden; background: var(--ny-line); }
+.upload-fill { height: 100%; background: var(--ny-purple); transform-origin: left; }
+.motion .upload-fill { transition: transform var(--ny-motion-fast, 100ms) linear; }
+@media (prefers-reduced-motion: reduce) { .motion .upload-fill { transition: none; } }
 </style>
