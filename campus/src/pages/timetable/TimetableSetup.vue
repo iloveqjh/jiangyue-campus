@@ -4,6 +4,7 @@ import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
 import { computed, ref } from 'vue'
 import { CLASS_PROFILES, isLawProfile, LAW_GROUP_NAMES } from '../../data/timetable'
 import { useTimetableStore } from '../../stores/timetable'
+import { reducedMotion } from '../../utils/motion'
 import { compareGroupTemplates } from './group-comparison'
 
 const props = defineProps<{
@@ -42,14 +43,14 @@ const groupHint = computed(() => {
 </script>
 
 <template>
-  <view class="setup">
+  <view class="setup" :class="{ 'motion-on': !reducedMotion }">
     <view class="setup-intro">
       <text class="section-title">{{ pendingLawProfile ? `${pendingLawProfile.major} · ${preview?.name || '选择课表分组'}` : '选择专业' }}</text>
       <text v-if="preview" class="hint">{{ preview.differences.length ? '只列出与其他组不同的课程安排。' : '以下是本组的课程安排。' }}{{ canCancel ? '改选后保留个人课和原有调整。' : '' }}</text>
       <text v-else class="hint">{{ pendingLawProfile ? groupHint : '2026—2027 学年第一学期' }}</text>
     </view>
     <template v-if="preview">
-      <view class="group-actions">
+      <view class="group-actions study-reveal">
         <button class="ny-button-secondary" @click="previewName = undefined">
           返回对照
         </button>
@@ -66,7 +67,7 @@ const groupHint = computed(() => {
         </view>
       </view>
     </template>
-    <view v-else-if="pendingLawProfile" class="class-list">
+    <view v-else-if="pendingLawProfile" class="class-list study-reveal">
       <button v-for="group in groups" :key="group.name" class="class-option" :disabled="!group.rows.length" @click="previewName = group.name">
         <view class="option-copy">
           <text class="class-option-name">{{ group.name }}{{ store.classProfile?.className === group.name ? ' · 当前' : '' }}</text>
@@ -102,6 +103,8 @@ const groupHint = computed(() => {
     </button>
   </view>
 </template>
+
+<style scoped src="../timetable/section-motion.css"></style>
 
 <style scoped>
 .section-title { display: block; font-size: 34rpx; font-weight: 700; line-height: 1.45; }

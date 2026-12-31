@@ -13,6 +13,7 @@ import { useCommunityStore } from '../../stores/community'
 import { useTimetableStore } from '../../stores/timetable'
 import { academicSettings } from '../../utils/academic-timetable'
 import { dateKey } from '../../utils/calendar'
+import { reducedMotion } from '../../utils/motion'
 import { formatDate, localDate, sectionRange, teachingWeek, weekDates, weekdayOf } from '../../utils/timetable'
 import TimetableSetup from './TimetableSetup.vue'
 import { useCourseDetail } from './useCourseDetail'
@@ -69,6 +70,10 @@ const {
   chooseWeek,
   courseStatus,
 } = useTimetableSchedule(store, academic, usePersonal)
+const weekMotion = ref('')
+watch(selectedWeek, (next, previous) => {
+  weekMotion.value = next > previous ? 'period-next' : 'period-prev'
+})
 const {
   detailOpen,
   detailDate,
@@ -295,7 +300,7 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
 </script>
 
 <template>
-  <view ref="timetableRoot" class="timetable">
+  <view ref="timetableRoot" class="timetable" :class="{ 'motion-on': !reducedMotion }">
     <view class="timetable-top">
       <view class="source-row">
         <view class="source-copy">
@@ -354,10 +359,10 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
             <WdIcon name="arrow-left" size="32rpx" />
           </button>
           <button class="week-center" role="button" tabindex="0" :aria-expanded="weekPickerOpen" @click="weekPickerOpen = true">
-            <view class="week-title">
+            <view class="week-title" :class="weekMotion" @animationend="weekMotion = ''">
               <text>第 {{ selectedWeek }} 周</text><WdIcon name="arrow-down" size="22rpx" />
             </view>
-            <text class="week-range">{{ weekRange }}</text>
+            <text class="week-range" :class="weekMotion">{{ weekRange }}</text>
           </button>
           <button class="icon-button" role="button" :tabindex="selectedWeek === settings.totalWeeks ? -1 : 0" aria-label="下一周" :disabled="selectedWeek === settings.totalWeeks" @click="chooseWeek(selectedWeek + 1)">
             <WdIcon name="arrow-right" size="32rpx" />
@@ -365,6 +370,7 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
         </view>
         <view class="view-toolbar">
           <view class="view-switch">
+            <view class="mode-track" aria-hidden="true" :class="{ right: viewMode === 'week' }" />
             <button role="button" tabindex="0" :class="{ selected: viewMode === 'day' }" :aria-pressed="viewMode === 'day'" @click="viewMode = 'day'">
               日程
             </button>
@@ -378,6 +384,7 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
           <text v-else class="outside-semester">{{ todaySchedule.winterVacation ? '当前为寒假，以下保留历史课表' : '当前不在教学周内' }}</text>
         </view>
         <view v-if="viewMode === 'day'" class="date-strip">
+          <view class="date-track" aria-hidden="true" :style="{ transform: `translateX(${(selectedDay - 1) * 100}%)` }" />
           <button v-for="(day, index) in days" :key="day.name" class="date-option" role="button" tabindex="0" :class="{ active: selectedDay === index + 1, today: inSemester && index + 1 === weekdayOf(clock) && selectedWeek === weekNow }" :aria-label="`${day.name}，${day.date}${day.notice.label ? `，${day.notice.label}` : ''}`" :aria-pressed="selectedDay === index + 1" @click="selectedDay = index + 1">
             <text class="date-weekday">{{ day.name.slice(-1) }}</text>
             <text class="date-number">{{ dates[index]?.getDate() }}</text>
@@ -501,7 +508,7 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
       </view>
     </template>
 
-    <WdPopup v-model="weekPickerOpen" position="bottom" safe-area-inset-bottom>
+    <WdPopup v-model="weekPickerOpen" position="bottom" :duration="reducedMotion ? 0 : 220" safe-area-inset-bottom>
       <view class="sheet">
         <view class="sheet-heading">
           <view><text class="sheet-title">跳转到教学周</text></view><button class="icon-button" role="button" tabindex="0" aria-label="关闭周次选择" @click="weekPickerOpen = false">
@@ -516,7 +523,7 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
       </view>
     </WdPopup>
 
-    <WdPopup v-model="overlappingOpen" position="bottom" safe-area-inset-bottom>
+    <WdPopup v-model="overlappingOpen" position="bottom" :duration="reducedMotion ? 0 : 220" safe-area-inset-bottom>
       <view class="sheet">
         <view class="sheet-heading">
           <view><text class="sheet-title">同时段的课程</text><text class="overlapping-description">{{ usePersonal ? '以下课程的时间有重叠，选择一门查看详情。' : '以下课程的时间有重叠，选择一门查看详情或调整安排。' }}</text></view>
@@ -534,7 +541,7 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
       </view>
     </WdPopup>
 
-    <WdPopup v-model="detailOpen" position="bottom" safe-area-inset-bottom>
+    <WdPopup v-model="detailOpen" position="bottom" :duration="reducedMotion ? 0 : 220" safe-area-inset-bottom>
       <view v-if="detailCourse" class="sheet">
         <view class="sheet-heading">
           <view><text class="eyebrow">{{ detailCourse.source === 'school' ? '教务课程' : detailCourse.source === 'class-template' ? '专业课程' : '个人课程' }}</text><text class="sheet-title">{{ detailCourse.name }}</text></view><button class="icon-button" role="button" tabindex="0" aria-label="关闭课程详情" @click="detailOpen = false">
@@ -588,7 +595,7 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
       </view>
     </WdPopup>
 
-    <WdPopup v-if="!usePersonal" v-model="settingsOpen" position="bottom" safe-area-inset-bottom>
+    <WdPopup v-if="!usePersonal" v-model="settingsOpen" position="bottom" :duration="reducedMotion ? 0 : 220" safe-area-inset-bottom>
       <view class="sheet">
         <view class="sheet-heading">
           <button v-if="settingsSection !== 'settings'" class="icon-button settings-back" role="button" tabindex="0" :aria-label="settingsSection === 'semesters' ? '返回课表设置' : '返回学期管理'" @click="showSettings(settingsSection === 'semesters' ? 'settings' : 'semesters')">
@@ -685,6 +692,8 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
   </view>
 </template>
 
+<style scoped src="./period-motion.css"></style>
+
 <style scoped>
 .timetable { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); background: var(--ny-paper); color: var(--ny-ink); }
 .timetable [tabindex="0"]:focus-visible { outline: 2px solid var(--ny-purple); outline-offset: -2px; }
@@ -710,22 +719,23 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
 .week-title { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 20px; font-weight: 700; }
 .week-range { display: block; margin-top: 2px; color: var(--ny-ink-secondary); font-size: 12px; font-weight: 400; }
 .view-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.view-switch { display: flex; flex-shrink: 0; gap: 2px; padding: 2px; border-radius: 8px; background: var(--ny-surface-tint); }
+.mode-track { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 3px); border-radius: 6px; background: var(--ny-surface); pointer-events: none; }
+.mode-track.right { transform: translateX(calc(100% + 2px)); }
+.view-switch { position: relative; display: grid; grid-template-columns: repeat(2, 1fr); flex-shrink: 0; gap: 2px; padding: 2px; border-radius: 8px; background: var(--ny-surface-tint); }
 .view-switch button, .today-button { display: flex; align-items: center; justify-content: center; }
 .view-switch button { min-width: 44px; min-height: 44px; margin: 0; padding: 2px 6px; border-radius: 6px; background: transparent; color: var(--ny-ink-secondary); font-size: 13px; line-height: 1.4; font-weight: 500; }
-.view-switch button.selected { background: var(--ny-surface); color: var(--ny-purple); font-weight: 650; }
+.view-switch button.selected { color: var(--ny-purple); font-weight: 650; }
 .today-button { min-height: 44px; margin: 0; padding: 4px 0 4px 8px; background: transparent; color: var(--ny-purple); font-size: 13px; line-height: 1.4; }
 .outside-semester { min-width: 0; color: var(--ny-ink-secondary); font-size: 12px; line-height: 1.4; text-align: right; }
-.date-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6rpx; margin-top: 10px; }
-.date-option { display: flex; flex-direction: column; align-items: center; gap: 7rpx; margin: 0; padding: 12rpx 0 11rpx; border: 1rpx solid transparent; border-radius: 14rpx; background: transparent; color: var(--ny-ink-secondary); line-height: 1.4; font-weight: 400; }
+.date-strip { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 10px; }
+.date-option { display: flex; flex-direction: column; align-items: center; gap: 7rpx; margin: 0 3rpx; padding: 12rpx 0 11rpx; border: 1rpx solid transparent; border-radius: 14rpx; background: transparent; color: var(--ny-ink-secondary); line-height: 1.4; font-weight: 400; }
 .date-weekday { font-size: 23rpx; }
 .date-number { color: var(--ny-ink); font-size: 30rpx; font-weight: 650; }
 .date-dot { width: 7rpx; height: 7rpx; border-radius: 50%; background: transparent; }
 .date-dot.occupied { background: var(--ny-ink-tertiary); }
-.date-option.today { border-color: var(--ny-line); }
-.date-option.active { background: var(--ny-purple); color: #fff; }
-.date-option.active .date-number { color: #fff; }
-.date-option.active .date-dot.occupied { background: #fff; }
+.date-option.today:not(.active) { border-color: var(--ny-line); }
+.date-option.active, .date-option.active .date-number { color: var(--ny-purple); font-weight: 700; }
+.date-option.active .date-dot.occupied { background: var(--ny-purple); }
 .agenda { padding: 22rpx 32rpx 0; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-bottom: 26rpx; }
 .section-caption { display: block; color: var(--ny-ink-secondary); font-size: 23rpx; font-weight: 400; line-height: 1.6; }
@@ -836,8 +846,7 @@ watch([settingsOpen, settingsSection], ([open, section]) => {
   .block-name { font-size: 10px; }
 }
 @media (prefers-color-scheme: dark) {
-  .date-option.active, .date-option.active .date-number, .week-option.active { color: #241332; }
-  .date-option.active .date-dot.occupied { background: #241332; }
+  .week-option.active { color: #241332; }
   .tone-blue { --course-accent: #82b5fa; background: #203955; color: #d4e7ff; }
   .tone-teal { --course-accent: #60c8d1; background: #21494f; color: #cdf6f4; }
   .tone-amber { --course-accent: #e3b24e; background: #4f3e22; color: #ffe9b0; }

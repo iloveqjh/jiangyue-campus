@@ -3,6 +3,7 @@ import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
 import { computed, ref, watch } from 'vue'
 import CampusState from '../../components/CampusState.vue'
+import { reducedMotion } from '../../utils/motion'
 import { gradeTerms } from './academic-data'
 import AcademicGate from './AcademicGate.vue'
 import { useAcademicRecords, useAcademicSession } from './session'
@@ -71,7 +72,7 @@ onUnload(leavePage)
             <text class="study-num">{{ publishedCount }}</text><text>门</text>
           </view>
         </view>
-        <button v-if="publishedCount" class="visibility-button" :aria-pressed="visible" @click="visible = !visible">
+        <button v-if="publishedCount" class="visibility-button" :class="{ 'revealed': visible, 'motion-on': !reducedMotion }" :aria-pressed="visible" @click="visible = !visible">
           {{ visible ? '隐藏分数' : '显示分数' }}
         </button>
       </view>
@@ -108,14 +109,20 @@ onUnload(leavePage)
 .summary-label { color: var(--ny-ink-secondary); font-size: 24rpx; }
 .summary-value { display: flex; align-items: baseline; gap: 9rpx; margin-top: 4rpx; color: var(--ny-purple-deep); font-size: 25rpx; line-height: 1.1; }
 .summary-value .study-num { font-size: 78rpx; }
-.visibility-button { min-height: 76rpx; margin: 0; border: 1rpx solid var(--ny-line); border-radius: 13rpx; padding: 0 23rpx; background: var(--ny-surface); color: var(--ny-purple); font-size: 25rpx; line-height: 76rpx; }
+.visibility-button { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; border: 1rpx solid var(--ny-line); border-radius: 13rpx; padding: 0 23rpx; background: var(--ny-surface); color: var(--ny-purple); font-size: 25rpx; line-height: 76rpx; }
 .visibility-button::after { border: 0; }
+.visibility-button.revealed { border-color: var(--ny-purple); }
+.visibility-button.motion-on { transition: border-color var(--ny-motion-fast, 100ms); }
+@media (prefers-reduced-motion: reduce) {
+  .visibility-button.motion-on { transition: none; }
+}
 .score-sheet { margin-top: 24rpx; padding: 0 26rpx; }
 .grade-row { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; padding: 22rpx 0; border-top: 1rpx solid var(--ny-line); }
 .grade-row:first-child { border-top: 0; }
 .score-body { flex: 1; min-width: 0; }
 .score-code { display: block; color: var(--ny-purple); font-size: 20rpx; font-weight: 600; letter-spacing: 1rpx; }
 .score-meta { color: var(--ny-ink-secondary); font-size: 23rpx; }
+.masked-score, .score-reveal { min-width: 126rpx; text-align: right; }
 .score-reveal { color: var(--ny-purple-deep); font-size: 22rpx; }
 .score-value { margin-right: 4rpx; font-size: 49rpx; line-height: 1.2; }
 .masked-score { color: var(--ny-ink-secondary); font-size: 34rpx; letter-spacing: 5rpx; }

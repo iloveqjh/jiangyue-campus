@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { AgendaMode } from './useAgendaSchedule'
+import { computed, ref, watch } from 'vue'
+import { reducedMotion } from '../../utils/motion'
 import { fullDate } from './useAgendaSchedule'
 
-defineProps<{
+const props = defineProps<{
   mode: AgendaMode
   date: string
   today: string
@@ -18,14 +20,20 @@ const emit = defineEmits<{
   mode: [mode: AgendaMode]
   add: []
 }>()
+
+const selectedIndex = computed(() => props.weekSummary.findIndex(d => d.day === props.date))
+const weekMotion = ref('')
+watch(() => props.weekSummary[0]?.day, (next, previous) => {
+  weekMotion.value = next && previous ? (next > previous ? 'period-next' : 'period-prev') : ''
+})
 </script>
 
 <template>
-  <view class="week-planner agenda-controls">
+  <view class="week-planner agenda-controls" :class="{ 'motion-on': !reducedMotion }">
     <view v-if="mode !== 'mine'" class="week-toolbar">
       <picker mode="date" :value="date" @change="emit('pick', $event.detail.value)">
         <view class="range picker-key" role="button" tabindex="0" :aria-label="`选择日期，${fullDate(date)}`">
-          <text>{{ weekTitle }}</text>
+          <text :class="weekMotion" @animationend="weekMotion = ''">{{ weekTitle }}</text>
           <text class="caret" aria-hidden="true">▾</text>
         </view>
       </picker>
@@ -38,6 +46,7 @@ const emit = defineEmits<{
       </view>
     </view>
     <view v-if="mode !== 'mine'" class="week-strip">
+      <view v-if="selectedIndex >= 0" class="date-track" aria-hidden="true" :style="{ transform: `translateX(${selectedIndex * 100}%)` }" />
       <button
         v-for="day in weekSummary" :key="day.day"
         role="button"
@@ -72,6 +81,8 @@ const emit = defineEmits<{
     </view>
   </view>
 </template>
+
+<style scoped src="../timetable/period-motion.css"></style>
 
 <style scoped src="./agenda-controls.css"></style>
 
@@ -117,7 +128,7 @@ const emit = defineEmits<{
 }
 .arrow-back::before { transform: rotate(-135deg); }
 .arrow-forward::before { transform: rotate(45deg); }
-.week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 4rpx 0 12rpx; }
+.week-strip { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 4rpx 0 12rpx; }
 .week-planner .week-day {
   display: flex;
   flex-direction: column;
@@ -142,8 +153,8 @@ const emit = defineEmits<{
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.today .day-number { color: var(--ny-purple); border-color: var(--ny-purple); }
-.selected .day-number { color: var(--wot-button-main-color, #fff); border-color: var(--ny-purple); background: var(--ny-purple); }
+.today:not(.selected) .day-number { color: var(--ny-purple); border-color: var(--ny-purple); }
+.selected .day-number, .selected .weekday { color: var(--ny-purple); font-weight: 700; }
 .day-dot { width: 4px; height: 4px; border-radius: 100%; background: transparent; }
 .day-dot.has-items { background: var(--ny-purple); }
 .views { display: flex; gap: 22rpx; }
@@ -155,7 +166,13 @@ const emit = defineEmits<{
   color: var(--ny-ink-secondary);
 }
 .week-planner .view-button.active { color: var(--ny-purple); font-weight: 700; }
-.view-button.active::before {
+.view-button.active::before { transform: scaleX(1); }
+.motion-on .view-button::before { transition: transform var(--ny-motion-slide, 165ms) var(--ny-motion-ease, cubic-bezier(.22,.75,.25,1)); }
+@media (prefers-reduced-motion: reduce) {
+  .motion-on .view-button::before { transition: none; }
+}
+.view-button::before {
+  transform: scaleX(0);
   position: absolute;
   right: 12rpx;
   bottom: 0;

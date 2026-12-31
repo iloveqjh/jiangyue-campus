@@ -10,6 +10,7 @@ import { useCommunityStore } from '../../stores/community'
 import { TimetableChangedError, useTimetableStore } from '../../stores/timetable'
 import { getCanonicalCourseContext, navigateToCommunityContext, navigateToContextPublisher } from '../../utils/campus-context'
 import { typeLabel } from '../../utils/community'
+import { reducedMotion } from '../../utils/motion'
 import { formatDate, formatWeeks, localDate, scheduleForDate, sectionRange, validLocalDateKey } from '../../utils/timetable'
 import { cancelAssistantTask, finishAssistantTask, readAssistantCourseDraft } from '../assistant/tool-state'
 
@@ -273,7 +274,7 @@ function askClassmates() {
 </script>
 
 <template>
-  <view class="editor">
+  <view class="editor" :class="{ 'motion-on': !reducedMotion }">
     <CampusHeader :title="editingId ? '编辑课程' : '添加课程'" :description="fromAssistant ? '核对后保存到本机课表。' : editingTemplate ? '按你的实际安排调整，专业原始课表会保留。' : ''" />
     <CampusState v-if="draftUnavailable" title="课程草稿已失效" description="返回小粤可重新填写这门课。" tone="error">
       <button class="ny-button" @click="backToTimetable">
@@ -362,7 +363,7 @@ function askClassmates() {
             <WdIcon name="calendar-line" size="28rpx" /><text>{{ selectedWeeks }}</text>
           </view>
           <text v-if="historicalWeeks.length" class="field-help">历史第 {{ historicalWeeks.join('、') }} 周超出本学期，将按原周次保留；修改其他信息可直接保存。若重新选择周次，请核对后调整到本学期范围。</text>
-          <view v-if="weekMode === 'custom'" class="week-grid">
+          <view v-if="weekMode === 'custom'" class="week-grid study-choices study-reveal">
             <button v-for="week in weeksInSemester" :key="week" class="week-chip" :class="{ selected: form.weeks.includes(week) }" :aria-label="`第${week}周，${form.weeks.includes(week) ? '已选择' : '未选择'}`" @click="toggleWeek(week)">
               {{ week }}
             </button>
@@ -413,6 +414,8 @@ function askClassmates() {
     </template>
   </view>
 </template>
+
+<style scoped src="../timetable/section-motion.css"></style>
 
 <style scoped>
 .editor { box-sizing: border-box; min-height: 100vh; background: var(--ny-paper); color: var(--ny-ink); }

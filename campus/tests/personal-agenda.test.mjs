@@ -45,6 +45,29 @@ function fixture(t) {
   return { db, nav, page }
 }
 
+test('事项完成写入失败保持未完成，重试成功可立即恢复', async (t) => {
+  const { hooks, view } = fixture(t).page(Agenda)
+  hooks.onLoad({ date: future })
+  hooks.onShow()
+  await view.refresh()
+  view.startEdit()
+  view.form.value = { ...sample }
+  view.save()
+  const item = () => view.book.value.items[0]
+  const done = () => view.daysRows.value.find(row => row.id === item().id).done
+  const fail = t.mock.method(globalThis.uni, 'setStorageSync', () => {
+    throw new Error('quota')
+  })
+  view.mark(item())
+  assert.ok(!done())
+  assert.doesNotMatch(view.note.value, /已完成/)
+  fail.mock.restore()
+  view.mark(item())
+  assert.equal(done(), true)
+  view.mark(item())
+  assert.equal(done(), false)
+})
+
 test('personal items persist, reject stale edits and isolate accounts', (t) => {
   const { db } = fixture(t)
   const a = agendaKey('qa', agendaOwner('cloud', 'active', 'alice', false, undefined, null))

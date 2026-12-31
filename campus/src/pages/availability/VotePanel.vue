@@ -3,6 +3,7 @@ import type { ComponentPublicInstance } from 'vue'
 import type { Ballot, Invitation, Poll } from './poll'
 import type { Range, Slot } from './slots'
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { reducedMotion } from '../../utils/motion'
 import { collectReply, inviteCode, newPoll, nextBallot, parseInvite, pollDeadline, pollResults, replyCode, slotStart } from './poll'
 import { tiles, windows } from './slots'
 
@@ -109,6 +110,8 @@ function cancelPrefill() {
 }
 
 watch([poll, invite, resumeUntil], refreshDeadline)
+const dayColumns = computed(() => Math.min(4, Math.max(1, memberDays.value.length)))
+const dayIndex = computed(() => memberDays.value.indexOf(day.value))
 watch(memberDays, (days) => {
   if (days.length && !days.includes(day.value))
     day.value = days[0]!
@@ -401,8 +404,8 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
 </script>
 
 <template>
-  <view ref="voteRoot" class="vote">
-    <view class="roles">
+  <view ref="voteRoot" class="vote" :class="{ 'motion-on': !reducedMotion }">
+    <view class="roles study-choices">
       <button role="button" tabindex="0" :class="{ selected: mode === 'owner' }" :aria-pressed="mode === 'owner'" @click="changeMode('owner')">
         发起和收票
       </button>
@@ -443,7 +446,7 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
               切换已建投票 ›
             </view>
           </picker>
-          <view v-if="openPoll" class="steps">
+          <view v-if="openPoll" class="steps study-choices">
             <button role="button" tabindex="0" :aria-expanded="ownerStep === 'invite'" :class="{ selected: ownerStep === 'invite' }" @click="changeOwnerStep('invite')">
               发邀请
             </button>
@@ -503,7 +506,7 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
                       <text class="note">{{ block.past ? '开始时间已过' : expandedRange === rangeKey(block) ? '收起时段' : '展开时段' }}</text>
                     </view>
                   </button>
-                  <view v-if="!block.past && expandedRange === rangeKey(block)" class="exact-options">
+                  <view v-if="!block.past && expandedRange === rangeKey(block)" class="exact-options study-reveal study-choices">
                     <button v-for="s in block.choices.slice(0, exactLimit)" :key="s.index" :class="{ selected: isPicked(s) }" role="button" tabindex="0" :aria-label="`${s.date} ${s.start}–${s.end}`" :aria-pressed="isPicked(s)" @click="emit('choose', s)">
                       {{ s.start }}–{{ s.end }}
                     </button>
@@ -572,12 +575,16 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
           </button>
         </view>
         <text class="note">每段半小时。没有空档也可确认。</text>
-        <view class="member-days">
+        <view class="member-days" :style="{ gridTemplateColumns: `repeat(${dayColumns}, minmax(0, 1fr))` }">
+          <view
+            v-if="dayIndex >= 0" class="vote-track" aria-hidden="true"
+            :style="{ width: `${100 / dayColumns}%`, transform: `translate(${(dayIndex % dayColumns) * 100}%, ${Math.floor(dayIndex / dayColumns) * 100}%)` }"
+          />
           <button v-for="d in memberDays" :key="d" role="button" tabindex="0" :class="{ selected: day === d }" :aria-pressed="day === d" @click="day = d">
             {{ d.slice(5) }}
           </button>
         </view>
-        <view class="member-times">
+        <view class="member-times study-choices">
           <button v-for="t in memberTiles" :key="t.index" role="button" :disabled="t.past" :tabindex="t.past ? -1 : 0" :class="{ selected: !t.past && marks[t.index] === '1' }" :aria-pressed="!t.past && marks[t.index] === '1'" @click="toggle(t.index)">
             <text v-if="t.past">已过 </text>
             <text v-else-if="marks[t.index] === '1'" aria-hidden="true">✓ </text>
@@ -607,6 +614,8 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
     </template>
   </view>
 </template>
+
+<style scoped src="../timetable/section-motion.css"></style>
 
 <style scoped>
 .vote, .panel, .code-fields, .reply-box, .result-list { display: flex; flex-direction: column; gap: 16rpx; }
@@ -646,8 +655,15 @@ watch([mode, ownerStep, newPollOpen, inviteFormOpen, invite, poll, receiptNumber
   gap: 10rpx;
 }
 .actions button:only-child { grid-column: 1 / -1; }
-.member-days { display: flex; flex-wrap: wrap; gap: 10rpx; }
-.member-days button { min-width: 58px; }
+.member-days { position: relative; display: grid; }
+.member-days button { height: 44px; padding: 0; margin: 2px; background: transparent; }
+.member-days button.selected { background: transparent; border-color: transparent; }
+.vote-track { position: absolute; height: 48px; left: 0; top: 0; pointer-events: none; }
+.vote-track::before { content: ''; position: absolute; inset: 2px; background: var(--ny-surface-tint); border: 1px solid var(--ny-purple); border-radius: 14rpx; }
+.motion-on .vote-track { transition: transform var(--ny-motion-slide, 165ms) var(--ny-motion-ease, cubic-bezier(.22,.75,.25,1)); }
+@media (prefers-reduced-motion: reduce) {
+  .motion-on .vote-track { transition: none; }
+}
 .vote .primary {
   border-color: var(--ny-purple);
   background: var(--ny-purple);

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { RoomQuery } from './room-data'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import CampusState from '../../components/CampusState.vue'
 import { saveActivityChoice, validDraft } from '../../utils/activity-choice'
 import { approvedSnapshot, officialRoomRows } from '../../utils/availability-public'
+import { reducedMotion } from '../../utils/motion'
 import { buildings, defaultRoomQuery, roomQueryIssue, roomQueryStep, sampleCheckedAt, sampleDate, sampleRoomResults } from './room-data'
 
 const sample = ref(false)
@@ -36,6 +37,10 @@ function officialRows() {
     .map(r => ({ id: r.id, name: r.name, status: states[r.state], selfStudy: r.selfStudy, detail: `${r.building} · ${r.selfStudy ? '整段未见占用' : r.reason}` }))
 }
 const rows = computed(() => sample.value ? sampleRoomResults(query.value, building.value) : officialRows())
+const showResultChange = ref(false)
+watch([date, start, end, building], () => {
+  showResultChange.value = !reducedMotion.value && !issue.value
+})
 const labels = { available: '整段未见占用', occupied: '已占用', unknown: '资料不足', closed: '未开放' }
 
 function setQuery(value: RoomQuery) {
@@ -148,7 +153,7 @@ function changeBuilding(event: { detail: { value: number | string } }) {
 </script>
 
 <template>
-  <view class="room-page">
+  <view class="room-page" :class="{ 'motion-on': !reducedMotion }">
     <CampusState v-if="!sample && !schoolData?.rooms.length" title="学校教室占用资料尚未接入" description="开放后可按日期和时段查询教室。" icon="location">
       <button class="ny-button-secondary" @click="showSample">
         查看本机示例
@@ -188,7 +193,7 @@ function changeBuilding(event: { detail: { value: number | string } }) {
       </view>
       <CampusState v-if="issue" title="请调整查询条件" :description="issue" />
       <view v-else class="results">
-        <view class="section-title">
+        <view class="section-title" :class="{ 'study-reveal': showResultChange }" @animationend="showResultChange = false">
           <text>教室占用情况</text>
         </view>
         <text v-if="sample" class="note">示例资料核对时间 {{ sampleCheckedAt }}</text>
@@ -213,6 +218,8 @@ function changeBuilding(event: { detail: { value: number | string } }) {
   </view>
 </template>
 
+<style scoped src="../timetable/section-motion.css"></style>
+
 <style scoped>
 .room-page { min-height: 100vh; padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }
 .sample-bar, .field, .row-heading { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
@@ -224,7 +231,7 @@ function changeBuilding(event: { detail: { value: number | string } }) {
 .value { color: var(--ny-ink); font-size: 15px; font-variant-numeric: tabular-nums; }
 .times { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36rpx; }
 .room-page > .ny-button-secondary { margin: 16px; }
-.results { margin-top: 20rpx; padding-top: 30rpx; }
+.results { margin-top: 20rpx; padding-top: 30rpx; min-height: 200px; }
 .section-title, .room-name { color: var(--ny-ink); font-weight: 650; }
 .section-title { font-size: 32rpx; }
 .note, .detail { display: block; margin-top: 8rpx; color: var(--ny-ink-secondary); font-size: 24rpx; line-height: 1.6; }

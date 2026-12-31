@@ -285,6 +285,23 @@ test('原解绑确认迟到时，即使学生切回同一人也保留新的绑�
   assert.ok(table.page.selectedDayCourses.value.some(item => item.name === '羽毛球'))
 })
 
+test('校历跨月格与连续点选都以最终日期定位，打开日程无需等待动画', (t) => {
+  const f = setup(t)
+  const { page, hooks } = f.page(Calendar)
+  hooks.onLoad({ date: '2026-11-01' })
+  // November spans six rows. Selecting the adjoining month's cell rebuilds the grid.
+  assert.equal(page.days.value.length, 42)
+  for (const key of ['2026-11-30', '2026-12-01', '2026-11-30', '2026-11-12']) {
+    const day = page.days.value.find(d => d.key === key)
+    assert.ok(day)
+    page.chooseDay(day)
+    assert.equal(page.days.value[page.selectedIndex.value].key, key)
+    assert.equal(page.monthKey.value, key.slice(0, 7))
+  }
+  page.openAgenda()
+  assert.equal(f.navigation.at(-1), '/pages/agenda/index?date=2026-11-12')
+})
+
 test('校历在教务慢读时能跨年翻月、选择日期，迟到的课表不会改回旧日期', async (t) => {
   const f = setup(t)
   const session = useAcademicSession()

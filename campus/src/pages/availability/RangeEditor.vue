@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Range } from './slots'
 import { computed, ref } from 'vue'
+import { reducedMotion } from '../../utils/motion'
 import { durations } from './slots'
 
 const props = defineProps<{ range: Range, validation: string }>()
@@ -26,7 +27,7 @@ const dateLabel = computed(() => props.range.date === props.range.through
 </script>
 
 <template>
-  <view class="range-editor">
+  <view class="range-editor" :class="{ 'motion-on': !reducedMotion }">
     <button class="summary" role="button" tabindex="0" :aria-expanded="expanded" @click="expanded = !expanded">
       <view class="summary-main">
         <text class="range-label">时间范围</text>
@@ -35,7 +36,7 @@ const dateLabel = computed(() => props.range.date === props.range.through
       </view>
       <text class="range-action">{{ expanded ? '收起' : '修改' }}</text>
     </button>
-    <view v-if="expanded" class="range-fields">
+    <view v-if="expanded" class="range-fields study-reveal">
       <picker v-for="field in dates" :key="field.id" mode="date" :value="range[field.id]" @change="emit('date', field.id, String($event.detail.value))">
         <view class="control picker-key" role="button" tabindex="0" :aria-label="`${field.label}，${range[field.id]}`">
           <text>{{ field.label }}</text><text>{{ range[field.id] }} ›</text>
@@ -55,6 +56,8 @@ const dateLabel = computed(() => props.range.date === props.range.through
     <text v-if="validation" class="range-issue" role="status">{{ validation }}</text>
   </view>
 </template>
+
+<style scoped src="../timetable/section-motion.css"></style>
 
 <style scoped>
 .range-editor {

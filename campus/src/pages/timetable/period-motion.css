@@ -1,0 +1,37 @@
+/* The highlight is the only moving part of the seven-column date picker.
+   Its position follows the same selected date as the content and ARIA state. */
+.date-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / 7);
+  height: 100%;
+  pointer-events: none;
+}
+.date-track::before {
+  content: '';
+  position: absolute;
+  inset: 0 3rpx;
+  border-radius: 16rpx;
+  background: var(--ny-surface-tint);
+  border: 1px solid var(--ny-purple);
+}
+.motion-on .date-track, .motion-on .mode-track {
+  transition: transform var(--ny-motion-slide, 165ms) var(--ny-motion-ease, cubic-bezier(.22,.75,.25,1));
+}
+.motion-on .period-next, .motion-on .period-prev {
+  animation: period-next var(--ny-motion-slide, 165ms) var(--ny-motion-ease, cubic-bezier(.22,.75,.25,1));
+}
+.motion-on .period-prev { animation-name: period-prev; }
+@keyframes period-next {
+  from { transform: translateX(8px); opacity: .65; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes period-prev {
+  from { transform: translateX(-8px); opacity: .65; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-on .date-track, .motion-on .mode-track { transition: none; }
+  .motion-on .period-next, .motion-on .period-prev { animation: none; }
+}

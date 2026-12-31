@@ -8,6 +8,7 @@ import { TimetableChangedError, useTimetableStore } from '../../stores/timetable
 import { validDay } from '../../utils/activity-choice'
 import { clearAssistantOccurrenceDraft, peekAssistantOccurrenceDraft } from '../../utils/assistant-occurrence-notice'
 import { dateKey } from '../../utils/calendar'
+import { reducedMotion } from '../../utils/motion'
 import { localDate, sectionRange, weekDates, weekdayOf } from '../../utils/timetable'
 
 type Mode = 'move' | 'cancel' | 'undo'
@@ -288,7 +289,7 @@ watch([editorRoot, mode, unavailable], ([root], _, cleanup) => {
 </script>
 
 <template>
-  <view ref="editorRoot" class="occurrence-editor">
+  <view ref="editorRoot" class="occurrence-editor" :class="{ 'motion-on': !reducedMotion }">
     <CampusState v-if="unavailable" title="暂时无法调整这次课" :description="unavailable" tone="error">
       <button class="ny-button-secondary" role="button" tabindex="0" @click="back">
         {{ fromAssistant ? '返回小粤' : '返回本机课表' }}
@@ -470,6 +471,12 @@ watch([editorRoot, mode, unavailable], ([root], _, cleanup) => {
   background: var(--ny-surface-tint);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+.motion-on .occurrence-field, .motion-on .occurrence-room {
+  transition: border-color var(--ny-motion-fast, 100ms), color var(--ny-motion-fast, 100ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-on .occurrence-field, .motion-on .occurrence-room { transition: none; }
 }
 .occurrence-changed { border-color: var(--ny-purple); color: var(--ny-purple); }
 .occurrence-date, .occurrence-section-start, .occurrence-section-end { min-width: 0; }

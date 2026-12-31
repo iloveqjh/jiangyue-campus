@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { useCampusAccount } from '../../stores/campus-account'
 import { schoolClock } from '../../utils/academic-timetable'
 import { dateKey } from '../../utils/calendar'
+import { reducedMotion } from '../../utils/motion'
 import { localDate } from '../../utils/timetable'
 import { previewTerm } from './academic-data'
 import { useAcademicSession } from './session'
@@ -134,7 +135,7 @@ async function unbindStudent() {
         <text>{{ session.bound ? '演示情景' : '选择演示学生' }}</text>
         <text class="toggle-state">{{ showScenario ? '收起' : '展开' }}</text>
       </button>
-      <view v-if="showScenario" class="scenario-body">
+      <view v-if="showScenario" class="scenario-body" :class="{ 'ny-enter': !reducedMotion }">
         <text class="hint">用虚构学生比较同班分组、排课发布和单日换馆。</text>
         <view class="choices">
           <button :class="{ selected: chosen === 'a' }" :aria-pressed="chosen === 'a'" @click="selectStudent('a')">
@@ -192,6 +193,10 @@ async function unbindStudent() {
 .field-label { display: block; margin-top: 24rpx; font-size: 26rpx; font-weight: 600; }
 .choices { display: flex; flex-wrap: wrap; gap: 12rpx; margin: 15rpx 0; }
 .choices button { min-height: 76rpx; margin: 0; padding: 16rpx 20rpx; border: 1rpx solid var(--ny-line); border-radius: 10rpx; background: var(--ny-surface); color: var(--ny-ink); font-size: 25rpx; line-height: 1.6; }
+.scenario-body.ny-enter .choices button { transition: background-color var(--ny-motion-fast, 100ms), border-color var(--ny-motion-fast, 100ms); }
+@media (prefers-reduced-motion: reduce) {
+  .scenario-body.ny-enter .choices button { transition: none; }
+}
 .choices button.selected { border-color: var(--ny-purple); background: var(--ny-surface-tint); color: var(--ny-purple-deep); font-weight: 650; }
 .unbind { margin-top: 28rpx; color: var(--ny-ink-secondary); font-size: 25rpx; }
 </style>

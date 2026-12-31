@@ -7,6 +7,7 @@ import CampusHeader from '../../components/CampusHeader.vue'
 import { weChatMediaFailure } from '../../services/media-files'
 import { createMediaAbortController } from '../../services/media/cancellation'
 import { useCommunityStore } from '../../stores/community'
+import { reducedMotion } from '../../utils/motion'
 import { createProfileAvatarUpload, loadProfileAvatarCapability } from './avatar-cloud'
 import { prepareProfileAvatar, profileAvatarSource } from './avatar-photo'
 
@@ -346,7 +347,7 @@ async function save(event?: { detail?: { value?: { nickname?: string } } }) {
     <form class="form-body" @submit="save">
       <text v-if="!required && !setup" class="privacy-note scope-note">{{ profileScope }}</text>
       <view class="identity-preview">
-        <view class="avatar" aria-hidden="true">
+        <view class="avatar" :class="{ 'preview': avatarDraft && !avatarImageFailed, 'motion-on': !reducedMotion }" aria-hidden="true">
           <image v-if="avatarSource && !avatarImageFailed" :src="avatarSource" class="avatar-image" mode="aspectFill" @error="avatarImageFailed = true" />
           <text v-else>{{ Array.from(form.nickname.trim())[0] || '你' }}</text>
         </view>
@@ -412,6 +413,12 @@ async function save(event?: { detail?: { value?: { nickname?: string } } }) {
 .identity-preview { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
 .preview-main { flex: 1; min-width: 0; }
 .avatar { display: flex; flex: none; align-items: center; justify-content: center; width: 68px; height: 68px; overflow: hidden; border-radius: 50%; background: var(--ny-surface-tint); color: var(--ny-purple); font-size: 40rpx; font-weight: 650; }
+.avatar { outline: 2px solid transparent; outline-offset: 2px; }
+.avatar.preview { outline-color: var(--ny-purple); }
+.avatar.motion-on { transition: outline-color var(--ny-motion-fast, 100ms); }
+@media (prefers-reduced-motion: reduce) {
+  .avatar.motion-on { transition: none; }
+}
 .avatar-image { display: block; width: 100%; height: 100%; }
 .preview-name { display: block; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
 .avatar-actions { display: flex; flex-wrap: wrap; gap: 10rpx 14rpx; margin-top: 12rpx; }

@@ -13,6 +13,7 @@ import { schoolClock } from '../../utils/academic-timetable'
 import { validTime } from '../../utils/activity-choice'
 import { dateKey } from '../../utils/calendar'
 import { useDayRefresh } from '../../utils/day-refresh'
+import { reducedMotion } from '../../utils/motion'
 import { localDate, sectionRange } from '../../utils/timetable'
 import AgendaWeekPlanner from './AgendaWeekPlanner.vue'
 import { calendarReceiptState, changePersonal, maxWeeklyOccurrences, readBook, receiptKey, savePersonal, updateBook, validDay } from './local'
@@ -462,7 +463,7 @@ watch([form, extraFields], () => {
 </script>
 
 <template>
-  <view ref="agendaRoot" class="agenda agenda-controls">
+  <view ref="agendaRoot" class="agenda agenda-controls" :class="{ 'motion-on': !reducedMotion }">
     <view v-if="form" class="editor">
       <text class="editor-title">{{ editing ? (editing.seriesId ? '编辑本次事项' : '编辑事项') : '新建事项' }}</text>
       <label class="field">
@@ -603,7 +604,8 @@ watch([form, extraFields], () => {
                 <text class="start-time">{{ row.time || '全天' }}</text>
                 <text v-if="row.end && row.end !== row.time" class="end-time">至 {{ row.end }}</text>
               </view>
-              <view class="event-content">
+              <view class="event-content" :class="{ finished: row.done }">
+                <view v-if="row.done !== undefined" class="done-mark" aria-hidden="true" />
                 <view class="item-meta">
                   <text class="source" :class="{ 'source-personal': row.done !== undefined, 'source-activity': row.id.startsWith('activity:') }">{{ row.label }}</text>
                   <text v-if="row.demo" class="hint">演示</text>
@@ -627,7 +629,7 @@ watch([form, extraFields], () => {
                     更多
                   </button>
                 </view>
-                <view v-if="openActionsId === row.id" class="subpanel control-row">
+                <view v-if="openActionsId === row.id" class="subpanel control-row study-reveal">
                   <template v-if="row.done !== undefined">
                     <button role="button" tabindex="0" class="quiet" @click="startEdit(personalById.get(row.id))">
                       {{ row.seriesId ? '编辑这次' : '编辑' }}
@@ -683,6 +685,8 @@ watch([form, extraFields], () => {
 
 <style scoped src="./agenda-controls.css"></style>
 
+<style scoped src="../timetable/section-motion.css"></style>
+
 <style scoped>
 .agenda {
   min-height: 100vh;
@@ -716,8 +720,43 @@ watch([form, extraFields], () => {
 .time { padding-top: 2rpx; color: var(--ny-ink); font-variant-numeric: tabular-nums; }
 .start-time { display: block; font-size: 15px; font-weight: 700; }
 .end-time { display: block; margin-top: 4rpx; color: var(--ny-ink-secondary); font-size: 11px; }
-.event-content { min-width: 0; padding-left: 18rpx; border-left: 2px solid var(--ny-line); }
-#agenda-personal-target { background: var(--ny-surface-tint); }
+.event-content { position: relative; min-width: 0; padding-left: 18rpx; border-left: 2px solid var(--ny-line); }
+.done-mark {
+  position: absolute;
+  top: 3px;
+  left: -8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: var(--ny-success);
+  opacity: 0;
+  transform: scale(.5);
+}
+.done-mark::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  width: 3px;
+  height: 6px;
+  border-right: 2px solid var(--ny-paper);
+  border-bottom: 2px solid var(--ny-paper);
+  transform: rotate(45deg);
+}
+.finished .done-mark { opacity: 1; transform: scale(1); }
+.motion-on .done-mark {
+  transition: transform 195ms cubic-bezier(.22,.95,.36,1.3), opacity var(--ny-motion-fast, 100ms);
+}
+.motion-on #agenda-personal-target { animation: arrive 950ms ease-out; }
+@keyframes arrive {
+  0%, 35% { background-color: var(--ny-surface-tint); }
+  to { background-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-on .done-mark { transition: none; }
+  .motion-on #agenda-personal-target { animation: none; }
+}
 #agenda-personal-target .event-content { border-left-color: var(--ny-purple); }
 .item-meta, .item-controls { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14rpx; }
 .item-meta { margin-bottom: 6rpx; }

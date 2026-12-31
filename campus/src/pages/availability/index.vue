@@ -12,6 +12,7 @@ import { schoolClock } from '../../utils/academic-timetable'
 import { saveActivityChoice, validDay, validDraft, validTime } from '../../utils/activity-choice'
 import { approvedSnapshot, coverageIssue } from '../../utils/availability-public'
 import { dateKey } from '../../utils/calendar'
+import { reducedMotion } from '../../utils/motion'
 import { localDate, scheduleForDate, sectionRange } from '../../utils/timetable'
 import { pollDeadline, slotStart } from './poll'
 import RangeEditor from './RangeEditor.vue'
@@ -347,9 +348,10 @@ function showResults() {
 </script>
 
 <template>
-  <view ref="pageRoot" class="page" :class="{ 'page-with-selection': picked }">
+  <view ref="pageRoot" class="page" :class="{ 'page-with-selection': picked, 'motion-on': !reducedMotion }">
     <view class="main">
       <view class="mode-switch">
+        <view class="mode-track" aria-hidden="true" :class="{ right: tab === 'poll' }" />
         <button role="button" tabindex="0" :class="{ active: tab === 'compare' }" :aria-pressed="tab === 'compare'" @click="tab = 'compare'">
           按课表找
         </button>
@@ -367,7 +369,7 @@ function showResults() {
             <text v-else-if="selected.length" class="small-note" role="status">已选 {{ selected.length }} 项</text>
           </view>
           <template v-if="groupsOpen">
-            <view class="source-options" aria-label="班组资料">
+            <view class="source-options study-choices" aria-label="班组资料">
               <button v-if="schoolData?.groups.length" role="button" tabindex="0" :class="{ 'source-active': schoolGroups }" :aria-pressed="schoolGroups" @click="chooseData(false, true)">
                 学校班组
               </button>
@@ -392,7 +394,7 @@ function showResults() {
                 </view>
               </picker>
             </view>
-            <view class="chips">
+            <view class="chips study-choices">
               <button v-for="g in groups" :key="g.id" role="button" tabindex="0" :class="{ 'group-selected': selected.includes(g.id) }" :aria-label="g.name" :aria-pressed="selected.includes(g.id)" @click="toggle(g.id)">
                 <text class="group-mark" aria-hidden="true">{{ selected.includes(g.id) ? '✓' : '+' }}</text>
                 <text>{{ g.name }}</text>
@@ -428,9 +430,9 @@ function showResults() {
                   <text class="range-clock">{{ block.start }}–{{ block.end }}</text>
                   <text class="range-hint" aria-hidden="true">{{ isExpanded(block) ? '收起' : rangePast ? '回查 ›' : '选时间 ›' }}</text>
                 </button>
-                <view v-if="isExpanded(block)" class="range-detail">
+                <view v-if="isExpanded(block)" class="range-detail study-reveal">
                   <text class="small-note">选择 {{ activeRange.duration }} 分钟时段</text>
-                  <view class="result-times">
+                  <view class="result-times study-choices">
                     <button v-for="slot in expandedOptions" :key="slot.start" class="option" role="button" tabindex="0" :class="{ 'option-selected': isPicked(slot) }" :aria-label="`${dayLabel(slot.date)} ${slot.start} 至 ${slot.end}`" :aria-pressed="isPicked(slot)" @click="choose(slot, groupSource)">
                       {{ slot.start }}–{{ slot.end }}
                     </button>
@@ -458,7 +460,7 @@ function showResults() {
       </view>
       <text v-if="message && !picked" class="notice" role="status">{{ message }}</text>
     </view>
-    <view v-if="picked" class="selection-dock">
+    <view v-if="picked" class="selection-dock study-reveal">
       <view class="dock-head">
         <text class="dock-time">已选 {{ dayLabel(picked.date) }} {{ picked.start }}–{{ picked.end }}</text>
         <button class="text-action" role="button" tabindex="0" @click="clearPicked">
@@ -483,6 +485,8 @@ function showResults() {
   </view>
 </template>
 
+<style scoped src="../timetable/section-motion.css"></style>
+
 <style scoped>
 .page {
   min-height: 100vh;
@@ -496,7 +500,25 @@ function showResults() {
 .page button { box-sizing: border-box; margin: 0; line-height: 1.35; }
 .page button::after { border: 0; }
 .page :deep([tabindex="0"]:focus-visible) { outline: 2px solid var(--ny-purple); outline-offset: -3px; }
+.mode-track {
+  position: absolute;
+  top: 6rpx;
+  bottom: 6rpx;
+  left: 6rpx;
+  width: calc(50% - 9rpx);
+  border: 1px solid var(--ny-line);
+  background: var(--ny-surface);
+  border-radius: 14rpx;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.mode-track.right { transform: translateX(calc(100% + 6rpx)); }
+.motion-on .mode-track { transition: transform var(--ny-motion-slide, 165ms) var(--ny-motion-ease, cubic-bezier(.22,.75,.25,1)); }
+@media (prefers-reduced-motion: reduce) {
+  .motion-on .mode-track { transition: none; }
+}
 .mode-switch {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6rpx;
@@ -518,8 +540,6 @@ function showResults() {
   font-weight: 650;
 }
 .mode-switch .active {
-  border-color: var(--ny-line);
-  background: var(--ny-surface);
   color: var(--ny-purple);
 }
 .group-card, .guest-card, .result-board {
@@ -635,6 +655,13 @@ function showResults() {
   border-color: var(--ny-line);
   background: var(--ny-surface-tint);
   color: var(--ny-purple);
+}
+.day-label {
+  position: sticky;
+  top: var(--window-top, 0px);
+  z-index: 1;
+  background: var(--ny-surface);
+  padding: 4px 0;
 }
 .selected-names, .day-label { font-size: 15px; font-weight: 650; }
 .results, .result-day {

@@ -6,6 +6,7 @@ import { useCampusAccount } from '../../stores/campus-account'
 import { academicSettings, schoolClock } from '../../utils/academic-timetable'
 import { academicTermName, dateKey } from '../../utils/calendar'
 import { useDayRefresh } from '../../utils/day-refresh'
+import { reducedMotion } from '../../utils/motion'
 import { formatDate, localDate, teachingWeek, weekDates, weekdayOf } from '../../utils/timetable'
 import { previewTerm } from './academic-data'
 import { useAcademicRecords, useAcademicSession } from './session'
@@ -100,7 +101,7 @@ function timetable(lessonKey?: string) {
 </script>
 
 <template>
-  <view class="hub">
+  <view class="hub" :class="{ 'motion-on': !reducedMotion }">
     <view class="mast">
       <view class="identity-line">
         <text class="term">{{ heading.source }}</text>
@@ -121,6 +122,7 @@ function timetable(lessonKey?: string) {
     </view>
     <view v-if="showAgenda" class="agenda">
       <view class="week-strip" aria-label="选择日期">
+        <view class="date-track" aria-hidden="true" :style="{ transform: `translateX(${selected * 100}%)` }" />
         <button v-for="(date, index) in dates" :key="index" class="date-button" :class="{ selected: selected === index }" :aria-label="`周${labels[index]}，${formatDate(date)}${dateKey(date) === todayKey ? '，今天' : ''}`" :aria-pressed="selected === index" @click="chooseDay(index)">
           <text class="dow">{{ dateKey(date) === todayKey ? '今' : labels[index] }}</text><text class="date-num">{{ date.getDate() }}</text>
         </button>
@@ -190,6 +192,8 @@ function timetable(lessonKey?: string) {
   </view>
 </template>
 
+<style scoped src="../timetable/period-motion.css"></style>
+
 <style scoped>
 .hub { box-sizing: border-box; max-width: 880rpx; min-height: 100vh; margin: 0 auto; padding: 12px 0 calc(24px + env(safe-area-inset-bottom)); background: var(--ny-paper); color: var(--ny-ink); }
 .hub button { margin: 0; font-weight: 500; line-height: 1.35; }
@@ -206,11 +210,12 @@ function timetable(lessonKey?: string) {
 .week-digit { font-family: Georgia, 'Times New Roman', serif; font-size: 87rpx; line-height: .82; font-variant-numeric: lining-nums; }
 .week-caption { margin-top: 10rpx; color: var(--ny-purple); font-size: 12px; }
 .agenda { margin: 0 16px; padding: 12px; border-radius: 16px; background: var(--ny-surface); }
-.week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3rpx; padding-bottom: 19rpx; border-bottom: 1px solid var(--ny-line); }
-.date-button { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 104rpx; padding: 6rpx 0; border-radius: 10rpx; background: transparent; color: var(--ny-ink); }
+.week-strip { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding-bottom: 19rpx; border-bottom: 1px solid var(--ny-line); }
+.week-strip .date-track { height: calc(100% - 19rpx); }
+.date-button { display: flex; width: 100%; flex-direction: column; align-items: center; justify-content: center; min-height: 104rpx; padding: 6rpx 0; border-radius: 10rpx; background: transparent; color: var(--ny-ink); }
 .dow { color: var(--ny-ink-secondary); font-size: 12px; }
 .date-num { margin-top: 7rpx; font-size: 32rpx; font-weight: 650; line-height: 1.1; }
-.date-button.selected { background: var(--ny-purple-deep); color: var(--ny-surface); }
+.date-button.selected { color: var(--ny-purple-deep); font-weight: 700; }
 .selected .dow { color: inherit; }
 .agenda-head { min-height: 90rpx; }
 .section-title, .tile-title { font-size: 31rpx; font-weight: 650; }

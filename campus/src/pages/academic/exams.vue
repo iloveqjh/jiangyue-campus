@@ -4,6 +4,7 @@ import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
 import { computed, ref, watch } from 'vue'
 import CampusState from '../../components/CampusState.vue'
 import { WEEKDAYS } from '../../data/timetable'
+import { reducedMotion } from '../../utils/motion'
 import { nextShanghaiMidnight, shanghaiDay } from '../../utils/spark-days'
 import { dateStamp, localDate, weekdayOf } from '../../utils/timetable'
 import { previewTerm } from './academic-data'
@@ -58,9 +59,10 @@ function weekday(date: string) {
 
 <template>
   <AcademicGate>
-    <view class="study-page">
+    <view class="study-page" :class="{ 'motion-on': !reducedMotion }">
       <text class="study-kicker">{{ previewTerm }}</text>
       <view class="exam-tabs">
+        <view class="mode-track" :class="{ past: mode === 'past' }" aria-hidden="true" />
         <button class="exam-tab" :class="{ active: mode === 'upcoming' }" :aria-pressed="mode === 'upcoming'" @click="setMode('upcoming')">
           待考 {{ upcomingCount }}
         </button>
@@ -91,9 +93,11 @@ function weekday(date: string) {
             <text class="exam-sub">{{ weekday(item.date) }} · {{ item.start }}–{{ item.end }}</text>
             <text class="exam-sub">{{ item.room }}</text>
           </view>
-          <WdIcon class="study-expand" :name="expanded === item.id ? 'arrow-up' : 'arrow-down'" size="24rpx" />
+          <view class="study-expand" :class="{ open: expanded === item.id }" aria-hidden="true">
+            <WdIcon name="arrow-down" size="24rpx" />
+          </view>
         </button>
-        <view v-if="expanded === item.id" class="exam-info">
+        <view v-if="expanded === item.id" class="exam-info" :class="{ 'ny-enter': !reducedMotion }">
           <view><text>座位号</text><text>{{ item.seat }} 号</text></view>
           <view><text>考核方式</text><text>{{ item.method }}</text></view>
           <view><text>考前须知</text><text>{{ item.note }}</text></view>
@@ -108,11 +112,22 @@ function weekday(date: string) {
 
 <style scoped src="./study.css"></style>
 
+<style scoped src="../timetable/period-motion.css"></style>
+
 <style scoped>
-.exam-tabs { display: flex; gap: 36rpx; margin: 20rpx 0 24rpx; border-bottom: 1rpx solid var(--ny-line); }
-.exam-tab { margin: 0; padding: 17rpx 3rpx; border-bottom: 4rpx solid transparent; border-radius: 0; background: transparent; color: var(--ny-ink-secondary); font-size: 27rpx; line-height: 1.5; }
+.exam-tabs { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 20rpx 0 24rpx; border-bottom: 1rpx solid var(--ny-line); }
+.exam-tab { min-height: 44px; margin: 0; padding: 17rpx 3rpx; border-radius: 0; background: transparent; color: var(--ny-ink-secondary); font-size: 27rpx; line-height: 1.5; }
 .exam-tab::after { border: 0; }
-.exam-tab.active { border-color: var(--ny-purple); color: var(--ny-purple); }
+.exam-tab.active { color: var(--ny-purple); font-weight: 650; }
+.mode-track { position: absolute; left: 0; bottom: 0; width: 50%; pointer-events: none; }
+.mode-track::before { content: ''; display: block; width: 44%; height: 3px; margin: auto; border-radius: 3px; background: var(--ny-purple); }
+.mode-track.past { transform: translateX(100%); }
+.study-expand { display: flex; align-items: center; }
+.study-expand.open { transform: rotate(180deg); }
+.motion-on .study-expand { transition: transform var(--ny-motion-slide, 165ms) var(--ny-motion-ease, cubic-bezier(.22,.75,.25,1)); }
+@media (prefers-reduced-motion: reduce) {
+  .motion-on .study-expand { transition: none; }
+}
 .exam-countdown { display: flex; justify-content: space-between; align-items: flex-end; gap: 14rpx; margin-bottom: 24rpx; padding: 26rpx 30rpx; border-radius: 20rpx; background: var(--ny-brand-purple); color: #fff; }
 .countdown-label { color: #f3eafa; font-size: 23rpx; }
 .countdown-value { display: flex; align-items: baseline; gap: 10rpx; margin-top: 6rpx; font-size: 26rpx; line-height: 1; }

@@ -1,0 +1,15 @@
+/* Shared by the study tools. Keep controls live throughout a state change. */
+.motion-on .study-reveal {
+  animation: study-reveal var(--ny-motion-slide, 165ms) var(--ny-motion-ease, cubic-bezier(.22,.75,.25,1));
+}
+.motion-on .study-choices button {
+  transition: background-color var(--ny-motion-fast, 100ms), border-color var(--ny-motion-fast, 100ms);
+}
+@keyframes study-reveal {
+  from { opacity: .72; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-on .study-reveal { animation: none; }
+  .motion-on .study-choices button { transition: none; }
+}

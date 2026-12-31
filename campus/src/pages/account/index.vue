@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import CampusState from '../../components/CampusState.vue'
 import { useCampusAccount } from '../../stores/campus-account'
 import { useCommunityStore } from '../../stores/community'
+import { reducedMotion } from '../../utils/motion'
 
 const account = useCampusAccount()
 const community = useCommunityStore()
@@ -174,7 +175,7 @@ async function logout() {
 <template>
   <view class="account-page">
     <template v-if="recoveryView">
-      <text class="title">{{ recoveryView === 'start' ? '忘记密码' : '如何领取凭证' }}</text>
+      <text :key="recoveryView" class="title" :class="{ 'ny-enter': !reducedMotion }">{{ recoveryView === 'start' ? '忘记密码' : '如何领取凭证' }}</text>
       <template v-if="recoveryView === 'start'">
         <button v-if="account.candidateRecoveryEnabled" class="ny-button recovery-action" @click="changeMode('candidateReset')">
           用高考考生号找回

@@ -2,7 +2,7 @@
 import type { CalendarDay, CalendarEventType } from '../../types/calendar'
 import { onHide, onLoad, onReady, onShow, onUnload } from '@dcloudio/uni-app'
 import WdIcon from '@wot-ui/ui/components/wd-icon/wd-icon.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import CampusState from '../../components/CampusState.vue'
 import { ACADEMIC_CALENDAR_EVENTS, CALENDAR_EVENT_LABELS } from '../../data/calendar'
 import { WEEKDAYS } from '../../data/timetable'
@@ -11,6 +11,7 @@ import { useTimetableStore } from '../../stores/timetable'
 import { academicSettings, schoolClock } from '../../utils/academic-timetable'
 import { academicTermName, calendarEventDays, countdownLabel, dateKey, displayDate, eventDateLabel, eventsOnDate, termProgress, upcomingEvents } from '../../utils/calendar'
 import { useDayRefresh } from '../../utils/day-refresh'
+import { reducedMotion } from '../../utils/motion'
 import { localDate, scheduleForDate, scheduleNotice } from '../../utils/timetable'
 import { finishAssistantTask } from '../assistant/tool-state'
 
@@ -38,6 +39,11 @@ const selectedEvents = computed(() => eventsOnDate(ACADEMIC_CALENDAR_EVENTS, sel
 const recentEvents = computed(() => upcomingEvents(ACADEMIC_CALENDAR_EVENTS, today.value))
 const todayKey = computed(() => dateKey(today.value))
 const monthKey = computed(() => dateKey(visibleMonth.value).slice(0, 7))
+const selectedIndex = computed(() => days.value.findIndex(day => day.key === selectedDate.value))
+const monthMotion = ref('')
+watch(monthKey, (next, previous) => {
+  monthMotion.value = next > previous ? 'period-next' : 'period-prev'
+})
 const selectedWeekday = computed(() => WEEKDAYS[(localDate(selectedDate.value).getDay() + 6) % 7])
 const selectedInTerm = computed(() => scheduleForDate(localDate(selectedDate.value), settings.value).kind !== 'outside-term')
 
@@ -116,7 +122,7 @@ function selectMonth(event: { detail: { value: string } }) {
 
 function focusEvent(startDate: string) {
   selectDate(startDate)
-  uni.pageScrollTo({ scrollTop: 0, duration: 250 })
+  uni.pageScrollTo({ scrollTop: 0, duration: reducedMotion.value ? 0 : 180 })
 }
 
 function chooseDay(day: CalendarDay) {
@@ -153,12 +159,12 @@ function eventTypeTone(type: CalendarEventType) {
 </script>
 
 <template>
-  <view class="calendar-page">
+  <view class="calendar-page" :class="{ 'motion-on': !reducedMotion }">
     <view class="month-panel">
       <view class="month-heading">
         <picker mode="date" fields="month" :value="monthKey" @change="selectMonth">
           <view class="month-title-control" role="button" aria-label="选择月份">
-            <text class="month-title">{{ monthTitle }}</text>
+            <text class="month-title" :class="monthMotion" @animationend="monthMotion = ''">{{ monthTitle }}</text>
             <WdIcon name="arrow-down" size="24rpx" />
           </view>
         </picker>
@@ -174,8 +180,14 @@ function eventTypeTone(type: CalendarEventType) {
           </button>
         </view>
       </view>
-      <view class="calendar-grid">
+      <view class="calendar-weekdays">
         <text v-for="weekday in WEEKDAYS" :key="weekday" class="weekday">{{ weekday }}</text>
+      </view>
+      <view class="calendar-grid">
+        <view
+          v-if="selectedIndex >= 0" :key="monthKey" class="date-track" aria-hidden="true"
+          :style="{ transform: `translate(${(selectedIndex % 7) * 100}%, ${Math.floor(selectedIndex / 7) * 100}%)` }"
+        />
         <button
           v-for="day in days" :key="day.key" class="day"
           :class="{ outside: !day.inMonth, today: day.key === todayKey, selected: day.key === selectedDate }"
@@ -288,6 +300,8 @@ function eventTypeTone(type: CalendarEventType) {
   </view>
 </template>
 
+<style scoped src="../timetable/period-motion.css"></style>
+
 <style scoped>
 .personal-agenda { display: grid; gap: 12rpx; margin-bottom: 22rpx; padding: 16rpx 0; border-bottom: 1rpx solid var(--ny-line); }
 .personal-lesson { display: flex; align-items: center; min-height: 44px; line-height: 1.5; overflow-wrap: anywhere; justify-content: space-between; gap: 12rpx; width: 100%; margin: 0; padding: 10rpx 0; background: transparent; color: var(--ny-ink); text-align: left; font-size: 26rpx; }
@@ -302,13 +316,16 @@ function eventTypeTone(type: CalendarEventType) {
 .month-title { font-size: 18px; font-weight: 700; letter-spacing: -1rpx; }
 .month-actions { display: flex; }
 .month-arrow { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 12rpx; background: transparent; color: var(--ny-ink-secondary); }
-.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 12rpx; }
+.calendar-weekdays, .calendar-grid { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.calendar-weekdays { margin-top: 12rpx; }
+.calendar-grid .date-track { height: 44px; }
+.calendar-grid .date-track::before { inset: auto; top: calc(6px - 9rpx); left: calc(50% - 16px); width: 32px; height: 32px; box-sizing: border-box; border-radius: 50%; }
 .weekday { padding: 10rpx 0 16rpx; color: var(--ny-ink-tertiary); font-size: 12px; text-align: center; }
 .day { display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0; border-radius: 12rpx; background: transparent; color: var(--ny-ink); font-weight: 500; line-height: 1; }
 .day-number { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 32px; height: 32px; border: 2rpx solid transparent; border-radius: 50%; font-size: 14px; }
 .day.outside { color: var(--ny-ink-tertiary); opacity: .8; }
-.day.today .day-number { border-color: var(--ny-purple); color: var(--ny-purple); }
-.day.selected .day-number { border-color: var(--ny-purple); background: var(--ny-purple); color: #fff; font-weight: 700; }
+.day.today:not(.selected) .day-number { border-color: var(--ny-purple); color: var(--ny-purple); }
+.day.selected .day-number { color: var(--ny-purple); font-weight: 700; }
 .day-marker { display: flex; align-items: center; justify-content: center; height: 18rpx; }
 .event-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ny-ink-tertiary); }
 .tone-holiday { background: var(--ny-purple); }
@@ -351,5 +368,4 @@ function eventTypeTone(type: CalendarEventType) {
 .term-footer { color: var(--ny-ink-secondary); font-size: 24rpx; }
 .progress-note { display: block; margin-top: 12rpx; color: var(--ny-ink-tertiary); font-size: 22rpx; }
 .settings-warning { display: block; margin-top: 16rpx; color: var(--ny-danger); font-size: 24rpx; line-height: 1.6; }
-@media (prefers-color-scheme: dark) { .day.selected .day-number { color: #241332; } }
 </style>
